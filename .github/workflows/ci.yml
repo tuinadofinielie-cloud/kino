@@ -1,0 +1,25 @@
+# La barrière de ROADMAP.md, sous Windows et Linux. Sert dès que le dépôt aura un distant.
+name: barrière
+on: [push, pull_request]
+jobs:
+  barriere:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      # Les tests de kino-media génèrent leurs médias avec ffmpeg.
+      - name: FFmpeg (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - name: FFmpeg (Windows)
+        if: runner.os == 'Windows'
+        run: choco install ffmpeg -y
+      - run: cargo fmt --all -- --check
+      - run: cargo test
+      - run: cargo clippy --all-targets -- -D warnings

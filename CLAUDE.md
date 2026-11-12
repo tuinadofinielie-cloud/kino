@@ -18,76 +18,37 @@ L'utilisateur, Elix, parle français : réponses, commentaires et messages d'err
 5. **Un effet = un fichier.** Un effet visuel est un shader WGSL plus une déclaration de ses
    paramètres, enregistré dans un registre. En ajouter un ne doit toucher aucun autre code.
 
-## Façon de travailler
+## Façon de travailler et feuille de route
 
-- Un jalon à la fois, dans l'ordre de la feuille de route. Ne pas commencer le suivant avant que
-  les critères du précédent soient remplis.
-- Avant de coder un jalon : proposer le plan (crates, dépendances, choix) et attendre l'accord d'Elix.
-  Il veut comprendre le pourquoi avant de voir le code.
-- Avant d'adopter une crate : vérifier son état actuel (version, maintenance, support Windows).
-  Les noms cités ci-dessous sont des pistes, pas des décisions.
-- `cargo test` et `cargo clippy --all-targets -- -D warnings` doivent passer avant chaque commit.
-  Un commit par étape cohérente.
-- Ne jamais affirmer qu'un rendu visuel ou sonore fonctionne sans l'avoir lancé. Pour ce qui se
-  juge à l'œil ou à l'oreille, demander à Elix de vérifier et dire quoi regarder.
-- Commentaires : expliquer le pourquoi d'un choix, pas paraphraser le code.
+Voir **`ROADMAP.md`** : mode autonome, barrière avant commit, principes, jalons. En cas de
+contradiction avec ce fichier, c'est `ROADMAP.md` qui gagne ; les règles d'architecture ci-dessus
+restent valables.
 
-## État actuel (v0.1)
+Au début de chaque session : lire `CLAUDE.md`, `ROADMAP.md`, `docs/ETAT.md`, `docs/DECISIONS.md`
+et `docs/BLOCAGES.md`, lancer la barrière, puis reprendre à la prochaine action de `docs/ETAT.md`.
 
-- `crates/kino-core` : modèle de projet, 14 commandes, undo/redo par copie, sauvegarde `.kino` (JSON). 17 tests.
-- `crates/kino-media` (jalon 1 fait) : `probe`, `frame_at` (par `Time`), `audio`, `FrameCache` ; ffmpeg en
-  sous-processus. Les tests génèrent leurs médias avec ffmpeg et échouent s'il est absent.
-- `crates/kino-mcp` : serveur MCP stdio (JSON-RPC écrit à la main, sans SDK), 20 outils, lecture des skills `.md`.
-  `import_media` complète les infos du fichier avec `kino_media::probe`.
-- Vérifié sous Linux et sous Windows 11 (Rust 1.99) : `cargo test`, `cargo clippy` et `cargo build --release`
-  passent ; `kino-mcp.exe` testé en stdio (fins de ligne CRLF, chemin accentué, ffprobe).
+Fichiers de suivi (dossier `docs/`) :
 
-## Feuille de route
+| Fichier | Contenu |
+|---|---|
+| `ETAT.md` | Jalon et étape en cours, prochaine action. Mis à jour après chaque commit. |
+| `DECISIONS.md` | Chaque choix technique : date, raison, alternatives, retour arrière. |
+| `BLOCAGES.md` | Tâches bloquées après trois tentatives. |
+| `A_VERIFIER.md` | Ce que seul Elix peut juger (œil, oreille), avec les étapes à suivre. |
+| `A_DECIDER.md` | Questions pour Elix, avec la recommandation suivie en attendant. |
+| `IDEES.md` | Idées hors du jalon en cours. |
+| `plans/jalon-N.md` | Plan de chaque jalon. |
 
-### Jalon 1 : média (`kino-media`)
-Obtenir l'image d'un média à un instant donné, et son audio.
-- Piste recommandée pour démarrer : piloter `ffmpeg`/`ffprobe` en sous-processus et lire les images
-  brutes par un tube. Lier les bibliothèques FFmpeg sous Windows est pénible ; on y reviendra si
-  les performances l'exigent. Présenter ce compromis à Elix.
-- Critères : test qui extrait l'image n d'une vidéo générée et vérifie ses dimensions et son contenu ;
-  cache d'images ; `import_media` remplit largeur, hauteur, cadence, présence d'audio.
+## État actuel
 
-### Jalon 2 : rendu (`kino-render`)
-Composer une image de la timeline à l'instant t sur GPU (wgpu).
-- Calques par piste, transformation (position, échelle, rotation, opacité), registre d'effets WGSL.
-- Premiers effets : flou gaussien, luminosité/contraste/saturation, incrustation fond vert.
-- Critères : rendu hors écran testé contre des images de référence ; paramètres animés lus via `Param::sample`.
-
-### Jalon 3 : application (`kino-app`, egui/eframe)
-Fenêtre avec bibliothèque de médias, visionneuse, timeline, inspecteur d'effets.
-- Glisser, rogner, couper à la souris ; raccourcis clavier ; undo/redo. Tout via `Editor::apply`.
-- Critères : Elix monte une séquence de 3 clips sans toucher au terminal.
-
-### Jalon 4 : lecture et export
-Lecture temps réel avec son synchronisé (piste : `cpal`), export H.264/AAC via FFmpeg, barre de progression.
-
-### Jalon 5 : agents dans l'application
-- Terminal intégré (pseudo-terminal + widget d'émulation) pour lancer Claude Code, Codex, Gemini CLI, etc.
-- **Point d'architecture à régler ici** : aujourd'hui `kino-mcp` possède son propre `Editor` dans un
-  processus séparé. Quand l'application tourne, l'agent doit modifier le projet ouvert, en direct.
-  L'application doit donc héberger le serveur MCP (ou `kino-mcp` devient un relais vers elle).
-- Outils MCP supplémentaires : capture de l'image courante, pour que l'agent voie ce qu'il monte.
-- Critères : une demande tapée dans le terminal intégré modifie la timeline sous les yeux d'Elix, et Ctrl+Z l'annule.
-
-### Jalon 6 : animation et VFX
-Éditeur de courbes d'images clés, masques, flou de mouvement, texte et titres, transitions, étalonnage.
-
-### Jalon 7 : mode photo
-Document à calques, sélections, réglages non destructifs, en réutilisant le moteur de rendu et le registre d'effets.
-
-### Jalon 8 : fournisseurs d'IA
-Abstraction pour appeler des modèles externes ou locaux (sélection de sujet, sous-titres, génération) depuis des commandes.
+L'état détaillé est dans `docs/ETAT.md`. En bref : `kino-core` (modèle, commandes, undo/redo),
+`kino-media` (ffmpeg en sous-processus : `probe`, `frame_at`, `audio`, `FrameCache`), `kino-mcp`
+(serveur MCP stdio écrit à la main). Vérifié sous Windows 11 ; seule la v0.1 d'origine l'a été sous Linux.
 
 ## Commandes utiles
 
 ```
-cargo test
-cargo clippy --all-targets -- -D warnings
+cargo fmt --all && cargo test && cargo clippy --all-targets -- -D warnings   (la barrière)
 cargo build --release
 target\release\kino-mcp.exe --project demo.kino --skills skills
 ```

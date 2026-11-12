@@ -32,8 +32,10 @@ pub fn probe(path: &Path) -> Res<MediaInfo> {
     tool::check_exists(path)?;
     let args = ["-v", "error", "-print_format", "json", "-show_format", "-show_streams"];
     let stdout = tool::run("ffprobe", &tool::ffprobe(), args.iter().map(Path::new).chain([path]), path)?;
-    let json: Value = serde_json::from_slice(&stdout)
-        .map_err(|e| MediaError::Invalid { path: path.into(), message: format!("réponse de ffprobe illisible : {e}") })?;
+    let json: Value = serde_json::from_slice(&stdout).map_err(|e| MediaError::Invalid {
+        path: path.into(),
+        message: format!("réponse de ffprobe illisible : {e}"),
+    })?;
     parse(&json).map_err(|message| MediaError::Invalid { path: path.into(), message })
 }
 

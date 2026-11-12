@@ -26,9 +26,21 @@ pub enum Command {
         #[serde(default)]
         has_audio: Option<bool>,
     },
-    AddTrack { kind: TrackKind, #[serde(default)] name: Option<String> },
-    RemoveTrack { track_id: Id },
-    SetTrackFlags { track_id: Id, #[serde(default)] muted: Option<bool>, #[serde(default)] locked: Option<bool> },
+    AddTrack {
+        kind: TrackKind,
+        #[serde(default)]
+        name: Option<String>,
+    },
+    RemoveTrack {
+        track_id: Id,
+    },
+    SetTrackFlags {
+        track_id: Id,
+        #[serde(default)]
+        muted: Option<bool>,
+        #[serde(default)]
+        locked: Option<bool>,
+    },
     AddClip {
         track_id: Id,
         media_id: Id,
@@ -38,19 +50,57 @@ pub enum Command {
         #[serde(default)]
         duration: Option<Time>,
     },
-    RemoveClip { clip_id: Id },
-    MoveClip { clip_id: Id, #[serde(default)] track_id: Option<Id>, start: Time },
+    RemoveClip {
+        clip_id: Id,
+    },
+    MoveClip {
+        clip_id: Id,
+        #[serde(default)]
+        track_id: Option<Id>,
+        start: Time,
+    },
     /// Déplace le bord gauche (`start`) et/ou droit (`end`) du clip.
     /// Le contenu ne glisse pas : rogner à gauche avance `source_in`.
-    TrimClip { clip_id: Id, #[serde(default)] start: Option<Time>, #[serde(default)] end: Option<Time> },
+    TrimClip {
+        clip_id: Id,
+        #[serde(default)]
+        start: Option<Time>,
+        #[serde(default)]
+        end: Option<Time>,
+    },
     /// Coupe le clip en deux à l'instant `at` (position sur la timeline).
-    SplitClip { clip_id: Id, at: Time },
-    AddEffect { clip_id: Id, kind: String, #[serde(default)] params: BTreeMap<String, f64> },
-    RemoveEffect { effect_id: Id },
-    SetParam { effect_id: Id, name: String, value: f64 },
+    SplitClip {
+        clip_id: Id,
+        at: Time,
+    },
+    AddEffect {
+        clip_id: Id,
+        kind: String,
+        #[serde(default)]
+        params: BTreeMap<String, f64>,
+    },
+    RemoveEffect {
+        effect_id: Id,
+    },
+    SetParam {
+        effect_id: Id,
+        name: String,
+        value: f64,
+    },
     /// `time` est relatif au début du clip.
-    SetKeyframe { effect_id: Id, param: String, time: Time, value: f64, #[serde(default)] interp: Interp },
-    RemoveKeyframe { effect_id: Id, param: String, time: Time },
+    SetKeyframe {
+        effect_id: Id,
+        param: String,
+        time: Time,
+        value: f64,
+        #[serde(default)]
+        interp: Interp,
+    },
+    RemoveKeyframe {
+        effect_id: Id,
+        param: String,
+        time: Time,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq)]

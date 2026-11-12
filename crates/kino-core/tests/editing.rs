@@ -56,20 +56,38 @@ fn overlap_is_rejected_and_project_untouched() {
     let (mut ed, track, media, _) = setup();
     let before = ed.project().clone();
     let e = ed
-        .apply(Command::AddClip { track_id: track, media_id: media, start: secs(9.0), source_in: None, duration: Some(secs(2.0)) })
+        .apply(Command::AddClip {
+            track_id: track,
+            media_id: media,
+            start: secs(9.0),
+            source_in: None,
+            duration: Some(secs(2.0)),
+        })
         .unwrap_err();
     assert!(e.0.contains("chevauchement"), "{e}");
     assert_eq!(ed.project(), &before);
     // Juste après la fin : accepté.
-    ed.apply(Command::AddClip { track_id: track, media_id: media, start: secs(10.0), source_in: None, duration: Some(secs(2.0)) })
-        .unwrap();
+    ed.apply(Command::AddClip {
+        track_id: track,
+        media_id: media,
+        start: secs(10.0),
+        source_in: None,
+        duration: Some(secs(2.0)),
+    })
+    .unwrap();
 }
 
 #[test]
 fn clip_cannot_exceed_source() {
     let (mut ed, track, media, _) = setup();
     let e = ed
-        .apply(Command::AddClip { track_id: track, media_id: media, start: secs(20.0), source_in: Some(secs(8.0)), duration: Some(secs(5.0)) })
+        .apply(Command::AddClip {
+            track_id: track,
+            media_id: media,
+            start: secs(20.0),
+            source_in: Some(secs(8.0)),
+            duration: Some(secs(5.0)),
+        })
         .unwrap_err();
     assert!(e.0.contains("dépasse"), "{e}");
 }
@@ -142,11 +160,21 @@ fn locked_track_refuses_edits() {
 fn keyframes_interpolate_and_follow_split() {
     let (mut ed, _, _, clip) = setup();
     let fx = ed
-        .apply(Command::AddEffect { clip_id: clip, kind: "gaussian_blur".into(), params: BTreeMap::from([("radius".to_string(), 0.0)]) })
+        .apply(Command::AddEffect {
+            clip_id: clip,
+            kind: "gaussian_blur".into(),
+            params: BTreeMap::from([("radius".to_string(), 0.0)]),
+        })
         .unwrap()[0];
     for (t, v) in [(2.0, 0.0), (6.0, 20.0)] {
-        ed.apply(Command::SetKeyframe { effect_id: fx, param: "radius".into(), time: secs(t), value: v, interp: Interp::Linear })
-            .unwrap();
+        ed.apply(Command::SetKeyframe {
+            effect_id: fx,
+            param: "radius".into(),
+            time: secs(t),
+            value: v,
+            interp: Interp::Linear,
+        })
+        .unwrap();
     }
     let radius = |ed: &Editor, id: Id, t: f64| ed.project().effect(id).unwrap().params["radius"].sample(secs(t));
     assert_eq!(radius(&ed, fx, 0.0), 0.0);
@@ -162,7 +190,13 @@ fn keyframes_interpolate_and_follow_split() {
 
     // Hors du clip : refusé.
     assert!(ed
-        .apply(Command::SetKeyframe { effect_id: fx, param: "radius".into(), time: secs(5.0), value: 1.0, interp: Interp::Hold })
+        .apply(Command::SetKeyframe {
+            effect_id: fx,
+            param: "radius".into(),
+            time: secs(5.0),
+            value: 1.0,
+            interp: Interp::Hold
+        })
         .is_err());
 }
 
@@ -172,7 +206,13 @@ fn batch_is_atomic_and_one_undo_step() {
     let before = ed.project().clone();
     let bad = [
         Command::SplitClip { clip_id: clip, at: secs(5.0) },
-        Command::AddClip { track_id: track, media_id: media, start: secs(2.0), source_in: None, duration: Some(secs(1.0)) },
+        Command::AddClip {
+            track_id: track,
+            media_id: media,
+            start: secs(2.0),
+            source_in: None,
+            duration: Some(secs(1.0)),
+        },
     ];
     let e = ed.apply_batch(&bad).unwrap_err();
     assert!(e.0.starts_with("commande n°2"), "{e}");
@@ -189,8 +229,14 @@ fn batch_is_atomic_and_one_undo_step() {
 fn save_and_load_roundtrip() {
     let (mut ed, _, _, clip) = setup();
     let fx = ed.apply(Command::AddEffect { clip_id: clip, kind: "blur".into(), params: BTreeMap::new() }).unwrap()[0];
-    ed.apply(Command::SetKeyframe { effect_id: fx, param: "r".into(), time: secs(1.0), value: 3.5, interp: Interp::Smooth })
-        .unwrap();
+    ed.apply(Command::SetKeyframe {
+        effect_id: fx,
+        param: "r".into(),
+        time: secs(1.0),
+        value: 3.5,
+        interp: Interp::Smooth,
+    })
+    .unwrap();
     let path = std::env::temp_dir().join(format!("kino-test-{}.kino", std::process::id()));
     ed.save(&path).unwrap();
     let loaded = Editor::load(&path).unwrap();

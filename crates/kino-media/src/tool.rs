@@ -15,9 +15,16 @@ pub enum MediaError {
     ToolMissing(&'static str),
     FileNotFound(PathBuf),
     /// L'outil a tourné mais a échoué ; `message` reprend la fin de son stderr.
-    ToolFailed { tool: &'static str, path: PathBuf, message: String },
+    ToolFailed {
+        tool: &'static str,
+        path: PathBuf,
+        message: String,
+    },
     /// Le fichier a été lu mais ne contient pas ce qu'on attend.
-    Invalid { path: PathBuf, message: String },
+    Invalid {
+        path: PathBuf,
+        message: String,
+    },
 }
 
 impl fmt::Display for MediaError {

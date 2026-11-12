@@ -41,34 +41,62 @@ fn build() -> Fixtures {
         tone: dir.join("tone.wav"),
     };
     let size = format!("{W}x{H}");
-    ffmpeg(&[
-        "-f", "lavfi", "-i", &format!("color=black:s={size}:r=25:d=2,format=rgb24,geq=r='5*N':g='250-5*N':b=128"),
-        "-f", "lavfi", "-i", "sine=frequency=440:duration=2",
-        "-c:v", "ffv1", "-pix_fmt", "bgr0", "-c:a", "pcm_s16le",
-    ], &f.lossless);
-    ffmpeg(&[
-        "-f", "lavfi", "-i", &format!("color=black:s={size}:r=25,format=rgb24,geq=r='20*N':g='240-20*N':b=128"),
-        "-frames:v", "12", "-c:v", "libx264", "-crf", "10", "-pix_fmt", "yuv420p",
-    ], &f.h264);
+    ffmpeg(
+        &[
+            "-f",
+            "lavfi",
+            "-i",
+            &format!("color=black:s={size}:r=25:d=2,format=rgb24,geq=r='5*N':g='250-5*N':b=128"),
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=frequency=440:duration=2",
+            "-c:v",
+            "ffv1",
+            "-pix_fmt",
+            "bgr0",
+            "-c:a",
+            "pcm_s16le",
+        ],
+        &f.lossless,
+    );
+    ffmpeg(
+        &[
+            "-f",
+            "lavfi",
+            "-i",
+            &format!("color=black:s={size}:r=25,format=rgb24,geq=r='20*N':g='240-20*N':b=128"),
+            "-frames:v",
+            "12",
+            "-c:v",
+            "libx264",
+            "-crf",
+            "10",
+            "-pix_fmt",
+            "yuv420p",
+        ],
+        &f.h264,
+    );
     ffmpeg(&["-display_rotation", "90", "-i", f.h264.to_str().unwrap(), "-c", "copy"], &f.rotated);
-    ffmpeg(&["-f", "lavfi", "-i", "color=black:s=40x30,format=rgb24,geq=r='6*X':g='8*Y':b=200", "-frames:v", "1"], &f.still);
+    ffmpeg(
+        &["-f", "lavfi", "-i", "color=black:s=40x30,format=rgb24,geq=r='6*X':g='8*Y':b=200", "-frames:v", "1"],
+        &f.still,
+    );
     ffmpeg(&["-f", "lavfi", "-i", "sine=frequency=440:sample_rate=44100:duration=1"], &f.tone);
     f
 }
 
 fn ffmpeg(args: &[&str], out: &Path) {
     let program = kino_media::ffmpeg();
-    let status = Command::new(&program)
-        .args(["-nostdin", "-v", "error", "-y"])
-        .args(args)
-        .arg(out)
-        .status()
-        .unwrap_or_else(|e| {
-            panic!(
-                "ffmpeg introuvable ({}) : les tests de kino-media en ont besoin. \
+    let status =
+        Command::new(&program).args(["-nostdin", "-v", "error", "-y"]).args(args).arg(out).status().unwrap_or_else(
+            |e| {
+                panic!(
+                    "ffmpeg introuvable ({}) : les tests de kino-media en ont besoin. \
                  Installe FFmpeg (winget install Gyan.FFmpeg) ou indique son chemin dans KINO_FFMPEG. [{e}]",
-                program.display()
-            )
-        });
+                    program.display()
+                )
+            },
+        );
     assert!(status.success(), "ffmpeg n'a pas pu générer {}", out.display());
 }

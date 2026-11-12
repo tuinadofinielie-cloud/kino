@@ -4,8 +4,20 @@
 use serde_json::{json, Value};
 
 const COMMANDS: &[&str] = &[
-    "import_media", "add_track", "remove_track", "set_track_flags", "add_clip", "remove_clip", "move_clip",
-    "trim_clip", "split_clip", "add_effect", "remove_effect", "set_param", "set_keyframe", "remove_keyframe",
+    "import_media",
+    "add_track",
+    "remove_track",
+    "set_track_flags",
+    "add_clip",
+    "remove_clip",
+    "move_clip",
+    "trim_clip",
+    "split_clip",
+    "add_effect",
+    "remove_effect",
+    "set_param",
+    "set_keyframe",
+    "remove_keyframe",
 ];
 
 pub fn is_command(name: &str) -> bool {
