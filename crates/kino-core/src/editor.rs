@@ -72,7 +72,7 @@ impl Editor {
     }
 
     pub fn save(&self, path: &Path) -> io::Result<()> {
-        let json = serde_json::to_string_pretty(&self.project)?;
+        let json = self.project.to_json();
         // Écriture dans un fichier temporaire puis renommage : pas de projet
         // corrompu si le programme est coupé au milieu.
         let tmp = path.with_extension("tmp");
@@ -82,7 +82,7 @@ impl Editor {
 
     pub fn load(path: &Path) -> io::Result<Editor> {
         let json = std::fs::read_to_string(path)?;
-        let project: Project = serde_json::from_str(&json)?;
+        let project = Project::from_json(&json).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
         Ok(Editor::new(project))
     }
 }

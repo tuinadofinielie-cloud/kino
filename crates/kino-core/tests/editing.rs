@@ -21,7 +21,7 @@ fn import(path: &str, kind: MediaKind, duration: Option<f64>) -> Command {
 /// Projet avec une piste vidéo, un média de 10 s et un clip posé à 0.
 fn setup() -> (Editor, Id, Id, Id) {
     let mut ed = Editor::new(Project::new("test"));
-    let track = ed.apply(Command::AddTrack { kind: TrackKind::Video, name: None }).unwrap()[0];
+    let track = ed.apply(Command::AddTrack { sequence_id: None, kind: TrackKind::Video, name: None }).unwrap()[0];
     let media = ed.apply(import("a.mp4", MediaKind::Video, Some(10.0))).unwrap()[0];
     let clip = ed
         .apply(Command::AddClip { track_id: track, media_id: media, start: secs(0.0), source_in: None, duration: None })
@@ -48,7 +48,7 @@ fn default_clip_covers_whole_media() {
     let (ed, _, _, clip) = setup();
     let c = ed.project().clip(clip).unwrap();
     assert_eq!((c.start, c.duration, c.source_in), (secs(0.0), secs(10.0), secs(0.0)));
-    assert_eq!(ed.project().duration(), secs(10.0));
+    assert_eq!(ed.project().main().duration(), secs(10.0));
 }
 
 #[test]
@@ -103,7 +103,7 @@ fn split_then_undo_redo() {
     let r = after.clip(right).unwrap();
     assert_eq!((l.start, l.duration, l.source_in), (secs(0.0), secs(4.0), secs(0.0)));
     assert_eq!((r.start, r.duration, r.source_in), (secs(4.0), secs(6.0), secs(4.0)));
-    assert_eq!(after.tracks.iter().find(|t| t.id == track).unwrap().clips.len(), 2);
+    assert_eq!(after.main().tracks.iter().find(|t| t.id == track).unwrap().clips.len(), 2);
 
     assert!(ed.undo());
     assert_eq!(ed.project(), &before);
@@ -134,13 +134,13 @@ fn trim_left_advances_source() {
 #[test]
 fn move_between_tracks_checks_kind_and_overlap() {
     let (mut ed, _, media, clip) = setup();
-    let v2 = ed.apply(Command::AddTrack { kind: TrackKind::Video, name: None }).unwrap()[0];
+    let v2 = ed.apply(Command::AddTrack { sequence_id: None, kind: TrackKind::Video, name: None }).unwrap()[0];
     let audio = ed.apply(import("s.wav", MediaKind::Audio, Some(3.0))).unwrap()[0];
     assert!(ed
         .apply(Command::AddClip { track_id: v2, media_id: audio, start: secs(0.0), source_in: None, duration: None })
         .is_err());
     ed.apply(Command::MoveClip { clip_id: clip, track_id: Some(v2), start: secs(1.0) }).unwrap();
-    let p = ed.project();
+    let p = ed.project().main();
     assert!(p.tracks[0].clips.is_empty());
     assert_eq!(p.tracks[1].clips[0].start, secs(1.0));
     let _ = media;
@@ -220,7 +220,7 @@ fn batch_is_atomic_and_one_undo_step() {
 
     let good = [Command::SplitClip { clip_id: clip, at: secs(5.0) }, Command::RemoveClip { clip_id: clip }];
     ed.apply_batch(&good).unwrap();
-    assert_eq!(ed.project().tracks[0].clips.len(), 1);
+    assert_eq!(ed.project().main().tracks[0].clips.len(), 1);
     assert!(ed.undo());
     assert_eq!(ed.project(), &before);
 }
@@ -317,8 +317,8 @@ fn import_rejects_inconsistent_analysis() {
 #[test]
 fn silent_video_refused_on_audio_track() {
     let mut ed = Editor::new(Project::new("test"));
-    let v1 = ed.apply(Command::AddTrack { kind: TrackKind::Video, name: None }).unwrap()[0];
-    let a1 = ed.apply(Command::AddTrack { kind: TrackKind::Audio, name: None }).unwrap()[0];
+    let v1 = ed.apply(Command::AddTrack { sequence_id: None, kind: TrackKind::Video, name: None }).unwrap()[0];
+    let a1 = ed.apply(Command::AddTrack { sequence_id: None, kind: TrackKind::Audio, name: None }).unwrap()[0];
     let silent = ed.apply(analysed_video(Some(false))).unwrap()[0];
     let add = |track_id, media_id, start: f64| Command::AddClip {
         track_id,
@@ -347,13 +347,92 @@ fn silent_video_refused_on_audio_track() {
 }
 
 #[test]
-fn projects_saved_before_media_analysis_still_load() {
-    let json = r#"{
-        "name": "ancien", "next_id": 3, "tracks": [],
-        "settings": { "width": 1920, "height": 1080, "fps": { "num": 30, "den": 1 }, "sample_rate": 48000 },
-        "media": [{ "id": 1, "path": "a.mp4", "kind": "video", "duration": 4.0 }]
-    }"#;
-    let project: Project = serde_json::from_str(json).unwrap();
-    let m = &project.media[0];
-    assert_eq!((m.width, m.height, m.fps, m.has_audio), (None, None, None, None));
+fn sequences_are_independent_timelines() {
+    let (mut ed, _, media, _) = setup();
+    let main = ed.project().main().id;
+    let seq = ed
+        .apply(Command::AddSequence {
+            name: Some("Générique".into()),
+            width: Some(1080),
+            height: Some(1920),
+            fps: Some(Fps::new(25, 1)),
+            sample_rate: None,
+        })
+        .unwrap()[0];
+    let s = ed.project().sequence(seq).unwrap();
+    // Ce qui n'est pas précisé vient de la séquence principale.
+    assert_eq!(
+        (s.settings.width, s.settings.height, s.settings.fps, s.settings.sample_rate),
+        (1080, 1920, Fps::new(25, 1), 48_000)
+    );
+
+    // Une piste créée dans la nouvelle séquence ; sans `sequence_id`, c'est la principale.
+    let track = ed.apply(Command::AddTrack { sequence_id: Some(seq), kind: TrackKind::Video, name: None }).unwrap()[0];
+    ed.apply(Command::AddTrack { sequence_id: None, kind: TrackKind::Audio, name: None }).unwrap();
+    assert_eq!(ed.project().sequence(seq).unwrap().tracks.len(), 1);
+    assert_eq!(ed.project().sequence(main).unwrap().tracks.len(), 2);
+
+    // Le clip s'aligne sur la grille de SA séquence (25 i/s, pas 30).
+    let clip = ed
+        .apply(Command::AddClip {
+            track_id: track,
+            media_id: media,
+            start: secs(0.05),
+            source_in: None,
+            duration: Some(secs(1.0)),
+        })
+        .unwrap()[0];
+    assert_eq!(ed.project().clip(clip).unwrap().start, secs(0.04));
+    assert_eq!(ed.project().sequence(seq).unwrap().duration(), secs(1.04));
+    assert_eq!(ed.project().main().duration(), secs(10.0));
+
+    // Un clip ne passe pas d'une séquence à l'autre par un déplacement.
+    let main_track = ed.project().main().tracks[0].id;
+    let e = ed.apply(Command::MoveClip { clip_id: clip, track_id: Some(main_track), start: secs(20.0) }).unwrap_err();
+    assert!(e.0.contains("autre séquence"), "{e}");
+}
+
+#[test]
+fn sequence_settings_and_removal() {
+    let (mut ed, _, _, _) = setup();
+    let main = ed.project().main().id;
+    let set = |fps, width| Command::SetSequence { sequence_id: main, name: None, width, height: None, fps };
+
+    // Séquence remplie : la taille change, pas la cadence.
+    ed.apply(set(None, Some(1280))).unwrap();
+    assert_eq!(ed.project().main().settings.width, 1280);
+    let e = ed.apply(set(Some(Fps::new(25, 1)), None)).unwrap_err();
+    assert!(e.0.contains("cadence"), "{e}");
+    assert!(ed.apply(set(None, Some(0))).is_err());
+    ed.apply(Command::SetSequence {
+        sequence_id: main,
+        name: Some("Montage".into()),
+        width: None,
+        height: None,
+        fps: None,
+    })
+    .unwrap();
+    assert_eq!(ed.project().main().name, "Montage");
+
+    // Séquence vide : la cadence change.
+    let empty = ed
+        .apply(Command::AddSequence { name: None, width: None, height: None, fps: None, sample_rate: None })
+        .unwrap()[0];
+    assert_eq!(ed.project().sequence(empty).unwrap().name, "Séquence 2");
+    ed.apply(Command::SetSequence {
+        sequence_id: empty,
+        name: None,
+        width: None,
+        height: None,
+        fps: Some(Fps::new(60, 1)),
+    })
+    .unwrap();
+
+    // On peut supprimer une séquence, mais pas la dernière.
+    ed.apply(Command::RemoveSequence { sequence_id: main }).unwrap();
+    assert_eq!(ed.project().main().id, empty);
+    let e = ed.apply(Command::RemoveSequence { sequence_id: empty }).unwrap_err();
+    assert!(e.0.contains("au moins une"), "{e}");
+    assert!(ed.undo());
+    assert_eq!(ed.project().sequences.len(), 2);
 }

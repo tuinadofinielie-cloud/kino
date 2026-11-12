@@ -1,0 +1,122 @@
+{
+  "name": "v1",
+  "settings": {
+    "width": 1920,
+    "height": 1080,
+    "fps": {
+      "num": 30,
+      "den": 1
+    },
+    "sample_rate": 48000
+  },
+  "media": [
+    {
+      "id": 1,
+      "path": "medias/intro.mp4",
+      "kind": "video",
+      "duration": 12.5
+    },
+    {
+      "id": 2,
+      "path": "medias/musique.wav",
+      "kind": "audio",
+      "duration": 30.0
+    },
+    {
+      "id": 3,
+      "path": "medias/logo.png",
+      "kind": "image",
+      "duration": null
+    }
+  ],
+  "tracks": [
+    {
+      "id": 4,
+      "name": "V1",
+      "kind": "video",
+      "muted": false,
+      "locked": false,
+      "clips": [
+        {
+          "id": 7,
+          "media_id": 1,
+          "start": 0.0,
+          "duration": 5.0,
+          "source_in": 0.0,
+          "effects": [
+            {
+              "id": 11,
+              "kind": "gaussian_blur",
+              "params": {
+                "radius": [
+                  {
+                    "time": 0.0,
+                    "value": 0.0,
+                    "interp": "linear"
+                  },
+                  {
+                    "time": 2.0,
+                    "value": 12.0,
+                    "interp": "smooth"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": 8,
+          "media_id": 1,
+          "start": 5.0,
+          "duration": 7.5,
+          "source_in": 5.0,
+          "effects": []
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "name": "Titres",
+      "kind": "video",
+      "muted": false,
+      "locked": false,
+      "clips": [
+        {
+          "id": 9,
+          "media_id": 3,
+          "start": 1.0,
+          "duration": 3.0,
+          "source_in": 0.0,
+          "effects": [
+            {
+              "id": 12,
+              "kind": "brightness_contrast",
+              "params": {
+                "brightness": 0.1,
+                "contrast": 1.2
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "name": "A1",
+      "kind": "audio",
+      "muted": true,
+      "locked": false,
+      "clips": [
+        {
+          "id": 10,
+          "media_id": 2,
+          "start": 0.0,
+          "duration": 12.5,
+          "source_in": 2.0,
+          "effects": []
+        }
+      ]
+    }
+  ],
+  "next_id": 13
+}

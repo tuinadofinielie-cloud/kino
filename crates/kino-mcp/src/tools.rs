@@ -5,6 +5,9 @@ use serde_json::{json, Value};
 
 const COMMANDS: &[&str] = &[
     "import_media",
+    "add_sequence",
+    "remove_sequence",
+    "set_sequence",
     "add_track",
     "remove_track",
     "set_track_flags",
@@ -35,6 +38,14 @@ fn tool(name: &str, description: &str, properties: Value, required: &[&str]) -> 
 pub fn list() -> Vec<Value> {
     let id = |what: &str| json!({ "type": "integer", "description": what });
     let secs = |what: &str| json!({ "type": "number", "description": format!("{what} (secondes)") });
+    let fps = |what: &str| {
+        json!({
+            "type": "object",
+            "description": what,
+            "properties": { "num": { "type": "integer" }, "den": { "type": "integer" } },
+            "required": ["num", "den"],
+        })
+    };
     let none = json!({});
 
     let command_tools = vec![
@@ -47,20 +58,50 @@ pub fn list() -> Vec<Value> {
                 "duration": secs("Durée du média ; lue avec ffprobe si absente"),
                 "width": { "type": "integer", "description": "Largeur affichée en pixels ; lue avec ffprobe si absente" },
                 "height": { "type": "integer", "description": "Hauteur affichée en pixels ; lue avec ffprobe si absente" },
-                "fps": {
-                    "type": "object",
-                    "description": "Cadence d'une vidéo en fraction (ex. {\"num\": 30000, \"den\": 1001}) ; lue avec ffprobe si absente",
-                    "properties": { "num": { "type": "integer" }, "den": { "type": "integer" } },
-                    "required": ["num", "den"],
-                },
+                "fps": fps("Cadence d'une vidéo en fraction (ex. {\"num\": 30000, \"den\": 1001}) ; lue avec ffprobe si absente"),
                 "has_audio": { "type": "boolean", "description": "La vidéo a-t-elle du son ? Lu avec ffprobe si absent" },
             }),
             &["path", "kind"],
         ),
         tool(
+            "add_sequence",
+            "Crée une séquence (une timeline indépendante, avec ses pistes). Les réglages non donnés reprennent \
+             ceux de la séquence principale. Renvoie son identifiant.",
+            json!({
+                "name": { "type": "string" },
+                "width": { "type": "integer", "description": "Largeur de l'image en pixels" },
+                "height": { "type": "integer", "description": "Hauteur de l'image en pixels" },
+                "fps": fps("Cadence, ex. {\"num\": 25, \"den\": 1}"),
+                "sample_rate": { "type": "integer", "description": "Fréquence du son en Hz" },
+            }),
+            &[],
+        ),
+        tool(
+            "remove_sequence",
+            "Supprime une séquence et tout ce qu'elle contient. Un projet garde au moins une séquence.",
+            json!({ "sequence_id": id("Séquence") }),
+            &["sequence_id"],
+        ),
+        tool(
+            "set_sequence",
+            "Renomme une séquence ou change sa taille d'image. La cadence ne se change que sur une séquence sans clip.",
+            json!({
+                "sequence_id": id("Séquence"),
+                "name": { "type": "string" },
+                "width": { "type": "integer" },
+                "height": { "type": "integer" },
+                "fps": fps("Nouvelle cadence (séquence vide uniquement)"),
+            }),
+            &["sequence_id"],
+        ),
+        tool(
             "add_track",
             "Crée une piste vidéo ou audio. Renvoie son identifiant.",
-            json!({ "kind": { "type": "string", "enum": ["video", "audio"] }, "name": { "type": "string" } }),
+            json!({
+                "sequence_id": id("Séquence ; par défaut la séquence principale"),
+                "kind": { "type": "string", "enum": ["video", "audio"] },
+                "name": { "type": "string" },
+            }),
             &["kind"],
         ),
         tool("remove_track", "Supprime une piste et tous ses clips.", json!({ "track_id": id("Piste") }), &["track_id"]),
@@ -143,7 +184,8 @@ pub fn list() -> Vec<Value> {
 
     let mut tools = vec![tool(
         "get_project",
-        "Renvoie tout le projet : réglages, médias, pistes, clips, effets, avec leurs identifiants.",
+        "Renvoie tout le projet : médias, séquences (réglages, pistes, clips, effets) avec leurs identifiants, \
+         et la durée de chaque séquence.",
         none.clone(),
         &[],
     )];

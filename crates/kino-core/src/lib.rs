@@ -7,10 +7,12 @@
 
 mod command;
 mod editor;
+mod format;
 mod model;
 mod time;
 
 pub use command::{Command, EditError};
 pub use editor::Editor;
+pub use format::{LoadError, FORMAT_VERSION};
 pub use model::*;
 pub use time::{Fps, Time, TICKS_PER_SECOND};

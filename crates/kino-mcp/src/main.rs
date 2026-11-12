@@ -12,7 +12,8 @@ use std::path::{Path, PathBuf};
 mod tools;
 
 const INSTRUCTIONS: &str = "Kino est un logiciel de montage vidéo. Appelle `get_project` pour voir l'état \
-(pistes, clips, identifiants) avant de modifier. Tous les temps sont en secondes et alignés sur la grille \
+(séquences, pistes, clips, identifiants) avant de modifier. Un projet contient une ou plusieurs \
+séquences (des timelines) ; la première est la séquence principale. Tous les temps sont en secondes et alignés sur la grille \
 d'images. Pour plusieurs modifications liées, utilise `batch` (tout ou rien, un seul undo). \
 `list_skills` donne les guides .md du projet : lis ceux qui concernent la tâche avant de monter.";
 
@@ -107,7 +108,7 @@ impl Server {
         match name {
             "get_project" => Ok(json!({
                 "project": self.editor.project(),
-                "duration": self.editor.project().duration(),
+                "durations": self.sequence_durations(),
                 "can_undo": self.editor.can_undo(),
                 "can_redo": self.editor.can_redo(),
             })),
@@ -143,6 +144,12 @@ impl Server {
             }
             _ => Err(format!("outil inconnu : {name}")),
         }
+    }
+
+    /// Durée de chaque séquence : l'agent n'a pas à la recalculer depuis les clips.
+    fn sequence_durations(&self) -> Vec<Value> {
+        let sequences = &self.editor.project().sequences;
+        sequences.iter().map(|s| json!({ "sequence_id": s.id, "duration": s.duration() })).collect()
     }
 
     fn run(&mut self, commands: &[Command]) -> Result<Value, String> {

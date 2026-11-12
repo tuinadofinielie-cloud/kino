@@ -26,7 +26,38 @@ pub enum Command {
         #[serde(default)]
         has_audio: Option<bool>,
     },
+    /// Nouvelle séquence ; les réglages absents reprennent ceux de la séquence principale.
+    AddSequence {
+        #[serde(default)]
+        name: Option<String>,
+        #[serde(default)]
+        width: Option<u32>,
+        #[serde(default)]
+        height: Option<u32>,
+        #[serde(default)]
+        fps: Option<Fps>,
+        #[serde(default)]
+        sample_rate: Option<u32>,
+    },
+    RemoveSequence {
+        sequence_id: Id,
+    },
+    /// Renomme ou redimensionne une séquence. La cadence ne se change que si elle est vide.
+    SetSequence {
+        sequence_id: Id,
+        #[serde(default)]
+        name: Option<String>,
+        #[serde(default)]
+        width: Option<u32>,
+        #[serde(default)]
+        height: Option<u32>,
+        #[serde(default)]
+        fps: Option<Fps>,
+    },
+    /// Sans `sequence_id`, la piste va dans la séquence principale (la première).
     AddTrack {
+        #[serde(default)]
+        sequence_id: Option<Id>,
         kind: TrackKind,
         #[serde(default)]
         name: Option<String>,
@@ -120,6 +151,9 @@ fn err<T>(msg: impl Into<String>) -> Res<T> {
     Err(EditError(msg.into()))
 }
 
+/// Position d'une piste : (index de la séquence, index de la piste).
+type Pos = (usize, usize);
+
 impl Project {
     fn alloc(&mut self) -> Id {
         let id = self.next_id;
@@ -127,55 +161,92 @@ impl Project {
         id
     }
 
-    fn track_index(&self, id: Id) -> Res<usize> {
-        self.tracks.iter().position(|t| t.id == id).ok_or_else(|| EditError(format!("piste {id} introuvable")))
+    /// Index d'une séquence ; sans identifiant, la première (la séquence principale).
+    fn seq_index(&self, id: Option<Id>) -> Res<usize> {
+        match id {
+            None => Ok(0),
+            Some(id) => self
+                .sequences
+                .iter()
+                .position(|s| s.id == id)
+                .ok_or_else(|| EditError(format!("séquence {id} introuvable"))),
+        }
     }
 
-    fn unlocked_track(&self, id: Id) -> Res<usize> {
-        let ti = self.track_index(id)?;
-        if self.tracks[ti].locked {
+    fn track(&self, (si, ti): Pos) -> &Track {
+        &self.sequences[si].tracks[ti]
+    }
+
+    fn track_mut(&mut self, (si, ti): Pos) -> &mut Track {
+        &mut self.sequences[si].tracks[ti]
+    }
+
+    fn fps(&self, (si, _): Pos) -> Fps {
+        self.sequences[si].settings.fps
+    }
+
+    // Les identifiants sont uniques dans tout le projet : celui d'une piste
+    // ou d'un clip suffit à retrouver sa séquence.
+    fn track_pos(&self, id: Id) -> Res<Pos> {
+        for (si, seq) in self.sequences.iter().enumerate() {
+            if let Some(ti) = seq.tracks.iter().position(|t| t.id == id) {
+                return Ok((si, ti));
+            }
+        }
+        err(format!("piste {id} introuvable"))
+    }
+
+    fn unlocked_track(&self, id: Id) -> Res<Pos> {
+        let pos = self.track_pos(id)?;
+        if self.track(pos).locked {
             return err(format!("piste {id} verrouillée"));
         }
-        Ok(ti)
+        Ok(pos)
     }
 
     fn media_by_id(&self, id: Id) -> Res<&Media> {
         self.media.iter().find(|m| m.id == id).ok_or_else(|| EditError(format!("média {id} introuvable")))
     }
 
-    /// (index piste, index clip), en refusant les pistes verrouillées.
-    fn locate_clip(&self, id: Id) -> Res<(usize, usize)> {
-        for (ti, track) in self.tracks.iter().enumerate() {
-            if let Some(ci) = track.clips.iter().position(|c| c.id == id) {
-                if track.locked {
-                    return err(format!("piste {} verrouillée", track.id));
+    /// (piste, index du clip), en refusant les pistes verrouillées.
+    fn locate_clip(&self, id: Id) -> Res<(Pos, usize)> {
+        for (si, seq) in self.sequences.iter().enumerate() {
+            for (ti, track) in seq.tracks.iter().enumerate() {
+                if let Some(ci) = track.clips.iter().position(|c| c.id == id) {
+                    if track.locked {
+                        return err(format!("piste {} verrouillée", track.id));
+                    }
+                    return Ok(((si, ti), ci));
                 }
-                return Ok((ti, ci));
             }
         }
         err(format!("clip {id} introuvable"))
     }
 
-    fn effect_mut(&mut self, id: Id) -> Res<(&mut Effect, Time)> {
-        for track in &mut self.tracks {
-            let locked = track.locked;
-            let track_id = track.id;
-            for clip in &mut track.clips {
-                let duration = clip.duration;
-                if let Some(e) = clip.effects.iter_mut().find(|e| e.id == id) {
-                    if locked {
-                        return err(format!("piste {track_id} verrouillée"));
+    /// L'effet, la durée de son clip et la cadence de sa séquence.
+    fn effect_mut(&mut self, id: Id) -> Res<(&mut Effect, Time, Fps)> {
+        for seq in &mut self.sequences {
+            let fps = seq.settings.fps;
+            for track in &mut seq.tracks {
+                let locked = track.locked;
+                let track_id = track.id;
+                for clip in &mut track.clips {
+                    let duration = clip.duration;
+                    if let Some(e) = clip.effects.iter_mut().find(|e| e.id == id) {
+                        if locked {
+                            return err(format!("piste {track_id} verrouillée"));
+                        }
+                        return Ok((e, duration, fps));
                     }
-                    return Ok((e, duration));
                 }
             }
         }
         err(format!("effet {id} introuvable"))
     }
 
-    fn check_free(&self, ti: usize, start: Time, duration: Time, ignore: Option<Id>) -> Res<()> {
+    fn check_free(&self, pos: Pos, start: Time, duration: Time, ignore: Option<Id>) -> Res<()> {
         let end = start + duration;
-        match self.tracks[ti].clips.iter().find(|c| Some(c.id) != ignore && c.start < end && start < c.end()) {
+        match self.track(pos).clips.iter().find(|c| Some(c.id) != ignore && c.start < end && start < c.end()) {
             Some(c) => err(format!(
                 "chevauchement avec le clip {} ({:.3}s à {:.3}s)",
                 c.id,
@@ -186,7 +257,7 @@ impl Project {
         }
     }
 
-    fn check_range(&self, media: &Media, start: Time, source_in: Time, duration: Time) -> Res<()> {
+    fn check_range(&self, pos: Pos, media: &Media, start: Time, source_in: Time, duration: Time) -> Res<()> {
         if start < Time::ZERO {
             return err("un clip ne peut pas commencer avant 0");
         }
@@ -198,7 +269,7 @@ impl Project {
         }
         if let Some(total) = media.duration {
             // Tolérance d'une image : la durée d'un média tombe rarement sur la grille.
-            if source_in + duration > total + self.settings.fps.frame() {
+            if source_in + duration > total + self.fps(pos).frame() {
                 return err(format!("le clip dépasse la fin du média source ({:.3}s)", total.as_secs()));
             }
         }
@@ -206,8 +277,8 @@ impl Project {
     }
 
     /// Le type de piste accepte-t-il ce média ? Message explicite sinon.
-    fn check_accepts(&self, ti: usize, media: &Media) -> Res<()> {
-        let kind = self.tracks[ti].kind;
+    fn check_accepts(&self, pos: Pos, media: &Media) -> Res<()> {
+        let kind = self.track(pos).kind;
         if kind.accepts(media) {
             return Ok(());
         }
@@ -217,8 +288,8 @@ impl Project {
         err("ce type de média ne va pas sur ce type de piste")
     }
 
-    fn insert_clip(&mut self, ti: usize, clip: Clip) {
-        let clips = &mut self.tracks[ti].clips;
+    fn insert_clip(&mut self, pos: Pos, clip: Clip) {
+        let clips = &mut self.track_mut(pos).clips;
         let at = clips.partition_point(|c| c.start < clip.start);
         clips.insert(at, clip);
     }
@@ -227,7 +298,6 @@ impl Project {
     /// Peut laisser le projet à moitié modifié en cas d'erreur : c'est
     /// `Editor` qui garantit l'atomicité en travaillant sur une copie.
     pub(crate) fn apply(&mut self, cmd: &Command) -> Res<Vec<Id>> {
-        let fps = self.settings.fps;
         match cmd {
             Command::ImportMedia { path, kind, duration, width, height, fps, has_audio } => {
                 if path.trim().is_empty() {
@@ -281,34 +351,89 @@ impl Project {
                 Ok(vec![id])
             }
 
-            Command::AddTrack { kind, name } => {
+            Command::AddSequence { name, width, height, fps, sample_rate } => {
+                // Réglages par défaut : ceux de la séquence principale.
+                let mut settings = self.sequences[0].settings.clone();
+                settings.width = width.unwrap_or(settings.width);
+                settings.height = height.unwrap_or(settings.height);
+                settings.fps = fps.unwrap_or(settings.fps);
+                settings.sample_rate = sample_rate.unwrap_or(settings.sample_rate);
+                check_settings(&settings)?;
+                if name.as_ref().is_some_and(|n| n.trim().is_empty()) {
+                    return err("nom de séquence vide");
+                }
                 let id = self.alloc();
+                let name = name.clone().unwrap_or_else(|| format!("Séquence {}", self.sequences.len() + 1));
+                self.sequences.push(Sequence { id, name, settings, tracks: Vec::new() });
+                Ok(vec![id])
+            }
+
+            Command::RemoveSequence { sequence_id } => {
+                let si = self.seq_index(Some(*sequence_id))?;
+                if self.sequences.len() == 1 {
+                    return err("un projet garde au moins une séquence");
+                }
+                if let Some(track) = self.sequences[si].tracks.iter().find(|t| t.locked) {
+                    return err(format!("piste {} verrouillée", track.id));
+                }
+                self.sequences.remove(si);
+                Ok(vec![])
+            }
+
+            Command::SetSequence { sequence_id, name, width, height, fps } => {
+                let si = self.seq_index(Some(*sequence_id))?;
+                let seq = &mut self.sequences[si];
+                if let Some(fps) = fps {
+                    // Les clips sont alignés sur la grille d'images : changer
+                    // la cadence d'une séquence remplie les désalignerait.
+                    if *fps != seq.settings.fps && seq.tracks.iter().any(|t| !t.clips.is_empty()) {
+                        return err("la cadence ne se change que sur une séquence sans clip");
+                    }
+                    seq.settings.fps = *fps;
+                }
+                seq.settings.width = width.unwrap_or(seq.settings.width);
+                seq.settings.height = height.unwrap_or(seq.settings.height);
+                check_settings(&seq.settings)?;
+                if let Some(name) = name {
+                    if name.trim().is_empty() {
+                        return err("nom de séquence vide");
+                    }
+                    seq.name = name.clone();
+                }
+                Ok(vec![])
+            }
+
+            Command::AddTrack { sequence_id, kind, name } => {
+                let si = self.seq_index(*sequence_id)?;
+                let id = self.alloc();
+                let tracks = &mut self.sequences[si].tracks;
                 let name = name.clone().unwrap_or_else(|| {
-                    let n = self.tracks.iter().filter(|t| t.kind == *kind).count() + 1;
+                    let n = tracks.iter().filter(|t| t.kind == *kind).count() + 1;
                     format!("{}{n}", if *kind == TrackKind::Video { "V" } else { "A" })
                 });
-                self.tracks.push(Track { id, name, kind: *kind, muted: false, locked: false, clips: Vec::new() });
+                tracks.push(Track { id, name, kind: *kind, muted: false, locked: false, clips: Vec::new() });
                 Ok(vec![id])
             }
 
             Command::RemoveTrack { track_id } => {
-                let ti = self.unlocked_track(*track_id)?;
-                self.tracks.remove(ti);
+                let (si, ti) = self.unlocked_track(*track_id)?;
+                self.sequences[si].tracks.remove(ti);
                 Ok(vec![])
             }
 
             Command::SetTrackFlags { track_id, muted, locked } => {
-                let ti = self.track_index(*track_id)?;
-                let track = &mut self.tracks[ti];
+                let pos = self.track_pos(*track_id)?;
+                let track = self.track_mut(pos);
                 track.muted = muted.unwrap_or(track.muted);
                 track.locked = locked.unwrap_or(track.locked);
                 Ok(vec![])
             }
 
             Command::AddClip { track_id, media_id, start, source_in, duration } => {
-                let ti = self.unlocked_track(*track_id)?;
+                let pos = self.unlocked_track(*track_id)?;
+                let fps = self.fps(pos);
                 let media = self.media_by_id(*media_id)?.clone();
-                self.check_accepts(ti, &media)?;
+                self.check_accepts(pos, &media)?;
                 let start = fps.snap(*start);
                 let source_in = fps.snap(source_in.unwrap_or(Time::ZERO));
                 let duration = match (duration, media.duration) {
@@ -316,30 +441,34 @@ impl Project {
                     (None, Some(total)) => fps.snap_down(total - source_in),
                     (None, None) => fps.snap(Time::from_secs(5.0)),
                 };
-                self.check_range(&media, start, source_in, duration)?;
-                self.check_free(ti, start, duration, None)?;
+                self.check_range(pos, &media, start, source_in, duration)?;
+                self.check_free(pos, start, duration, None)?;
                 let id = self.alloc();
-                self.insert_clip(ti, Clip { id, media_id: media.id, start, duration, source_in, effects: Vec::new() });
+                self.insert_clip(pos, Clip { id, media_id: media.id, start, duration, source_in, effects: Vec::new() });
                 Ok(vec![id])
             }
 
             Command::RemoveClip { clip_id } => {
-                let (ti, ci) = self.locate_clip(*clip_id)?;
-                self.tracks[ti].clips.remove(ci);
+                let (pos, ci) = self.locate_clip(*clip_id)?;
+                self.track_mut(pos).clips.remove(ci);
                 Ok(vec![])
             }
 
             Command::MoveClip { clip_id, track_id, start } => {
-                let (ti, ci) = self.locate_clip(*clip_id)?;
+                let (pos, ci) = self.locate_clip(*clip_id)?;
                 let target = match track_id {
                     Some(id) => self.unlocked_track(*id)?,
-                    None => ti,
+                    None => pos,
                 };
-                let mut clip = self.tracks[ti].clips.remove(ci);
+                if target.0 != pos.0 {
+                    return err("la piste de destination est dans une autre séquence");
+                }
+                let fps = self.fps(pos);
+                let mut clip = self.track_mut(pos).clips.remove(ci);
                 let media = self.media_by_id(clip.media_id)?.clone();
                 self.check_accepts(target, &media)?;
                 clip.start = fps.snap(*start);
-                self.check_range(&media, clip.start, clip.source_in, clip.duration)?;
+                self.check_range(target, &media, clip.start, clip.source_in, clip.duration)?;
                 self.check_free(target, clip.start, clip.duration, None)?;
                 self.insert_clip(target, clip);
                 Ok(vec![])
@@ -349,8 +478,9 @@ impl Project {
                 if start.is_none() && end.is_none() {
                     return err("indiquer `start` et/ou `end`");
                 }
-                let (ti, ci) = self.locate_clip(*clip_id)?;
-                let old = self.tracks[ti].clips[ci].clone();
+                let (pos, ci) = self.locate_clip(*clip_id)?;
+                let fps = self.fps(pos);
+                let old = self.track(pos).clips[ci].clone();
                 let new_start = start.map_or(old.start, |t| fps.snap(t));
                 let new_end = end.map_or(old.end(), |t| fps.snap(t));
                 let delta = new_start - old.start;
@@ -358,12 +488,12 @@ impl Project {
                 let media = self.media_by_id(old.media_id)?.clone();
                 if media.duration.is_none() {
                     // Image fixe : pas de contrainte de source.
-                    self.check_range(&media, new_start, Time::ZERO, duration)?;
+                    self.check_range(pos, &media, new_start, Time::ZERO, duration)?;
                 } else {
-                    self.check_range(&media, new_start, source_in, duration)?;
+                    self.check_range(pos, &media, new_start, source_in, duration)?;
                 }
-                self.check_free(ti, new_start, duration, Some(old.id))?;
-                let clip = &mut self.tracks[ti].clips[ci];
+                self.check_free(pos, new_start, duration, Some(old.id))?;
+                let clip = &mut self.track_mut(pos).clips[ci];
                 clip.start = new_start;
                 clip.duration = duration;
                 if media.duration.is_some() {
@@ -375,9 +505,9 @@ impl Project {
             }
 
             Command::SplitClip { clip_id, at } => {
-                let (ti, ci) = self.locate_clip(*clip_id)?;
-                let at = fps.snap(*at);
-                let (start, end) = (self.tracks[ti].clips[ci].start, self.tracks[ti].clips[ci].end());
+                let (pos, ci) = self.locate_clip(*clip_id)?;
+                let at = self.fps(pos).snap(*at);
+                let (start, end) = (self.track(pos).clips[ci].start, self.track(pos).clips[ci].end());
                 if at <= start || at >= end {
                     return err(format!(
                         "le point de coupe doit être strictement entre {:.3}s et {:.3}s",
@@ -386,7 +516,7 @@ impl Project {
                     ));
                 }
                 let offset = at - start;
-                let mut right = self.tracks[ti].clips[ci].clone();
+                let mut right = self.track(pos).clips[ci].clone();
                 right.id = self.alloc();
                 right.start = at;
                 right.duration = end - at;
@@ -396,8 +526,9 @@ impl Project {
                 }
                 shift_keyframes(&mut right, offset);
                 let new_id = right.id;
-                self.tracks[ti].clips[ci].duration = offset;
-                self.tracks[ti].clips.insert(ci + 1, right);
+                let clips = &mut self.track_mut(pos).clips;
+                clips[ci].duration = offset;
+                clips.insert(ci + 1, right);
                 Ok(vec![new_id])
             }
 
@@ -408,16 +539,16 @@ impl Project {
                 if params.values().any(|v| !v.is_finite()) {
                     return err("valeur de paramètre invalide");
                 }
-                let (ti, ci) = self.locate_clip(*clip_id)?;
+                let (pos, ci) = self.locate_clip(*clip_id)?;
                 let id = self.alloc();
                 let params = params.iter().map(|(k, v)| (k.clone(), Param::Static(*v))).collect();
-                self.tracks[ti].clips[ci].effects.push(Effect { id, kind: kind.clone(), params });
+                self.track_mut(pos).clips[ci].effects.push(Effect { id, kind: kind.clone(), params });
                 Ok(vec![id])
             }
 
             Command::RemoveEffect { effect_id } => {
                 self.effect_mut(*effect_id)?;
-                for clip in self.tracks.iter_mut().flat_map(|t| &mut t.clips) {
+                for clip in self.sequences.iter_mut().flat_map(|s| &mut s.tracks).flat_map(|t| &mut t.clips) {
                     clip.effects.retain(|e| e.id != *effect_id);
                 }
                 Ok(vec![])
@@ -427,7 +558,7 @@ impl Project {
                 if !value.is_finite() {
                     return err("valeur de paramètre invalide");
                 }
-                let (effect, _) = self.effect_mut(*effect_id)?;
+                let (effect, _, _) = self.effect_mut(*effect_id)?;
                 effect.params.insert(name.clone(), Param::Static(*value));
                 Ok(vec![])
             }
@@ -436,8 +567,8 @@ impl Project {
                 if !value.is_finite() {
                     return err("valeur de paramètre invalide");
                 }
+                let (effect, clip_duration, fps) = self.effect_mut(*effect_id)?;
                 let time = fps.snap(*time);
-                let (effect, clip_duration) = self.effect_mut(*effect_id)?;
                 if time < Time::ZERO || time > clip_duration {
                     return err(format!(
                         "l'image clé doit être entre 0 et {:.3}s (relatif au début du clip)",
@@ -459,8 +590,8 @@ impl Project {
             }
 
             Command::RemoveKeyframe { effect_id, param, time } => {
+                let (effect, _, fps) = self.effect_mut(*effect_id)?;
                 let time = fps.snap(*time);
-                let (effect, _) = self.effect_mut(*effect_id)?;
                 let Some(Param::Animated(keys)) = effect.params.get_mut(param) else {
                     return err(format!("le paramètre `{param}` n'est pas animé"));
                 };
@@ -475,6 +606,19 @@ impl Project {
             }
         }
     }
+}
+
+fn check_settings(s: &Settings) -> Res<()> {
+    if s.width == 0 || s.height == 0 {
+        return err("largeur et hauteur de séquence doivent être positives");
+    }
+    if s.fps.num == 0 || s.fps.den == 0 {
+        return err("cadence invalide (num et den doivent être positifs)");
+    }
+    if s.sample_rate == 0 {
+        return err("fréquence d'échantillonnage nulle");
+    }
+    Ok(())
 }
 
 /// Recule toutes les images clés de `by` (le début du clip a avancé d'autant).

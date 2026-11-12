@@ -8,11 +8,31 @@ pub type Id = u64;
 /// donc il est léger : on peut le cloner à chaque commande pour l'undo.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Project {
+    /// Version du format de fichier, voir `format.rs`.
+    pub format_version: u32,
+    pub name: String,
+    pub media: Vec<Media>,
+    /// Jamais vide. La première est la séquence principale, celle que visent
+    /// les commandes qui ne précisent pas de séquence.
+    pub sequences: Vec<Sequence>,
+    pub(crate) next_id: Id,
+}
+
+/// Une timeline : ses réglages et ses pistes. Un projet en a plusieurs, et
+/// une séquence peut servir de source à un clip d'une autre (précomposition).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Sequence {
+    pub id: Id,
     pub name: String,
     pub settings: Settings,
-    pub media: Vec<Media>,
     pub tracks: Vec<Track>,
-    pub(crate) next_id: Id,
+}
+
+impl Sequence {
+    /// Fin du dernier clip, toutes pistes confondues.
+    pub fn duration(&self) -> Time {
+        self.tracks.iter().filter_map(|t| t.clips.last()).map(Clip::end).max().unwrap_or(Time::ZERO)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -169,25 +189,39 @@ impl Param {
 
 impl Project {
     pub fn new(name: impl Into<String>) -> Project {
+        let settings = Settings { width: 1920, height: 1080, fps: Fps::new(30, 1), sample_rate: 48_000 };
+        let main = Sequence { id: 1, name: "Séquence 1".into(), settings, tracks: Vec::new() };
         Project {
+            format_version: crate::format::FORMAT_VERSION,
             name: name.into(),
-            settings: Settings { width: 1920, height: 1080, fps: Fps::new(30, 1), sample_rate: 48_000 },
             media: Vec::new(),
-            tracks: Vec::new(),
-            next_id: 1,
+            sequences: vec![main],
+            next_id: 2,
         }
     }
 
-    /// Fin du dernier clip, toutes pistes confondues.
-    pub fn duration(&self) -> Time {
-        self.tracks.iter().filter_map(|t| t.clips.last()).map(Clip::end).max().unwrap_or(Time::ZERO)
+    /// La séquence principale (la première).
+    pub fn main(&self) -> &Sequence {
+        &self.sequences[0]
+    }
+
+    pub fn sequence(&self, id: Id) -> Option<&Sequence> {
+        self.sequences.iter().find(|s| s.id == id)
+    }
+
+    pub fn media(&self, id: Id) -> Option<&Media> {
+        self.media.iter().find(|m| m.id == id)
+    }
+
+    fn clips(&self) -> impl Iterator<Item = &Clip> {
+        self.sequences.iter().flat_map(|s| &s.tracks).flat_map(|t| &t.clips)
     }
 
     pub fn clip(&self, id: Id) -> Option<&Clip> {
-        self.tracks.iter().flat_map(|t| &t.clips).find(|c| c.id == id)
+        self.clips().find(|c| c.id == id)
     }
 
     pub fn effect(&self, id: Id) -> Option<&Effect> {
-        self.tracks.iter().flat_map(|t| &t.clips).flat_map(|c| &c.effects).find(|e| e.id == id)
+        self.clips().flat_map(|c| &c.effects).find(|e| e.id == id)
     }
 }

@@ -46,3 +46,12 @@ Les plus récentes en bas.
 - **Choix** : `rustfmt.toml` avec `max_width = 120` et `use_small_heuristics = "Max"`.
 - **Raison** : la barrière impose `cargo fmt` ; ces réglages reproduisent le style de la v0.1 presque sans diff.
 - **Retour arrière** : supprimer `rustfmt.toml` et relancer `cargo fmt`.
+
+## 2026-11-12 : format de projet versionné, séquences multiples (2a.1)
+- **Choix** : `format_version` (2 aujourd'hui) ; à l'ouverture, les migrations `vN_to_vM` transforment le JSON
+  avant la lecture. Les pistes d'un fichier v0.1 deviennent la première séquence. Les identifiants restent
+  uniques dans tout le projet. Sans `sequence_id`, une commande vise la première séquence.
+- **Raison** : un projet enregistré ne doit jamais devenir illisible ; les agents écrits pour la v0.1 marchent encore.
+- **Limite assumée** : le format 2 continue d'évoluer pendant le jalon 2 (aucun fichier utilisateur n'existe
+  dans un état intermédiaire) ; il sera figé à l'étiquette `jalon-2`.
+- **Retour arrière** : `crates/kino-core/src/format.rs` et `tests/projets/`.

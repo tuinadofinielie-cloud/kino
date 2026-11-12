@@ -1,0 +1,70 @@
+{
+  "name": "e2e",
+  "settings": {
+    "width": 1920,
+    "height": 1080,
+    "fps": {
+      "num": 30,
+      "den": 1
+    },
+    "sample_rate": 48000
+  },
+  "media": [
+    {
+      "id": 1,
+      "path": "clip é.mp4",
+      "kind": "video",
+      "duration": 2.0,
+      "width": 320,
+      "height": 240,
+      "fps": {
+        "num": 25,
+        "den": 1
+      },
+      "has_audio": true
+    },
+    {
+      "id": 2,
+      "path": "medias/rotated.mp4",
+      "kind": "video",
+      "duration": 0.48,
+      "width": 48,
+      "height": 64,
+      "fps": {
+        "num": 25,
+        "den": 1
+      },
+      "has_audio": false
+    },
+    {
+      "id": 3,
+      "path": "medias/still.png",
+      "kind": "image",
+      "duration": null,
+      "width": 40,
+      "height": 30,
+      "fps": null,
+      "has_audio": false
+    }
+  ],
+  "tracks": [
+    {
+      "id": 4,
+      "name": "A1",
+      "kind": "audio",
+      "muted": false,
+      "locked": false,
+      "clips": [
+        {
+          "id": 5,
+          "media_id": 1,
+          "start": 0.0,
+          "duration": 2.0,
+          "source_in": 0.0,
+          "effects": []
+        }
+      ]
+    }
+  ],
+  "next_id": 6
+}
