@@ -6,8 +6,10 @@
 //! est acceptable pour afficher une image ; la lecture continue (jalon 4)
 //! passera par un processus qui reste ouvert.
 
+mod frame;
 mod probe;
 mod tool;
 
+pub use frame::{frame_at, Frame};
 pub use probe::{probe, MediaInfo};
 pub use tool::{ffmpeg, ffprobe, MediaError};

@@ -104,3 +104,9 @@ fn stderr_tail(stderr: &[u8]) -> String {
     let line = text.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("échec sans message");
     line.trim().to_string()
 }
+
+/// Temps en secondes pour la ligne de commande. Six décimales : la
+/// microseconde, bien plus fin que la moitié d'une image à 240 i/s.
+pub(crate) fn secs_arg(secs: f64) -> String {
+    format!("{secs:.6}")
+}
