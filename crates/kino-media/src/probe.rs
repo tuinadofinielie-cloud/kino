@@ -17,7 +17,14 @@ pub struct MediaInfo {
     pub height: Option<u32>,
     /// Cadence moyenne ; `None` pour une image fixe ou un son.
     pub fps: Option<Fps>,
-    pub has_audio: bool,
+    /// Canaux du premier flux son ; `None` s'il n'y a pas de son.
+    pub audio_channels: Option<u16>,
+}
+
+impl MediaInfo {
+    pub fn has_audio(&self) -> bool {
+        self.audio_channels.is_some()
+    }
 }
 
 /// Interroge `ffprobe` sur `path`.
@@ -41,7 +48,11 @@ fn parse(json: &Value) -> Result<MediaInfo, String> {
     let video = streams
         .iter()
         .find(|s| is(s, "video") && s.pointer("/disposition/attached_pic").and_then(Value::as_i64) != Some(1));
-    let has_audio = streams.iter().any(|s| is(s, "audio"));
+    let audio = streams.iter().find(|s| is(s, "audio"));
+    let has_audio = audio.is_some();
+    // Un flux son sans nombre de canaux lisible : on suppose de la stéréo.
+    let audio_channels =
+        audio.map(|a| a.get("channels").and_then(Value::as_u64).and_then(|n| u16::try_from(n).ok()).unwrap_or(2));
 
     // Les images passent par les démultiplexeurs `image2` ou `*_pipe`
     // (png_pipe, jpeg_pipe, webp_pipe...).
@@ -85,7 +96,7 @@ fn parse(json: &Value) -> Result<MediaInfo, String> {
         _ => None,
     };
 
-    Ok(MediaInfo { kind, duration, width, height, fps, has_audio })
+    Ok(MediaInfo { kind, duration, width, height, fps, audio_channels })
 }
 
 /// ffprobe écrit les nombres sous forme de texte (« 2.000000 »).
@@ -128,13 +139,13 @@ mod tests {
         let info = parse(&json!({
             "format": { "format_name": "mp3", "duration": "3.5" },
             "streams": [
-                { "codec_type": "audio" },
+                { "codec_type": "audio", "channels": 1 },
                 { "codec_type": "video", "width": 500, "height": 500, "disposition": { "attached_pic": 1 } }
             ]
         }))
         .unwrap();
         assert_eq!(info.kind, MediaKind::Audio);
-        assert_eq!((info.width, info.fps), (None, None));
+        assert_eq!((info.width, info.fps, info.audio_channels), (None, None, Some(1)));
     }
 
     #[test]

@@ -10,7 +10,7 @@ fn video_with_sound() {
     assert_eq!(info.kind, MediaKind::Video);
     assert_eq!((info.width, info.height), (Some(W), Some(H)));
     assert_eq!(info.fps, Some(Fps::new(25, 1)));
-    assert!(info.has_audio);
+    assert_eq!(info.audio_channels, Some(1));
     let d = info.duration.unwrap().as_secs();
     assert!((d - 2.0).abs() < 0.05, "durée {d}");
 }
@@ -19,7 +19,7 @@ fn video_with_sound() {
 fn video_without_sound() {
     let info = probe(&fixtures().h264).unwrap();
     assert_eq!(info.kind, MediaKind::Video);
-    assert!(!info.has_audio);
+    assert!(!info.has_audio());
     let d = info.duration.unwrap().as_secs();
     assert!((d - 12.0 / 25.0).abs() < 0.05, "durée {d}");
 }
@@ -35,7 +35,7 @@ fn still_image() {
     let info = probe(&fixtures().still).unwrap();
     assert_eq!(info.kind, MediaKind::Image);
     assert_eq!((info.width, info.height), (Some(40), Some(30)));
-    assert_eq!((info.duration, info.fps, info.has_audio), (None, None, false));
+    assert_eq!((info.duration, info.fps, info.has_audio()), (None, None, false));
 }
 
 #[test]
@@ -43,7 +43,7 @@ fn sound_only() {
     let info = probe(&fixtures().tone).unwrap();
     assert_eq!(info.kind, MediaKind::Audio);
     assert_eq!((info.width, info.height, info.fps), (None, None, None));
-    assert!(info.has_audio);
+    assert!(info.has_audio());
     assert_eq!(info.duration, Some(Time::from_secs(1.0)));
 }
 

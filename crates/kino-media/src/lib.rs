@@ -6,11 +6,13 @@
 //! est acceptable pour afficher une image ; la lecture continue (jalon 4)
 //! passera par un processus qui reste ouvert.
 
+mod audio;
 mod cache;
 mod frame;
 mod probe;
 mod tool;
 
+pub use audio::{audio, AudioBuffer};
 pub use cache::{CacheStats, FrameCache};
 pub use frame::{frame_at, Frame};
 pub use probe::{probe, MediaInfo};
