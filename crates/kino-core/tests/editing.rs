@@ -163,7 +163,7 @@ fn keyframes_interpolate_and_follow_split() {
         .apply(Command::AddEffect {
             clip_id: clip,
             kind: "gaussian_blur".into(),
-            params: BTreeMap::from([("radius".to_string(), 0.0)]),
+            params: BTreeMap::from([("radius".to_string(), Value::Number(0.0))]),
         })
         .unwrap()[0];
     for (t, v) in [(2.0, 0.0), (6.0, 20.0)] {
@@ -171,12 +171,14 @@ fn keyframes_interpolate_and_follow_split() {
             effect_id: fx,
             param: "radius".into(),
             time: secs(t),
-            value: v,
+            value: Value::Number(v),
             interp: Interp::Linear,
         })
         .unwrap();
     }
-    let radius = |ed: &Editor, id: Id, t: f64| ed.project().effect(id).unwrap().params["radius"].sample(secs(t));
+    let radius = |ed: &Editor, id: Id, t: f64| {
+        ed.project().effect(id).unwrap().params["radius"].sample(secs(t)).as_number().unwrap()
+    };
     assert_eq!(radius(&ed, fx, 0.0), 0.0);
     assert_eq!(radius(&ed, fx, 4.0), 10.0);
     assert_eq!(radius(&ed, fx, 9.0), 20.0);
@@ -194,7 +196,7 @@ fn keyframes_interpolate_and_follow_split() {
             effect_id: fx,
             param: "radius".into(),
             time: secs(5.0),
-            value: 1.0,
+            value: Value::Number(1.0),
             interp: Interp::Hold
         })
         .is_err());
@@ -233,7 +235,7 @@ fn save_and_load_roundtrip() {
         effect_id: fx,
         param: "r".into(),
         time: secs(1.0),
-        value: 3.5,
+        value: Value::Number(3.5),
         interp: Interp::Smooth,
     })
     .unwrap();

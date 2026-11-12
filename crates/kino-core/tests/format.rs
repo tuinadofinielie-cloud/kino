@@ -36,8 +36,8 @@ fn v1_project_opens_with_everything_in_place() {
     let left = p.clip(7).unwrap();
     assert_eq!((left.start, left.duration, left.source_in), (secs(0.0), secs(5.0), secs(0.0)));
     let radius = &left.effects[0].params["radius"];
-    assert_eq!(radius.sample(secs(1.0)), 6.0);
-    assert_eq!(radius.sample(secs(2.0)), 12.0);
+    assert_eq!(radius.sample(secs(1.0)), Value::Number(6.0));
+    assert_eq!(radius.sample(secs(2.0)), Value::Number(12.0));
     let music = &seq.tracks[2].clips[0];
     assert_eq!((music.source_in, music.duration), (secs(2.0), secs(12.5)));
 }

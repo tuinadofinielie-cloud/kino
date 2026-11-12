@@ -46,12 +46,45 @@ pub fn list() -> Vec<Value> {
             "required": ["num", "den"],
         })
     };
+    // Une valeur typée de paramètre (voir `kino_core::Value`).
+    let value = |what: &str| {
+        json!({
+            "description": format!(
+                "{what} : un nombre, un booléen, un texte, un point {{\"x\": 960, \"y\": 540}} ou une couleur \
+                 {{\"r\": 1, \"g\": 0.5, \"b\": 0, \"a\": 1}} (composantes sRGB de 0 à 1, `a` facultatif)"
+            ),
+            "oneOf": [
+                { "type": "number" },
+                { "type": "boolean" },
+                { "type": "string" },
+                {
+                    "type": "object",
+                    "properties": { "x": { "type": "number" }, "y": { "type": "number" } },
+                    "required": ["x", "y"],
+                    "additionalProperties": false,
+                },
+                {
+                    "type": "object",
+                    "properties": {
+                        "r": { "type": "number" },
+                        "g": { "type": "number" },
+                        "b": { "type": "number" },
+                        "a": { "type": "number" },
+                    },
+                    "required": ["r", "g", "b"],
+                    "additionalProperties": false,
+                },
+            ],
+        })
+    };
     let none = json!({});
 
     let command_tools = vec![
         tool(
             "import_media",
-            "Ajoute un fichier à la bibliothèque du projet. Renvoie l'identifiant du média. Durée, dimensions,              cadence et présence de son sont lues avec ffprobe : ne donne que `path` et `kind`, sauf si ffprobe              ne peut pas lire le fichier.",
+            "Ajoute un fichier à la bibliothèque du projet. Renvoie l'identifiant du média. Durée, dimensions, \
+             cadence et présence de son sont lues avec ffprobe : ne donne que `path` et `kind`, sauf si ffprobe \
+             ne peut pas lire le fichier.",
             json!({
                 "path": { "type": "string", "description": "Chemin du fichier" },
                 "kind": { "type": "string", "enum": ["video", "audio", "image"] },
@@ -104,7 +137,12 @@ pub fn list() -> Vec<Value> {
             }),
             &["kind"],
         ),
-        tool("remove_track", "Supprime une piste et tous ses clips.", json!({ "track_id": id("Piste") }), &["track_id"]),
+        tool(
+            "remove_track",
+            "Supprime une piste et tous ses clips.",
+            json!({ "track_id": id("Piste") }),
+            &["track_id"],
+        ),
         tool(
             "set_track_flags",
             "Coupe le son/l'image d'une piste (`muted`) ou la verrouille contre toute modification (`locked`).",
@@ -113,7 +151,8 @@ pub fn list() -> Vec<Value> {
         ),
         tool(
             "add_clip",
-            "Pose un média sur une piste. Refusé s'il chevauche un clip existant, ou si c'est une vidéo sans son              posée sur une piste audio. Renvoie l'identifiant du clip.",
+            "Pose un média sur une piste. Refusé s'il chevauche un clip existant, ou si c'est une vidéo sans son \
+             posée sur une piste audio. Renvoie l'identifiant du clip.",
             json!({
                 "track_id": id("Piste de destination"),
                 "media_id": id("Média à poser"),
@@ -126,7 +165,8 @@ pub fn list() -> Vec<Value> {
         tool("remove_clip", "Supprime un clip.", json!({ "clip_id": id("Clip") }), &["clip_id"]),
         tool(
             "move_clip",
-            "Déplace un clip dans le temps et, si `track_id` est donné, vers une autre piste (une vidéo sans son              ne peut pas aller sur une piste audio).",
+            "Déplace un clip dans le temps et, si `track_id` est donné, vers une autre piste (une vidéo sans son \
+             ne peut pas aller sur une piste audio).",
             json!({ "clip_id": id("Clip"), "track_id": id("Nouvelle piste (optionnel)"), "start": secs("Nouvelle position") }),
             &["clip_id", "start"],
         ),
@@ -149,7 +189,11 @@ pub fn list() -> Vec<Value> {
             json!({
                 "clip_id": id("Clip"),
                 "kind": { "type": "string", "description": "Nom de l'effet, ex. gaussian_blur" },
-                "params": { "type": "object", "additionalProperties": { "type": "number" }, "description": "Valeurs initiales" },
+                "params": {
+                    "type": "object",
+                    "additionalProperties": value("Valeur du paramètre"),
+                    "description": "Valeurs initiales, ex. {\"radius\": 8, \"tint\": {\"r\": 1, \"g\": 0.5, \"b\": 0}}",
+                },
             }),
             &["clip_id", "kind"],
         ),
@@ -157,18 +201,34 @@ pub fn list() -> Vec<Value> {
         tool(
             "set_param",
             "Fixe un paramètre d'effet à une valeur constante (supprime son animation).",
-            json!({ "effect_id": id("Effet"), "name": { "type": "string" }, "value": { "type": "number" } }),
+            json!({ "effect_id": id("Effet"), "name": { "type": "string" }, "value": value("Nouvelle valeur") }),
             &["effect_id", "name", "value"],
         ),
         tool(
             "set_keyframe",
-            "Pose une image clé pour animer un paramètre d'effet.",
+            "Pose une image clé pour animer un paramètre d'effet. Seuls un nombre, un point ou une couleur \
+             s'animent, et toutes les clés d'un même paramètre doivent avoir le même type.",
             json!({
                 "effect_id": id("Effet"),
                 "param": { "type": "string" },
                 "time": secs("Instant relatif au début du clip"),
-                "value": { "type": "number" },
-                "interp": { "type": "string", "enum": ["hold", "linear", "smooth"], "description": "Transition vers la clé suivante, linear par défaut" },
+                "value": value("Valeur à cet instant (nombre, point ou couleur)"),
+                "interp": {
+                    "description": "Transition vers la clé suivante, linear par défaut. hold = la valeur ne bouge \
+                                    pas jusqu'à la clé suivante ; smooth = départ et arrivée en douceur ; \
+                                    {\"bezier\": [x1, y1, x2, y2]} = courbe comme cubic-bezier en CSS \
+                                    (x1 et x2 entre 0 et 1), ex. {\"bezier\": [0.42, 0, 0.58, 1]}.",
+                    "oneOf": [
+                        { "type": "string", "enum": ["hold", "linear", "smooth"] },
+                        {
+                            "type": "object",
+                            "properties": {
+                                "bezier": { "type": "array", "items": { "type": "number" }, "minItems": 4, "maxItems": 4 },
+                            },
+                            "required": ["bezier"],
+                        },
+                    ],
+                },
             }),
             &["effect_id", "param", "time", "value"],
         ),

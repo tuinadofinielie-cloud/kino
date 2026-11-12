@@ -10,9 +10,11 @@ mod editor;
 mod format;
 mod model;
 mod time;
+mod value;
 
 pub use command::{Command, EditError};
 pub use editor::Editor;
 pub use format::{LoadError, FORMAT_VERSION};
 pub use model::*;
 pub use time::{Fps, Time, TICKS_PER_SECOND};
+pub use value::{Color, Interp, Keyframe, Param, Point, Value};

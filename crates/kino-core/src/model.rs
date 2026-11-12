@@ -1,4 +1,5 @@
 use crate::time::{Fps, Time};
+use crate::value::Param;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -132,59 +133,6 @@ pub struct Effect {
     /// à un shader ; le cœur ne fait que stocker.
     pub kind: String,
     pub params: BTreeMap<String, Param>,
-}
-
-/// Un paramètre est soit fixe, soit animé par des images clés.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(untagged)]
-pub enum Param {
-    Static(f64),
-    Animated(Vec<Keyframe>),
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Interp {
-    Hold,
-    #[default]
-    Linear,
-    Smooth,
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct Keyframe {
-    /// Relatif au début du clip.
-    pub time: Time,
-    pub value: f64,
-    pub interp: Interp,
-}
-
-impl Param {
-    /// Valeur du paramètre à l'instant `t` (relatif au début du clip).
-    pub fn sample(&self, t: Time) -> f64 {
-        let keys = match self {
-            Param::Static(v) => return *v,
-            Param::Animated(keys) => keys,
-        };
-        let (Some(first), Some(last)) = (keys.first(), keys.last()) else {
-            return 0.0;
-        };
-        if t <= first.time {
-            return first.value;
-        }
-        if t >= last.time {
-            return last.value;
-        }
-        let i = keys.partition_point(|k| k.time <= t);
-        let (a, b) = (&keys[i - 1], &keys[i]);
-        let x = (t - a.time).0 as f64 / (b.time - a.time).0 as f64;
-        let x = match a.interp {
-            Interp::Hold => 0.0,
-            Interp::Linear => x,
-            Interp::Smooth => x * x * (3.0 - 2.0 * x),
-        };
-        a.value + (b.value - a.value) * x
-    }
 }
 
 impl Project {

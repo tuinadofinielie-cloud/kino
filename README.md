@@ -6,12 +6,22 @@ Logiciel de montage vidéo pensé pour les agents IA, en Rust.
 
 | Crate | Rôle |
 |---|---|
-| `kino-core` | Document de projet (pistes, clips, effets, images clés), commandes validées, undo/redo, sauvegarde `.kino` (JSON) |
+| `kino-core` | Document de projet (séquences, pistes, clips, effets, images clés), commandes validées, undo/redo, sauvegarde `.kino` (JSON versionné : les anciens fichiers s'ouvrent toujours) |
 | `kino-media` | Lecture des médias via FFmpeg : infos d'un fichier, image à un instant donné (RGBA), son (f32), cache d'images |
 | `kino-mcp` | Serveur MCP (stdio) qui expose ces commandes à n'importe quel agent |
 
 Pas encore là : aperçu/lecture/export, rendu des effets (wgpu), interface (egui), terminal intégré.
 Les effets sont stockés et animables, mais rien ne les dessine encore.
+
+Ce que le modèle sait déjà faire :
+
+- **Séquences multiples** : un projet contient plusieurs timelines indépendantes (`add_sequence`,
+  `remove_sequence`, `set_sequence`), chacune avec sa taille d'image et sa cadence.
+- **Paramètres typés** : un paramètre d'effet est un nombre, un booléen, un texte, un point
+  `{"x": 960, "y": 540}` ou une couleur `{"r": 1, "g": 0.5, "b": 0, "a": 1}`.
+- **Images clés** sur les nombres, les points et les couleurs, avec quatre transitions : `hold`, `linear`,
+  `smooth`, ou une courbe de Bézier `{"bezier": [x1, y1, x2, y2]}` (les mêmes quatre nombres que
+  `cubic-bezier` en CSS).
 
 ## Principe
 

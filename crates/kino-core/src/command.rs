@@ -1,5 +1,6 @@
 use crate::model::*;
 use crate::time::{Fps, Time};
+use crate::value::{Interp, Keyframe, Param, Value};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::fmt;
@@ -104,26 +105,29 @@ pub enum Command {
         clip_id: Id,
         at: Time,
     },
+    /// `params` : valeurs initiales, de n'importe quel type (voir `Value`).
     AddEffect {
         clip_id: Id,
         kind: String,
         #[serde(default)]
-        params: BTreeMap<String, f64>,
+        params: BTreeMap<String, Value>,
     },
     RemoveEffect {
         effect_id: Id,
     },
+    /// Valeur fixe ; retire l'animation du paramètre s'il en avait une.
     SetParam {
         effect_id: Id,
         name: String,
-        value: f64,
+        value: Value,
     },
-    /// `time` est relatif au début du clip.
+    /// `time` est relatif au début du clip. Seuls un nombre, un point ou une
+    /// couleur s'animent, et toutes les clés d'un paramètre ont le même type.
     SetKeyframe {
         effect_id: Id,
         param: String,
         time: Time,
-        value: f64,
+        value: Value,
         #[serde(default)]
         interp: Interp,
     },
@@ -536,12 +540,12 @@ impl Project {
                 if kind.trim().is_empty() {
                     return err("nom d'effet vide");
                 }
-                if params.values().any(|v| !v.is_finite()) {
-                    return err("valeur de paramètre invalide");
+                for value in params.values() {
+                    value.check().map_err(EditError)?;
                 }
                 let (pos, ci) = self.locate_clip(*clip_id)?;
                 let id = self.alloc();
-                let params = params.iter().map(|(k, v)| (k.clone(), Param::Static(*v))).collect();
+                let params = params.iter().map(|(k, v)| (k.clone(), Param::Static(v.clone()))).collect();
                 self.track_mut(pos).clips[ci].effects.push(Effect { id, kind: kind.clone(), params });
                 Ok(vec![id])
             }
@@ -555,18 +559,15 @@ impl Project {
             }
 
             Command::SetParam { effect_id, name, value } => {
-                if !value.is_finite() {
-                    return err("valeur de paramètre invalide");
-                }
+                value.check().map_err(EditError)?;
                 let (effect, _, _) = self.effect_mut(*effect_id)?;
-                effect.params.insert(name.clone(), Param::Static(*value));
+                effect.params.insert(name.clone(), Param::Static(value.clone()));
                 Ok(vec![])
             }
 
             Command::SetKeyframe { effect_id, param, time, value, interp } => {
-                if !value.is_finite() {
-                    return err("valeur de paramètre invalide");
-                }
+                value.check().map_err(EditError)?;
+                interp.check().map_err(EditError)?;
                 let (effect, clip_duration, fps) = self.effect_mut(*effect_id)?;
                 let time = fps.snap(*time);
                 if time < Time::ZERO || time > clip_duration {
@@ -575,17 +576,13 @@ impl Project {
                         clip_duration.as_secs()
                     ));
                 }
-                let key = Keyframe { time, value: *value, interp: *interp };
-                match effect.params.get_mut(param) {
-                    Some(Param::Animated(keys)) => {
-                        keys.retain(|k| k.time != time);
-                        let at = keys.partition_point(|k| k.time < time);
-                        keys.insert(at, key);
-                    }
-                    _ => {
-                        effect.params.insert(param.clone(), Param::Animated(vec![key]));
-                    }
-                }
+                let key = Keyframe { time, value: value.clone(), interp: *interp };
+                effect
+                    .params
+                    .entry(param.clone())
+                    .or_insert_with(|| Param::Animated(Vec::new()))
+                    .set_key(param, key)
+                    .map_err(EditError)?;
                 Ok(vec![])
             }
 

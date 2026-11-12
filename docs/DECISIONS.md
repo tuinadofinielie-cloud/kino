@@ -55,3 +55,21 @@ Les plus récentes en bas.
 - **Limite assumée** : le format 2 continue d'évoluer pendant le jalon 2 (aucun fichier utilisateur n'existe
   dans un état intermédiaire) ; il sera figé à l'étiquette `jalon-2`.
 - **Retour arrière** : `crates/kino-core/src/format.rs` et `tests/projets/`.
+
+## 2026-11-12 : valeurs typées et Bézier (2a.2)
+- **Choix** : `Value` = nombre, booléen, texte, point `{x, y}`, couleur `{r, g, b, a}`, écrits en JSON sans
+  étiquette de type. Un point ou une couleur est toujours un objet avec exactement ces champs (un tableau
+  `[1, 2]` est refusé, pour ne pas le confondre avec une liste d'images clés). Un « choix dans une liste » est un texte.
+- **Couleur** : composantes sRGB de 0 à 1 comme dans un sélecteur de couleur, alpha non prémultiplié, valeurs
+  au-dessus de 1 admises. Le cœur interpole composante par composante sur ces valeurs ; la conversion en lumière
+  linéaire est l'affaire de `kino-render` (à revoir en 2b si un dégradé animé paraît faux).
+- **Images clés** : seulement sur nombre, point, couleur ; toutes les clés d'un paramètre ont le même type.
+  Un paramètre fixe peut changer de type (le cœur ne connaît pas le manifeste de l'effet ; la validation contre
+  le manifeste arrive en 2b.6).
+- **Bézier** : `{"bezier": [x1, y1, x2, y2]}`, mêmes nombres que `cubic-bezier` en CSS, x1 et x2 dans 0..1 ;
+  résolution par dichotomie (50 tours), sans dépendance. Les ordonnées peuvent dépasser 0..1 (rebond).
+- **Écarté** : valeurs étiquetées (`{"type": "color", ...}`), plus lourdes à écrire pour un agent ; tangentes
+  en unités absolues à la After Effects, plus difficiles à valider (pourront s'ajouter comme autre variante de `Interp`).
+- **Compatibilité** : les nombres et les chaînes `hold`/`linear`/`smooth` des anciens fichiers se lisent tels
+  quels ; pas de changement de `format_version`.
+- **Retour arrière** : tout est dans `crates/kino-core/src/value.rs`.
