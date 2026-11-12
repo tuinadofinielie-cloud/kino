@@ -1,0 +1,8 @@
+[package]
+name = "kino-media"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+kino-core = { path = "../kino-core" }
+serde_json.workspace = true
