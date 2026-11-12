@@ -38,6 +38,21 @@ pub struct Media {
     pub kind: MediaKind,
     /// `None` pour une image fixe.
     pub duration: Option<Time>,
+    // Les champs suivants viennent de l'analyse du fichier (ffprobe), faite
+    // par l'appelant : le cœur ne lit pas les médias. `#[serde(default)]` :
+    // les projets enregistrés avant leur arrivée s'ouvrent toujours.
+    /// Dimensions affichées (rotation comprise) ; `None` pour un son ou si inconnues.
+    #[serde(default)]
+    pub width: Option<u32>,
+    #[serde(default)]
+    pub height: Option<u32>,
+    /// Cadence d'une vidéo ; `None` pour une image, un son, ou si inconnue.
+    #[serde(default)]
+    pub fps: Option<Fps>,
+    /// `None` = inconnu (ancien projet, ou import sans analyse) : on ne refuse
+    /// alors rien, faute de savoir.
+    #[serde(default)]
+    pub has_audio: Option<bool>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -48,11 +63,15 @@ pub enum TrackKind {
 }
 
 impl TrackKind {
-    pub fn accepts(self, media: MediaKind) -> bool {
+    pub fn accepts(self, media: &Media) -> bool {
         match self {
-            TrackKind::Video => matches!(media, MediaKind::Video | MediaKind::Image),
-            // Une piste audio peut porter le son d'une vidéo.
-            TrackKind::Audio => matches!(media, MediaKind::Audio | MediaKind::Video),
+            TrackKind::Video => matches!(media.kind, MediaKind::Video | MediaKind::Image),
+            // Une piste audio peut porter le son d'une vidéo, si elle en a un.
+            TrackKind::Audio => match media.kind {
+                MediaKind::Audio => true,
+                MediaKind::Video => media.has_audio != Some(false),
+                MediaKind::Image => false,
+            },
         }
     }
 }

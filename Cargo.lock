@@ -36,6 +36,7 @@ name = "kino-mcp"
 version = "0.1.0"
 dependencies = [
  "kino-core",
+ "kino-media",
  "serde",
  "serde_json",
 ]

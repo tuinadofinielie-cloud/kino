@@ -34,8 +34,11 @@ L'utilisateur, Elix, parle français : réponses, commentaires et messages d'err
 
 ## État actuel (v0.1)
 
-- `crates/kino-core` : modèle de projet, 14 commandes, undo/redo par copie, sauvegarde `.kino` (JSON). 13 tests.
+- `crates/kino-core` : modèle de projet, 14 commandes, undo/redo par copie, sauvegarde `.kino` (JSON). 17 tests.
+- `crates/kino-media` (jalon 1 fait) : `probe`, `frame_at` (par `Time`), `audio`, `FrameCache` ; ffmpeg en
+  sous-processus. Les tests génèrent leurs médias avec ffmpeg et échouent s'il est absent.
 - `crates/kino-mcp` : serveur MCP stdio (JSON-RPC écrit à la main, sans SDK), 20 outils, lecture des skills `.md`.
+  `import_media` complète les infos du fichier avec `kino_media::probe`.
 - Vérifié sous Linux et sous Windows 11 (Rust 1.99) : `cargo test`, `cargo clippy` et `cargo build --release`
   passent ; `kino-mcp.exe` testé en stdio (fins de ligne CRLF, chemin accentué, ffprobe).
 

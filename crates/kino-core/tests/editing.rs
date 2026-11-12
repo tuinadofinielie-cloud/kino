@@ -5,13 +5,24 @@ fn secs(s: f64) -> Time {
     Time::from_secs(s)
 }
 
+/// Import sans les informations d'analyse (comme un appelant qui ne lit pas le fichier).
+fn import(path: &str, kind: MediaKind, duration: Option<f64>) -> Command {
+    Command::ImportMedia {
+        path: path.into(),
+        kind,
+        duration: duration.map(secs),
+        width: None,
+        height: None,
+        fps: None,
+        has_audio: None,
+    }
+}
+
 /// Projet avec une piste vidéo, un média de 10 s et un clip posé à 0.
 fn setup() -> (Editor, Id, Id, Id) {
     let mut ed = Editor::new(Project::new("test"));
     let track = ed.apply(Command::AddTrack { kind: TrackKind::Video, name: None }).unwrap()[0];
-    let media = ed
-        .apply(Command::ImportMedia { path: "a.mp4".into(), kind: MediaKind::Video, duration: Some(secs(10.0)) })
-        .unwrap()[0];
+    let media = ed.apply(import("a.mp4", MediaKind::Video, Some(10.0))).unwrap()[0];
     let clip = ed
         .apply(Command::AddClip { track_id: track, media_id: media, start: secs(0.0), source_in: None, duration: None })
         .unwrap()[0];
@@ -106,9 +117,7 @@ fn trim_left_advances_source() {
 fn move_between_tracks_checks_kind_and_overlap() {
     let (mut ed, _, media, clip) = setup();
     let v2 = ed.apply(Command::AddTrack { kind: TrackKind::Video, name: None }).unwrap()[0];
-    let audio = ed
-        .apply(Command::ImportMedia { path: "s.wav".into(), kind: MediaKind::Audio, duration: Some(secs(3.0)) })
-        .unwrap()[0];
+    let audio = ed.apply(import("s.wav", MediaKind::Audio, Some(3.0))).unwrap()[0];
     assert!(ed
         .apply(Command::AddClip { track_id: v2, media_id: audio, start: secs(0.0), source_in: None, duration: None })
         .is_err());
@@ -193,4 +202,112 @@ fn save_and_load_roundtrip() {
 fn commands_parse_from_json() {
     let cmd: Command = serde_json::from_str(r#"{"type":"split_clip","clip_id":3,"at":4.5}"#).unwrap();
     assert_eq!(cmd, Command::SplitClip { clip_id: 3, at: secs(4.5) });
+}
+
+/// Vidéo de 10 s analysée : 1920×1080, 25 i/s, avec ou sans son.
+fn analysed_video(has_audio: Option<bool>) -> Command {
+    Command::ImportMedia {
+        path: "b.mp4".into(),
+        kind: MediaKind::Video,
+        duration: Some(secs(10.0)),
+        width: Some(1920),
+        height: Some(1080),
+        fps: Some(Fps::new(25, 1)),
+        has_audio,
+    }
+}
+
+#[test]
+fn import_stores_analysis() {
+    let mut ed = Editor::new(Project::new("test"));
+    let id = ed.apply(analysed_video(Some(true))).unwrap()[0];
+    let m = ed.project().media.iter().find(|m| m.id == id).unwrap();
+    assert_eq!((m.width, m.height, m.fps, m.has_audio), (Some(1920), Some(1080), Some(Fps::new(25, 1)), Some(true)));
+    // Un son a forcément du son, une image jamais, même si l'appelant ne le dit pas.
+    let s = ed.apply(import("s.wav", MediaKind::Audio, Some(1.0))).unwrap()[0];
+    let i = ed.apply(import("i.png", MediaKind::Image, None)).unwrap()[0];
+    let has_audio = |id: Id| ed.project().media.iter().find(|m| m.id == id).unwrap().has_audio;
+    assert_eq!((has_audio(s), has_audio(i)), (Some(true), Some(false)));
+}
+
+#[test]
+fn import_rejects_inconsistent_analysis() {
+    let mut ed = Editor::new(Project::new("test"));
+    let video = |width, height, fps| Command::ImportMedia {
+        path: "b.mp4".into(),
+        kind: MediaKind::Video,
+        duration: Some(secs(1.0)),
+        width,
+        height,
+        fps,
+        has_audio: None,
+    };
+    assert!(ed.apply(video(Some(0), Some(10), None)).is_err());
+    assert!(ed.apply(video(Some(10), None, None)).is_err());
+    assert!(ed.apply(video(None, None, Some(Fps::new(0, 1)))).is_err());
+    let sound_with_size = Command::ImportMedia {
+        path: "s.wav".into(),
+        kind: MediaKind::Audio,
+        duration: Some(secs(1.0)),
+        width: Some(10),
+        height: Some(10),
+        fps: None,
+        has_audio: None,
+    };
+    assert!(ed.apply(sound_with_size).is_err());
+    let silent_sound = Command::ImportMedia {
+        path: "s.wav".into(),
+        kind: MediaKind::Audio,
+        duration: Some(secs(1.0)),
+        width: None,
+        height: None,
+        fps: None,
+        has_audio: Some(false),
+    };
+    assert!(ed.apply(silent_sound).is_err());
+    assert!(ed.project().media.is_empty());
+}
+
+#[test]
+fn silent_video_refused_on_audio_track() {
+    let mut ed = Editor::new(Project::new("test"));
+    let v1 = ed.apply(Command::AddTrack { kind: TrackKind::Video, name: None }).unwrap()[0];
+    let a1 = ed.apply(Command::AddTrack { kind: TrackKind::Audio, name: None }).unwrap()[0];
+    let silent = ed.apply(analysed_video(Some(false))).unwrap()[0];
+    let add = |track_id, media_id, start: f64| Command::AddClip {
+        track_id,
+        media_id,
+        start: secs(start),
+        source_in: None,
+        duration: Some(secs(2.0)),
+    };
+
+    // add_clip : refusé sur la piste audio, accepté sur la piste vidéo.
+    let e = ed.apply(add(a1, silent, 0.0)).unwrap_err();
+    assert!(e.0.contains("pas de son"), "{e}");
+    let clip = ed.apply(add(v1, silent, 0.0)).unwrap()[0];
+
+    // move_clip : impossible de la descendre sur la piste audio.
+    let before = ed.project().clone();
+    let e = ed.apply(Command::MoveClip { clip_id: clip, track_id: Some(a1), start: secs(0.0) }).unwrap_err();
+    assert!(e.0.contains("pas de son"), "{e}");
+    assert_eq!(ed.project(), &before);
+
+    // Avec du son, ou si on ne sait pas (ancien projet) : accepté.
+    let with_sound = ed.apply(analysed_video(Some(true))).unwrap()[0];
+    let unknown = ed.apply(analysed_video(None)).unwrap()[0];
+    ed.apply(add(a1, with_sound, 0.0)).unwrap();
+    ed.apply(add(a1, unknown, 5.0)).unwrap();
+}
+
+#[test]
+fn projects_saved_before_media_analysis_still_load() {
+    let json = r#"{
+        "name": "ancien", "next_id": 3, "tracks": [],
+        "settings": { "width": 1920, "height": 1080, "fps": { "num": 30, "den": 1 }, "sample_rate": 48000 },
+        "media": [{ "id": 1, "path": "a.mp4", "kind": "video", "duration": 4.0 }]
+    }"#;
+    let project: Project = serde_json::from_str(json).unwrap();
+    let m = &project.media[0];
+    assert_eq!((m.width, m.height, m.fps, m.has_audio), (None, None, None, None));
 }

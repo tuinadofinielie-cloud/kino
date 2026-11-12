@@ -4,7 +4,7 @@
 //! agent compatible MCP (Claude Code, Codex, Gemini CLI...) peut donc monter
 //! un projet. Le nom d'un outil est le `type` de la commande correspondante.
 
-use kino_core::{Command, Editor, MediaKind, Project, Time};
+use kino_core::{Command, Editor, MediaKind, Project};
 use serde_json::{json, Value};
 use std::io::{self, BufRead, Write};
 use std::path::{Path, PathBuf};
@@ -125,7 +125,7 @@ impl Server {
                 for (i, item) in items.iter().enumerate() {
                     let cmd = serde_json::from_value::<Command>(item.clone())
                         .map_err(|e| format!("commande n°{} invalide : {e}", i + 1))?;
-                    commands.push(probe_duration(cmd)?);
+                    commands.push(analyse(cmd)?);
                 }
                 self.run(&commands)
             }
@@ -139,7 +139,7 @@ impl Server {
                 let map = args.as_object_mut().ok_or("les arguments doivent être un objet")?;
                 map.insert("type".into(), json!(name));
                 let cmd = serde_json::from_value::<Command>(args).map_err(|e| format!("arguments invalides : {e}"))?;
-                self.run(&[probe_duration(cmd)?])
+                self.run(&[analyse(cmd)?])
             }
             _ => Err(format!("outil inconnu : {name}")),
         }
@@ -185,30 +185,40 @@ impl Server {
     }
 }
 
-/// Si un import ne précise pas la durée, on la demande à `ffprobe`
-/// (fourni avec FFmpeg). L'agent n'a ainsi qu'à donner le chemin.
-fn probe_duration(cmd: Command) -> Result<Command, String> {
-    match cmd {
-        Command::ImportMedia { path, kind, duration: None } if kind != MediaKind::Image => {
-            let duration = ffprobe_duration(Path::new(&path))?;
-            Ok(Command::ImportMedia { path, kind, duration: Some(duration) })
+/// Pour un import, on lit le fichier avec ffprobe et on complète ce que
+/// l'agent n'a pas donné : il n'a en général qu'à fournir le chemin et le type.
+fn analyse(cmd: Command) -> Result<Command, String> {
+    let Command::ImportMedia { path, kind, duration, width, height, fps, has_audio } = cmd else {
+        return Ok(cmd);
+    };
+    match kino_media::probe(Path::new(&path)) {
+        Ok(info) if info.kind != kind => Err(format!(
+            "d'après ffprobe, {path} est {}, pas {} : corrige `kind`",
+            kind_name(info.kind),
+            kind_name(kind)
+        )),
+        Ok(info) => Ok(Command::ImportMedia {
+            path,
+            kind,
+            duration: duration.or(info.duration),
+            width: width.or(info.width),
+            height: height.or(info.height),
+            fps: fps.or(info.fps),
+            has_audio: has_audio.or(Some(info.has_audio())),
+        }),
+        // Fichier illisible : si l'agent a donné l'essentiel, on lui fait
+        // confiance (la validation du cœur dira s'il manque quelque chose).
+        Err(_) if duration.is_some() || kind == MediaKind::Image => {
+            Ok(Command::ImportMedia { path, kind, duration, width, height, fps, has_audio })
         }
-        other => Ok(other),
+        Err(e) => Err(format!("{e} (ou précise `duration`)")),
     }
 }
 
-fn ffprobe_duration(path: &Path) -> Result<Time, String> {
-    if !path.exists() {
-        return Err(format!("fichier introuvable : {}", path.display()));
-    }
-    let output = std::process::Command::new("ffprobe")
-        .args(["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0"])
-        .arg(path)
-        .output()
-        .map_err(|_| "ffprobe introuvable : installe FFmpeg ou précise `duration`".to_string())?;
-    let text = String::from_utf8_lossy(&output.stdout);
-    match text.trim().parse::<f64>() {
-        Ok(secs) if secs.is_finite() && secs > 0.0 => Ok(Time::from_secs(secs)),
-        _ => Err(format!("ffprobe n'a pas pu lire la durée de {} : précise `duration`", path.display())),
+fn kind_name(kind: MediaKind) -> &'static str {
+    match kind {
+        MediaKind::Video => "une vidéo",
+        MediaKind::Audio => "un son",
+        MediaKind::Image => "une image",
     }
 }

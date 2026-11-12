@@ -28,11 +28,20 @@ pub fn list() -> Vec<Value> {
     let command_tools = vec![
         tool(
             "import_media",
-            "Ajoute un fichier à la bibliothèque du projet. Renvoie l'identifiant du média.",
+            "Ajoute un fichier à la bibliothèque du projet. Renvoie l'identifiant du média. Durée, dimensions,              cadence et présence de son sont lues avec ffprobe : ne donne que `path` et `kind`, sauf si ffprobe              ne peut pas lire le fichier.",
             json!({
                 "path": { "type": "string", "description": "Chemin du fichier" },
                 "kind": { "type": "string", "enum": ["video", "audio", "image"] },
-                "duration": secs("Durée du média ; si absente, lue avec ffprobe"),
+                "duration": secs("Durée du média ; lue avec ffprobe si absente"),
+                "width": { "type": "integer", "description": "Largeur affichée en pixels ; lue avec ffprobe si absente" },
+                "height": { "type": "integer", "description": "Hauteur affichée en pixels ; lue avec ffprobe si absente" },
+                "fps": {
+                    "type": "object",
+                    "description": "Cadence d'une vidéo en fraction (ex. {\"num\": 30000, \"den\": 1001}) ; lue avec ffprobe si absente",
+                    "properties": { "num": { "type": "integer" }, "den": { "type": "integer" } },
+                    "required": ["num", "den"],
+                },
+                "has_audio": { "type": "boolean", "description": "La vidéo a-t-elle du son ? Lu avec ffprobe si absent" },
             }),
             &["path", "kind"],
         ),
@@ -51,7 +60,7 @@ pub fn list() -> Vec<Value> {
         ),
         tool(
             "add_clip",
-            "Pose un média sur une piste. Refusé s'il chevauche un clip existant. Renvoie l'identifiant du clip.",
+            "Pose un média sur une piste. Refusé s'il chevauche un clip existant, ou si c'est une vidéo sans son              posée sur une piste audio. Renvoie l'identifiant du clip.",
             json!({
                 "track_id": id("Piste de destination"),
                 "media_id": id("Média à poser"),
@@ -64,7 +73,7 @@ pub fn list() -> Vec<Value> {
         tool("remove_clip", "Supprime un clip.", json!({ "clip_id": id("Clip") }), &["clip_id"]),
         tool(
             "move_clip",
-            "Déplace un clip dans le temps et, si `track_id` est donné, vers une autre piste.",
+            "Déplace un clip dans le temps et, si `track_id` est donné, vers une autre piste (une vidéo sans son              ne peut pas aller sur une piste audio).",
             json!({ "clip_id": id("Clip"), "track_id": id("Nouvelle piste (optionnel)"), "start": secs("Nouvelle position") }),
             &["clip_id", "start"],
         ),

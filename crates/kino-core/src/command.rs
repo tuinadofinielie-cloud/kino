@@ -1,5 +1,5 @@
 use crate::model::*;
-use crate::time::Time;
+use crate::time::{Fps, Time};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::fmt;
@@ -10,7 +10,22 @@ use std::fmt;
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Command {
-    ImportMedia { path: String, kind: MediaKind, #[serde(default)] duration: Option<Time> },
+    /// `width`, `height`, `fps` et `has_audio` viennent de l'analyse du
+    /// fichier par l'appelant (le cœur ne lit pas les médias).
+    ImportMedia {
+        path: String,
+        kind: MediaKind,
+        #[serde(default)]
+        duration: Option<Time>,
+        #[serde(default)]
+        width: Option<u32>,
+        #[serde(default)]
+        height: Option<u32>,
+        #[serde(default)]
+        fps: Option<Fps>,
+        #[serde(default)]
+        has_audio: Option<bool>,
+    },
     AddTrack { kind: TrackKind, #[serde(default)] name: Option<String> },
     RemoveTrack { track_id: Id },
     SetTrackFlags { track_id: Id, #[serde(default)] muted: Option<bool>, #[serde(default)] locked: Option<bool> },
@@ -140,6 +155,18 @@ impl Project {
         Ok(())
     }
 
+    /// Le type de piste accepte-t-il ce média ? Message explicite sinon.
+    fn check_accepts(&self, ti: usize, media: &Media) -> Res<()> {
+        let kind = self.tracks[ti].kind;
+        if kind.accepts(media) {
+            return Ok(());
+        }
+        if kind == TrackKind::Audio && media.kind == MediaKind::Video {
+            return err(format!("la vidéo {} n'a pas de son : elle ne peut pas aller sur une piste audio", media.id));
+        }
+        err("ce type de média ne va pas sur ce type de piste")
+    }
+
     fn insert_clip(&mut self, ti: usize, clip: Clip) {
         let clips = &mut self.tracks[ti].clips;
         let at = clips.partition_point(|c| c.start < clip.start);
@@ -152,7 +179,7 @@ impl Project {
     pub(crate) fn apply(&mut self, cmd: &Command) -> Res<Vec<Id>> {
         let fps = self.settings.fps;
         match cmd {
-            Command::ImportMedia { path, kind, duration } => {
+            Command::ImportMedia { path, kind, duration, width, height, fps, has_audio } => {
                 if path.trim().is_empty() {
                     return err("chemin de média vide");
                 }
@@ -161,8 +188,46 @@ impl Project {
                     (_, Some(d)) if *d > Time::ZERO => Some(*d),
                     _ => return err("la durée du média est requise pour une vidéo ou un son"),
                 };
+                match (width, height) {
+                    (Some(0), _) | (_, Some(0)) => return err("largeur et hauteur doivent être positives"),
+                    (Some(_), None) | (None, Some(_)) => return err("donner la largeur et la hauteur ensemble"),
+                    _ => {}
+                }
+                if fps.is_some_and(|f| f.num == 0 || f.den == 0) {
+                    return err("cadence invalide (num et den doivent être positifs)");
+                }
+                let has_audio = match kind {
+                    MediaKind::Audio => {
+                        if width.is_some() || fps.is_some() {
+                            return err("un son n'a ni dimensions ni cadence d'images");
+                        }
+                        if *has_audio == Some(false) {
+                            return err("un fichier son a forcément du son");
+                        }
+                        Some(true)
+                    }
+                    MediaKind::Image => {
+                        if fps.is_some() {
+                            return err("une image fixe n'a pas de cadence");
+                        }
+                        if *has_audio == Some(true) {
+                            return err("une image fixe n'a pas de son");
+                        }
+                        Some(false)
+                    }
+                    MediaKind::Video => *has_audio,
+                };
                 let id = self.alloc();
-                self.media.push(Media { id, path: path.clone(), kind: *kind, duration });
+                self.media.push(Media {
+                    id,
+                    path: path.clone(),
+                    kind: *kind,
+                    duration,
+                    width: *width,
+                    height: *height,
+                    fps: *fps,
+                    has_audio,
+                });
                 Ok(vec![id])
             }
 
@@ -193,9 +258,7 @@ impl Project {
             Command::AddClip { track_id, media_id, start, source_in, duration } => {
                 let ti = self.unlocked_track(*track_id)?;
                 let media = self.media_by_id(*media_id)?.clone();
-                if !self.tracks[ti].kind.accepts(media.kind) {
-                    return err("ce type de média ne va pas sur ce type de piste");
-                }
+                self.check_accepts(ti, &media)?;
                 let start = fps.snap(*start);
                 let source_in = fps.snap(source_in.unwrap_or(Time::ZERO));
                 let duration = match (duration, media.duration) {
@@ -224,9 +287,7 @@ impl Project {
                 };
                 let mut clip = self.tracks[ti].clips.remove(ci);
                 let media = self.media_by_id(clip.media_id)?.clone();
-                if !self.tracks[target].kind.accepts(media.kind) {
-                    return err("ce type de média ne va pas sur ce type de piste");
-                }
+                self.check_accepts(target, &media)?;
                 clip.start = fps.snap(*start);
                 self.check_range(&media, clip.start, clip.source_in, clip.duration)?;
                 self.check_free(target, clip.start, clip.duration, None)?;
