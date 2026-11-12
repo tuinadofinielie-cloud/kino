@@ -6,3 +6,5 @@ edition.workspace = true
 [dependencies]
 kino-core = { path = "../kino-core" }
 serde_json.workspace = true
+# Cache des images décodées. Très utilisé, maintenu (0.19, octobre 2026), pur Rust.
+lru = "0.19"
