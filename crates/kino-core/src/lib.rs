@@ -1,0 +1,16 @@
+//! Cœur de Kino : le document de projet et les commandes qui le modifient.
+//!
+//! Règle d'architecture : on ne modifie JAMAIS un `Project` directement.
+//! Tout passe par `Editor::apply(Command)`. L'interface, le terminal et les
+//! agents IA utilisent donc exactement la même porte d'entrée, et l'undo/redo
+//! fonctionne pour tout le monde.
+
+mod command;
+mod editor;
+mod model;
+mod time;
+
+pub use command::{Command, EditError};
+pub use editor::Editor;
+pub use model::*;
+pub use time::{Fps, Time, TICKS_PER_SECOND};

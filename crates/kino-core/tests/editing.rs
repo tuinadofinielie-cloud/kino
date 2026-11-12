@@ -1,0 +1,196 @@
+use kino_core::*;
+use std::collections::BTreeMap;
+
+fn secs(s: f64) -> Time {
+    Time::from_secs(s)
+}
+
+/// Projet avec une piste vidéo, un média de 10 s et un clip posé à 0.
+fn setup() -> (Editor, Id, Id, Id) {
+    let mut ed = Editor::new(Project::new("test"));
+    let track = ed.apply(Command::AddTrack { kind: TrackKind::Video, name: None }).unwrap()[0];
+    let media = ed
+        .apply(Command::ImportMedia { path: "a.mp4".into(), kind: MediaKind::Video, duration: Some(secs(10.0)) })
+        .unwrap()[0];
+    let clip = ed
+        .apply(Command::AddClip { track_id: track, media_id: media, start: secs(0.0), source_in: None, duration: None })
+        .unwrap()[0];
+    (ed, track, media, clip)
+}
+
+#[test]
+fn time_roundtrip_and_snapping() {
+    let ntsc = Fps::new(30000, 1001);
+    for frames in [0, 1, 17, 1799, 107_892] {
+        let t = ntsc.frames_to_time(frames);
+        assert_eq!(Time::from_secs(t.as_secs()), t, "aller-retour en secondes");
+        assert_eq!(ntsc.snap(t), t);
+        assert_eq!(ntsc.snap(Time(t.0 + 1000)), t);
+    }
+    let fps = Fps::new(30, 1);
+    assert_eq!(fps.snap(secs(1.02)), secs(1.0 + 1.0 / 30.0));
+    assert_eq!(fps.snap_down(secs(1.03)), secs(1.0));
+}
+
+#[test]
+fn default_clip_covers_whole_media() {
+    let (ed, _, _, clip) = setup();
+    let c = ed.project().clip(clip).unwrap();
+    assert_eq!((c.start, c.duration, c.source_in), (secs(0.0), secs(10.0), secs(0.0)));
+    assert_eq!(ed.project().duration(), secs(10.0));
+}
+
+#[test]
+fn overlap_is_rejected_and_project_untouched() {
+    let (mut ed, track, media, _) = setup();
+    let before = ed.project().clone();
+    let e = ed
+        .apply(Command::AddClip { track_id: track, media_id: media, start: secs(9.0), source_in: None, duration: Some(secs(2.0)) })
+        .unwrap_err();
+    assert!(e.0.contains("chevauchement"), "{e}");
+    assert_eq!(ed.project(), &before);
+    // Juste après la fin : accepté.
+    ed.apply(Command::AddClip { track_id: track, media_id: media, start: secs(10.0), source_in: None, duration: Some(secs(2.0)) })
+        .unwrap();
+}
+
+#[test]
+fn clip_cannot_exceed_source() {
+    let (mut ed, track, media, _) = setup();
+    let e = ed
+        .apply(Command::AddClip { track_id: track, media_id: media, start: secs(20.0), source_in: Some(secs(8.0)), duration: Some(secs(5.0)) })
+        .unwrap_err();
+    assert!(e.0.contains("dépasse"), "{e}");
+}
+
+#[test]
+fn split_then_undo_redo() {
+    let (mut ed, track, _, clip) = setup();
+    let before = ed.project().clone();
+    let right = ed.apply(Command::SplitClip { clip_id: clip, at: secs(4.0) }).unwrap()[0];
+    let after = ed.project().clone();
+
+    let l = after.clip(clip).unwrap();
+    let r = after.clip(right).unwrap();
+    assert_eq!((l.start, l.duration, l.source_in), (secs(0.0), secs(4.0), secs(0.0)));
+    assert_eq!((r.start, r.duration, r.source_in), (secs(4.0), secs(6.0), secs(4.0)));
+    assert_eq!(after.tracks.iter().find(|t| t.id == track).unwrap().clips.len(), 2);
+
+    assert!(ed.undo());
+    assert_eq!(ed.project(), &before);
+    assert!(ed.redo());
+    assert_eq!(ed.project(), &after);
+    assert!(!ed.redo());
+}
+
+#[test]
+fn split_outside_clip_is_rejected() {
+    let (mut ed, _, _, clip) = setup();
+    assert!(ed.apply(Command::SplitClip { clip_id: clip, at: secs(0.0) }).is_err());
+    assert!(ed.apply(Command::SplitClip { clip_id: clip, at: secs(10.0) }).is_err());
+}
+
+#[test]
+fn trim_left_advances_source() {
+    let (mut ed, _, _, clip) = setup();
+    ed.apply(Command::TrimClip { clip_id: clip, start: Some(secs(2.0)), end: Some(secs(7.0)) }).unwrap();
+    let c = ed.project().clip(clip).unwrap();
+    assert_eq!((c.start, c.duration, c.source_in), (secs(2.0), secs(5.0), secs(2.0)));
+    // Impossible d'étirer avant le début du média.
+    ed.apply(Command::MoveClip { clip_id: clip, track_id: None, start: secs(5.0) }).unwrap();
+    ed.apply(Command::TrimClip { clip_id: clip, start: Some(secs(3.0)), end: None }).unwrap();
+    assert!(ed.apply(Command::TrimClip { clip_id: clip, start: Some(secs(1.0)), end: None }).is_err());
+}
+
+#[test]
+fn move_between_tracks_checks_kind_and_overlap() {
+    let (mut ed, _, media, clip) = setup();
+    let v2 = ed.apply(Command::AddTrack { kind: TrackKind::Video, name: None }).unwrap()[0];
+    let audio = ed
+        .apply(Command::ImportMedia { path: "s.wav".into(), kind: MediaKind::Audio, duration: Some(secs(3.0)) })
+        .unwrap()[0];
+    assert!(ed
+        .apply(Command::AddClip { track_id: v2, media_id: audio, start: secs(0.0), source_in: None, duration: None })
+        .is_err());
+    ed.apply(Command::MoveClip { clip_id: clip, track_id: Some(v2), start: secs(1.0) }).unwrap();
+    let p = ed.project();
+    assert!(p.tracks[0].clips.is_empty());
+    assert_eq!(p.tracks[1].clips[0].start, secs(1.0));
+    let _ = media;
+}
+
+#[test]
+fn locked_track_refuses_edits() {
+    let (mut ed, track, _, clip) = setup();
+    ed.apply(Command::SetTrackFlags { track_id: track, muted: None, locked: Some(true) }).unwrap();
+    assert!(ed.apply(Command::RemoveClip { clip_id: clip }).is_err());
+    assert!(ed.apply(Command::SplitClip { clip_id: clip, at: secs(4.0) }).is_err());
+    ed.apply(Command::SetTrackFlags { track_id: track, muted: None, locked: Some(false) }).unwrap();
+    ed.apply(Command::RemoveClip { clip_id: clip }).unwrap();
+}
+
+#[test]
+fn keyframes_interpolate_and_follow_split() {
+    let (mut ed, _, _, clip) = setup();
+    let fx = ed
+        .apply(Command::AddEffect { clip_id: clip, kind: "gaussian_blur".into(), params: BTreeMap::from([("radius".to_string(), 0.0)]) })
+        .unwrap()[0];
+    for (t, v) in [(2.0, 0.0), (6.0, 20.0)] {
+        ed.apply(Command::SetKeyframe { effect_id: fx, param: "radius".into(), time: secs(t), value: v, interp: Interp::Linear })
+            .unwrap();
+    }
+    let radius = |ed: &Editor, id: Id, t: f64| ed.project().effect(id).unwrap().params["radius"].sample(secs(t));
+    assert_eq!(radius(&ed, fx, 0.0), 0.0);
+    assert_eq!(radius(&ed, fx, 4.0), 10.0);
+    assert_eq!(radius(&ed, fx, 9.0), 20.0);
+
+    // Après une coupe à 4 s, la moitié droite continue la même animation.
+    let right = ed.apply(Command::SplitClip { clip_id: clip, at: secs(4.0) }).unwrap()[0];
+    let fx_right = ed.project().clip(right).unwrap().effects[0].id;
+    assert_ne!(fx_right, fx);
+    assert_eq!(radius(&ed, fx_right, 0.0), 10.0);
+    assert_eq!(radius(&ed, fx_right, 2.0), 20.0);
+
+    // Hors du clip : refusé.
+    assert!(ed
+        .apply(Command::SetKeyframe { effect_id: fx, param: "radius".into(), time: secs(5.0), value: 1.0, interp: Interp::Hold })
+        .is_err());
+}
+
+#[test]
+fn batch_is_atomic_and_one_undo_step() {
+    let (mut ed, track, media, clip) = setup();
+    let before = ed.project().clone();
+    let bad = [
+        Command::SplitClip { clip_id: clip, at: secs(5.0) },
+        Command::AddClip { track_id: track, media_id: media, start: secs(2.0), source_in: None, duration: Some(secs(1.0)) },
+    ];
+    let e = ed.apply_batch(&bad).unwrap_err();
+    assert!(e.0.starts_with("commande n°2"), "{e}");
+    assert_eq!(ed.project(), &before);
+
+    let good = [Command::SplitClip { clip_id: clip, at: secs(5.0) }, Command::RemoveClip { clip_id: clip }];
+    ed.apply_batch(&good).unwrap();
+    assert_eq!(ed.project().tracks[0].clips.len(), 1);
+    assert!(ed.undo());
+    assert_eq!(ed.project(), &before);
+}
+
+#[test]
+fn save_and_load_roundtrip() {
+    let (mut ed, _, _, clip) = setup();
+    let fx = ed.apply(Command::AddEffect { clip_id: clip, kind: "blur".into(), params: BTreeMap::new() }).unwrap()[0];
+    ed.apply(Command::SetKeyframe { effect_id: fx, param: "r".into(), time: secs(1.0), value: 3.5, interp: Interp::Smooth })
+        .unwrap();
+    let path = std::env::temp_dir().join(format!("kino-test-{}.kino", std::process::id()));
+    ed.save(&path).unwrap();
+    let loaded = Editor::load(&path).unwrap();
+    std::fs::remove_file(&path).unwrap();
+    assert_eq!(loaded.project(), ed.project());
+}
+
+#[test]
+fn commands_parse_from_json() {
+    let cmd: Command = serde_json::from_str(r#"{"type":"split_clip","clip_id":3,"at":4.5}"#).unwrap();
+    assert_eq!(cmd, Command::SplitClip { clip_id: 3, at: secs(4.5) });
+}

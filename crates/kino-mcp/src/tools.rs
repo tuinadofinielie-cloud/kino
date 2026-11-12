@@ -1,0 +1,145 @@
+//! Description des outils exposés aux agents. Un bon schéma et une bonne
+//! description comptent autant que le code : c'est tout ce que l'agent voit.
+
+use serde_json::{json, Value};
+
+const COMMANDS: &[&str] = &[
+    "import_media", "add_track", "remove_track", "set_track_flags", "add_clip", "remove_clip", "move_clip",
+    "trim_clip", "split_clip", "add_effect", "remove_effect", "set_param", "set_keyframe", "remove_keyframe",
+];
+
+pub fn is_command(name: &str) -> bool {
+    COMMANDS.contains(&name)
+}
+
+fn tool(name: &str, description: &str, properties: Value, required: &[&str]) -> Value {
+    json!({
+        "name": name,
+        "description": description,
+        "inputSchema": { "type": "object", "properties": properties, "required": required },
+    })
+}
+
+pub fn list() -> Vec<Value> {
+    let id = |what: &str| json!({ "type": "integer", "description": what });
+    let secs = |what: &str| json!({ "type": "number", "description": format!("{what} (secondes)") });
+    let none = json!({});
+
+    let command_tools = vec![
+        tool(
+            "import_media",
+            "Ajoute un fichier à la bibliothèque du projet. Renvoie l'identifiant du média.",
+            json!({
+                "path": { "type": "string", "description": "Chemin du fichier" },
+                "kind": { "type": "string", "enum": ["video", "audio", "image"] },
+                "duration": secs("Durée du média ; si absente, lue avec ffprobe"),
+            }),
+            &["path", "kind"],
+        ),
+        tool(
+            "add_track",
+            "Crée une piste vidéo ou audio. Renvoie son identifiant.",
+            json!({ "kind": { "type": "string", "enum": ["video", "audio"] }, "name": { "type": "string" } }),
+            &["kind"],
+        ),
+        tool("remove_track", "Supprime une piste et tous ses clips.", json!({ "track_id": id("Piste") }), &["track_id"]),
+        tool(
+            "set_track_flags",
+            "Coupe le son/l'image d'une piste (`muted`) ou la verrouille contre toute modification (`locked`).",
+            json!({ "track_id": id("Piste"), "muted": { "type": "boolean" }, "locked": { "type": "boolean" } }),
+            &["track_id"],
+        ),
+        tool(
+            "add_clip",
+            "Pose un média sur une piste. Refusé s'il chevauche un clip existant. Renvoie l'identifiant du clip.",
+            json!({
+                "track_id": id("Piste de destination"),
+                "media_id": id("Média à poser"),
+                "start": secs("Position sur la timeline"),
+                "source_in": secs("Point d'entrée dans le média, 0 par défaut"),
+                "duration": secs("Durée ; par défaut tout le reste du média, ou 5 s pour une image"),
+            }),
+            &["track_id", "media_id", "start"],
+        ),
+        tool("remove_clip", "Supprime un clip.", json!({ "clip_id": id("Clip") }), &["clip_id"]),
+        tool(
+            "move_clip",
+            "Déplace un clip dans le temps et, si `track_id` est donné, vers une autre piste.",
+            json!({ "clip_id": id("Clip"), "track_id": id("Nouvelle piste (optionnel)"), "start": secs("Nouvelle position") }),
+            &["clip_id", "start"],
+        ),
+        tool(
+            "trim_clip",
+            "Rogne ou étire un clip en déplaçant son bord gauche (`start`) et/ou droit (`end`), en positions \
+             timeline. Le contenu ne glisse pas.",
+            json!({ "clip_id": id("Clip"), "start": secs("Nouveau bord gauche"), "end": secs("Nouveau bord droit") }),
+            &["clip_id"],
+        ),
+        tool(
+            "split_clip",
+            "Coupe un clip en deux. Renvoie l'identifiant de la moitié droite ; la gauche garde le sien.",
+            json!({ "clip_id": id("Clip"), "at": secs("Point de coupe sur la timeline") }),
+            &["clip_id", "at"],
+        ),
+        tool(
+            "add_effect",
+            "Ajoute un effet à un clip. Renvoie l'identifiant de l'effet.",
+            json!({
+                "clip_id": id("Clip"),
+                "kind": { "type": "string", "description": "Nom de l'effet, ex. gaussian_blur" },
+                "params": { "type": "object", "additionalProperties": { "type": "number" }, "description": "Valeurs initiales" },
+            }),
+            &["clip_id", "kind"],
+        ),
+        tool("remove_effect", "Retire un effet.", json!({ "effect_id": id("Effet") }), &["effect_id"]),
+        tool(
+            "set_param",
+            "Fixe un paramètre d'effet à une valeur constante (supprime son animation).",
+            json!({ "effect_id": id("Effet"), "name": { "type": "string" }, "value": { "type": "number" } }),
+            &["effect_id", "name", "value"],
+        ),
+        tool(
+            "set_keyframe",
+            "Pose une image clé pour animer un paramètre d'effet.",
+            json!({
+                "effect_id": id("Effet"),
+                "param": { "type": "string" },
+                "time": secs("Instant relatif au début du clip"),
+                "value": { "type": "number" },
+                "interp": { "type": "string", "enum": ["hold", "linear", "smooth"], "description": "Transition vers la clé suivante, linear par défaut" },
+            }),
+            &["effect_id", "param", "time", "value"],
+        ),
+        tool(
+            "remove_keyframe",
+            "Supprime une image clé.",
+            json!({ "effect_id": id("Effet"), "param": { "type": "string" }, "time": secs("Instant de la clé, relatif au début du clip") }),
+            &["effect_id", "param", "time"],
+        ),
+    ];
+    debug_assert!(command_tools.iter().all(|t| is_command(t["name"].as_str().unwrap())));
+    debug_assert_eq!(command_tools.len(), COMMANDS.len());
+
+    let mut tools = vec![tool(
+        "get_project",
+        "Renvoie tout le projet : réglages, médias, pistes, clips, effets, avec leurs identifiants.",
+        none.clone(),
+        &[],
+    )];
+    tools.extend(command_tools);
+    tools.extend([
+        tool(
+            "batch",
+            "Applique plusieurs commandes d'un coup : tout ou rien, et un seul undo. Chaque élément est \
+             l'objet d'arguments d'un outil de modification, plus un champ `type` égal au nom de l'outil, \
+             ex. {\"type\":\"split_clip\",\"clip_id\":3,\"at\":4.5}.",
+            json!({ "commands": { "type": "array", "items": { "type": "object", "required": ["type"] } } }),
+            &["commands"],
+        ),
+        tool("undo", "Annule la dernière modification.", none.clone(), &[]),
+        tool("redo", "Rétablit la dernière modification annulée.", none.clone(), &[]),
+        tool("list_skills", "Liste les guides .md du projet (styles de montage, recettes d'effets).", none, &[]),
+        tool("read_skill", "Lit un guide .md.", json!({ "name": { "type": "string" } }), &["name"]),
+    ]);
+    tools
+}
