@@ -1,4 +1,5 @@
 use crate::model::*;
+use crate::props::{check_prop, PropSpec};
 use crate::time::{Fps, Time};
 use crate::value::{Interp, Keyframe, Param, Value};
 use serde::{Deserialize, Serialize};
@@ -141,6 +142,26 @@ pub enum Command {
     RemoveKeyframe {
         effect_id: Id,
         param: String,
+        time: Time,
+    },
+    /// Fixe une propriété du clip (voir `CLIP_PROPS`) ; retire son animation.
+    SetClipProp {
+        clip_id: Id,
+        name: String,
+        value: Value,
+    },
+    /// Image clé sur une propriété du clip ; `time` relatif au début du clip.
+    SetClipKeyframe {
+        clip_id: Id,
+        prop: String,
+        time: Time,
+        value: Value,
+        #[serde(default)]
+        interp: Interp,
+    },
+    RemoveClipKeyframe {
+        clip_id: Id,
+        prop: String,
         time: Time,
     },
 }
@@ -551,7 +572,10 @@ impl Project {
                 self.check_range(pos, info.limit, start, source_in, duration)?;
                 self.check_free(pos, start, duration, None)?;
                 let id = self.alloc();
-                self.insert_clip(pos, Clip { id, source, start, duration, source_in, effects: Vec::new() });
+                self.insert_clip(
+                    pos,
+                    Clip { id, source, start, duration, source_in, effects: Vec::new(), props: BTreeMap::new() },
+                );
                 Ok(vec![id])
             }
 
@@ -574,6 +598,17 @@ impl Project {
                 let mut clip = self.track_mut(pos).clips.remove(ci);
                 let info = self.source_info(clip.source)?;
                 self.check_accepts(target, clip.source)?;
+                // Une vidéo passée d'une piste vidéo à une piste audio perdrait
+                // le sens de sa position ou de son volume : on demande de les retirer.
+                let kind = self.track(target).kind;
+                if let Some(name) =
+                    clip.props.keys().find(|n| !PropSpec::find(n).is_some_and(|p| p.applies(kind, clip.source)))
+                {
+                    return err(format!(
+                        "la propriété `{name}` du clip {} ne va pas sur la piste de destination : remets-la par défaut avant",
+                        clip.id
+                    ));
+                }
                 clip.start = fps.snap(*start);
                 self.check_range(target, info.limit, clip.start, clip.source_in, clip.duration)?;
                 self.check_free(target, clip.start, clip.duration, None)?;
@@ -668,12 +703,7 @@ impl Project {
                 interp.check().map_err(EditError)?;
                 let (effect, clip_duration, fps) = self.effect_mut(*effect_id)?;
                 let time = fps.snap(*time);
-                if time < Time::ZERO || time > clip_duration {
-                    return err(format!(
-                        "l'image clé doit être entre 0 et {:.3}s (relatif au début du clip)",
-                        clip_duration.as_secs()
-                    ));
-                }
+                check_key_time(time, clip_duration)?;
                 let key = Keyframe { time, value: value.clone(), interp: *interp };
                 effect
                     .params
@@ -686,17 +716,41 @@ impl Project {
 
             Command::RemoveKeyframe { effect_id, param, time } => {
                 let (effect, _, fps) = self.effect_mut(*effect_id)?;
+                remove_key(&mut effect.params, "paramètre", param, fps.snap(*time))?;
+                Ok(vec![])
+            }
+
+            Command::SetClipProp { clip_id, name, value } => {
+                let (pos, ci) = self.locate_clip(*clip_id)?;
+                let kind = self.track(pos).kind;
+                let clip = &mut self.track_mut(pos).clips[ci];
+                check_prop(name, kind, clip.source, value).map_err(EditError)?;
+                clip.props.insert(name.clone(), Param::Static(value.clone()));
+                Ok(vec![])
+            }
+
+            Command::SetClipKeyframe { clip_id, prop, time, value, interp } => {
+                interp.check().map_err(EditError)?;
+                let (pos, ci) = self.locate_clip(*clip_id)?;
+                let (kind, fps) = (self.track(pos).kind, self.fps(pos));
+                let clip = &mut self.track_mut(pos).clips[ci];
+                check_prop(prop, kind, clip.source, value).map_err(EditError)?;
                 let time = fps.snap(*time);
-                let Some(Param::Animated(keys)) = effect.params.get_mut(param) else {
-                    return err(format!("le paramètre `{param}` n'est pas animé"));
-                };
-                let Some(i) = keys.iter().position(|k| k.time == time) else {
-                    return err(format!("aucune image clé à {:.3}s", time.as_secs()));
-                };
-                let removed = keys.remove(i);
-                if keys.is_empty() {
-                    effect.params.insert(param.clone(), Param::Static(removed.value));
-                }
+                check_key_time(time, clip.duration)?;
+                let key = Keyframe { time, value: value.clone(), interp: *interp };
+                // Une propriété jamais changée part de sa valeur par défaut, fixe.
+                clip.props
+                    .entry(prop.clone())
+                    .or_insert_with(|| Param::Animated(Vec::new()))
+                    .set_key(prop, key)
+                    .map_err(EditError)?;
+                Ok(vec![])
+            }
+
+            Command::RemoveClipKeyframe { clip_id, prop, time } => {
+                let (pos, ci) = self.locate_clip(*clip_id)?;
+                let fps = self.fps(pos);
+                remove_key(&mut self.track_mut(pos).clips[ci].props, "propriété", prop, fps.snap(*time))?;
                 Ok(vec![])
             }
         }
@@ -717,8 +771,35 @@ fn check_settings(s: &Settings) -> Res<()> {
 }
 
 /// Recule toutes les images clés de `by` (le début du clip a avancé d'autant).
+/// Une image clé doit tomber dans le clip.
+fn check_key_time(time: Time, clip_duration: Time) -> Res<()> {
+    if time < Time::ZERO || time > clip_duration {
+        return err(format!(
+            "l'image clé doit être entre 0 et {:.3}s (relatif au début du clip)",
+            clip_duration.as_secs()
+        ));
+    }
+    Ok(())
+}
+
+/// Retire la clé à l'instant `time` ; la dernière clé retirée laisse sa valeur, fixe.
+fn remove_key(params: &mut BTreeMap<String, Param>, what: &str, name: &str, time: Time) -> Res<()> {
+    let Some(Param::Animated(keys)) = params.get_mut(name) else {
+        return err(format!("{what} `{name}` non animé"));
+    };
+    let Some(i) = keys.iter().position(|k| k.time == time) else {
+        return err(format!("aucune image clé à {:.3}s", time.as_secs()));
+    };
+    let removed = keys.remove(i);
+    if keys.is_empty() {
+        params.insert(name.into(), Param::Static(removed.value));
+    }
+    Ok(())
+}
+
 fn shift_keyframes(clip: &mut Clip, by: Time) {
-    for param in clip.effects.iter_mut().flat_map(|e| e.params.values_mut()) {
+    let effect_params = clip.effects.iter_mut().flat_map(|e| e.params.values_mut());
+    for param in effect_params.chain(clip.props.values_mut()) {
         if let Param::Animated(keys) = param {
             for key in keys {
                 key.time = key.time - by;

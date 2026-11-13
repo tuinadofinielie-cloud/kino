@@ -155,6 +155,10 @@ pub struct Clip {
     /// Point d'entrée dans la source (toujours 0 pour une image fixe ou un générateur).
     pub source_in: Time,
     pub effects: Vec<Effect>,
+    /// Propriétés changées (position, opacité, volume…), voir `props.rs`.
+    /// Les absentes ont leur valeur par défaut : lire avec `Clip::prop`.
+    #[serde(default)]
+    pub props: BTreeMap<String, Param>,
 }
 
 impl Clip {

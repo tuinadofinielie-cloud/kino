@@ -9,6 +9,7 @@ mod command;
 mod editor;
 mod format;
 mod model;
+mod props;
 mod time;
 mod value;
 
@@ -16,5 +17,6 @@ pub use command::{Command, EditError};
 pub use editor::Editor;
 pub use format::{LoadError, FORMAT_VERSION};
 pub use model::*;
+pub use props::{PropGroup, PropSpec, BLEND_MODES, CLIP_PROPS};
 pub use time::{Fps, Time, TICKS_PER_SECOND};
 pub use value::{Color, Interp, Keyframe, Param, Point, Value};

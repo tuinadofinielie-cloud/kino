@@ -1,0 +1,204 @@
+//! Propriétés d'un clip : transformation, opacité et fusion pour l'image,
+//! volume et panoramique pour le son, réglages des générateurs.
+//!
+//! Contrairement aux paramètres d'effet (dont le sens vient du manifeste de
+//! l'effet), le cœur connaît ces propriétés : la table `CLIP_PROPS` dit leur
+//! type, leur valeur par défaut, leurs bornes et à quels clips elles vont.
+//! Un clip ne stocke que celles qu'on a changées.
+
+use crate::model::{Clip, Generator, Source, TrackKind};
+use crate::time::Time;
+use crate::value::{Color, Point, Value};
+
+/// Les modes de fusion acceptés par `blend_mode`.
+pub const BLEND_MODES: &[&str] = &["normal", "add", "multiply", "screen", "overlay", "darken", "lighten", "difference"];
+
+/// À quels clips une propriété s'applique.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PropGroup {
+    /// Tout clip d'une piste vidéo.
+    Visual,
+    /// Tout clip d'une piste audio.
+    Audio,
+    /// Les clips de ces générateurs.
+    Generator(&'static [Generator]),
+}
+
+#[derive(Clone, Copy, Debug)]
+enum Default {
+    Number(f64),
+    Point(f64, f64),
+    Color(f64, f64, f64, f64),
+    Text(&'static str),
+}
+
+#[derive(Clone, Copy, Debug)]
+enum Rule {
+    Any,
+    Between(f64, f64),
+    Positive,
+    OneOf(&'static [&'static str]),
+}
+
+#[derive(Debug)]
+pub struct PropSpec {
+    pub name: &'static str,
+    pub group: PropGroup,
+    /// Pour les agents et l'inspecteur : sens et unité.
+    pub description: &'static str,
+    default: Default,
+    rule: Rule,
+}
+
+pub static CLIP_PROPS: &[PropSpec] = &[
+    PropSpec {
+        name: "position",
+        group: PropGroup::Visual,
+        description: "point, décalage du clip depuis le centre de l'image, en pixels de la séquence \
+                      (x vers la droite, y vers le bas) ; défaut {x: 0, y: 0}",
+        default: Default::Point(0.0, 0.0),
+        rule: Rule::Any,
+    },
+    PropSpec {
+        name: "scale",
+        group: PropGroup::Visual,
+        description: "point, échelle horizontale et verticale (1 = taille d'origine, négatif = miroir) ; \
+                      défaut {x: 1, y: 1}",
+        default: Default::Point(1.0, 1.0),
+        rule: Rule::Any,
+    },
+    PropSpec {
+        name: "rotation",
+        group: PropGroup::Visual,
+        description: "nombre, rotation en degrés dans le sens horaire ; défaut 0",
+        default: Default::Number(0.0),
+        rule: Rule::Any,
+    },
+    PropSpec {
+        name: "anchor",
+        group: PropGroup::Visual,
+        description: "point autour duquel le clip tourne et s'agrandit, décalage depuis son centre en pixels \
+                      du clip ; défaut {x: 0, y: 0}",
+        default: Default::Point(0.0, 0.0),
+        rule: Rule::Any,
+    },
+    PropSpec {
+        name: "opacity",
+        group: PropGroup::Visual,
+        description: "nombre de 0 (invisible) à 1 (opaque) ; défaut 1",
+        default: Default::Number(1.0),
+        rule: Rule::Between(0.0, 1.0),
+    },
+    PropSpec {
+        name: "blend_mode",
+        group: PropGroup::Visual,
+        description: "texte, mélange avec ce qui est en dessous : normal, add, multiply, screen, overlay, \
+                      darken, lighten, difference ; défaut normal ; ne s'anime pas",
+        default: Default::Text("normal"),
+        rule: Rule::OneOf(BLEND_MODES),
+    },
+    PropSpec {
+        name: "volume",
+        group: PropGroup::Audio,
+        description: "nombre, gain en décibels de -96 à +24 (0 = inchangé, -6 = environ moitié) ; défaut 0",
+        default: Default::Number(0.0),
+        rule: Rule::Between(-96.0, 24.0),
+    },
+    PropSpec {
+        name: "pan",
+        group: PropGroup::Audio,
+        description: "nombre, panoramique de -1 (tout à gauche) à 1 (tout à droite) ; défaut 0",
+        default: Default::Number(0.0),
+        rule: Rule::Between(-1.0, 1.0),
+    },
+    PropSpec {
+        name: "color",
+        group: PropGroup::Generator(&[Generator::Solid, Generator::Text]),
+        description: "couleur d'une couleur unie ou d'un texte ; défaut blanc {r: 1, g: 1, b: 1, a: 1}",
+        default: Default::Color(1.0, 1.0, 1.0, 1.0),
+        rule: Rule::Any,
+    },
+    PropSpec {
+        name: "text",
+        group: PropGroup::Generator(&[Generator::Text]),
+        description: "texte affiché par un générateur de texte ; défaut vide ; ne s'anime pas",
+        default: Default::Text(""),
+        rule: Rule::Any,
+    },
+    PropSpec {
+        name: "font_size",
+        group: PropGroup::Generator(&[Generator::Text]),
+        description: "nombre, taille du texte en pixels de la séquence, positive ; défaut 72",
+        default: Default::Number(72.0),
+        rule: Rule::Positive,
+    },
+];
+
+impl PropSpec {
+    pub fn find(name: &str) -> Option<&'static PropSpec> {
+        CLIP_PROPS.iter().find(|p| p.name == name)
+    }
+
+    pub fn default_value(&self) -> Value {
+        match self.default {
+            Default::Number(n) => Value::Number(n),
+            Default::Point(x, y) => Value::Point(Point { x, y }),
+            Default::Color(r, g, b, a) => Value::Color(Color { r, g, b, a }),
+            Default::Text(t) => Value::Text(t.into()),
+        }
+    }
+
+    /// La propriété va-t-elle à un clip de cette source posé sur ce type de piste ?
+    pub fn applies(&self, kind: TrackKind, source: Source) -> bool {
+        match self.group {
+            PropGroup::Visual => kind == TrackKind::Video,
+            PropGroup::Audio => kind == TrackKind::Audio,
+            PropGroup::Generator(list) => matches!(source, Source::Generator(g) if list.contains(&g)),
+        }
+    }
+
+    fn check(&self, value: &Value) -> Result<(), String> {
+        let expected = self.default_value();
+        if value.type_name() != expected.type_name() {
+            return Err(format!("`{}` attend un {}, pas un {}", self.name, expected.type_name(), value.type_name()));
+        }
+        value.check()?;
+        match (self.rule, value) {
+            (Rule::Between(lo, hi), Value::Number(n)) if !(lo..=hi).contains(n) => {
+                Err(format!("`{}` doit être entre {lo} et {hi}", self.name))
+            }
+            (Rule::Positive, Value::Number(n)) if *n <= 0.0 => Err(format!("`{}` doit être positif", self.name)),
+            (Rule::OneOf(list), Value::Text(t)) if !list.contains(&t.as_str()) => {
+                Err(format!("`{}` : « {t} » inconnu, choisir parmi {}", self.name, list.join(", ")))
+            }
+            _ => Ok(()),
+        }
+    }
+}
+
+/// Vérifie qu'une valeur convient à la propriété `name` d'un clip de cette
+/// source posé sur ce type de piste.
+pub(crate) fn check_prop(name: &str, kind: TrackKind, source: Source, value: &Value) -> Result<(), String> {
+    let usable = || {
+        let names: Vec<_> = CLIP_PROPS.iter().filter(|p| p.applies(kind, source)).map(|p| p.name).collect();
+        names.join(", ")
+    };
+    let Some(spec) = PropSpec::find(name) else {
+        return Err(format!("propriété de clip `{name}` inconnue ; pour ce clip : {}", usable()));
+    };
+    if !spec.applies(kind, source) {
+        return Err(format!("la propriété `{name}` ne va pas sur ce clip ; pour ce clip : {}", usable()));
+    }
+    spec.check(value)
+}
+
+impl Clip {
+    /// Valeur d'une propriété à l'instant `t` (relatif au début du clip) :
+    /// celle stockée, sinon la valeur par défaut. `None` si le nom est inconnu.
+    pub fn prop(&self, name: &str, t: Time) -> Option<Value> {
+        match self.props.get(name) {
+            Some(param) => Some(param.sample(t)),
+            None => PropSpec::find(name).map(PropSpec::default_value),
+        }
+    }
+}

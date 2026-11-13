@@ -1,6 +1,7 @@
 //! Description des outils exposés aux agents. Un bon schéma et une bonne
 //! description comptent autant que le code : c'est tout ce que l'agent voit.
 
+use kino_core::{PropGroup, CLIP_PROPS};
 use serde_json::{json, Value};
 
 const COMMANDS: &[&str] = &[
@@ -21,7 +22,26 @@ const COMMANDS: &[&str] = &[
     "set_param",
     "set_keyframe",
     "remove_keyframe",
+    "set_clip_prop",
+    "set_clip_keyframe",
+    "remove_clip_keyframe",
 ];
+
+/// Une ligne par propriété de clip, tirée de la table du cœur.
+fn clip_props_doc() -> String {
+    let lines = CLIP_PROPS.iter().map(|p| {
+        let target = match p.group {
+            PropGroup::Visual => "clips des pistes vidéo".to_string(),
+            PropGroup::Audio => "clips des pistes audio".to_string(),
+            PropGroup::Generator(list) => {
+                let names: Vec<_> = list.iter().map(|g| json!(g).as_str().unwrap_or("?").to_string()).collect();
+                format!("générateurs {}", names.join(", "))
+            }
+        };
+        format!("- {} ({target}) : {}", p.name, p.description)
+    });
+    lines.collect::<Vec<_>>().join("\n")
+}
 
 pub fn is_command(name: &str) -> bool {
     COMMANDS.contains(&name)
@@ -78,6 +98,11 @@ pub fn list() -> Vec<Value> {
         })
     };
     let none = json!({});
+    let prop_name = json!({
+        "type": "string",
+        "enum": CLIP_PROPS.iter().map(|p| p.name).collect::<Vec<_>>(),
+        "description": "Nom de la propriété",
+    });
 
     let command_tools = vec![
         tool(
@@ -247,6 +272,52 @@ pub fn list() -> Vec<Value> {
             "Supprime une image clé.",
             json!({ "effect_id": id("Effet"), "param": { "type": "string" }, "time": secs("Instant de la clé, relatif au début du clip") }),
             &["effect_id", "param", "time"],
+        ),
+        tool(
+            "set_clip_prop",
+            &format!(
+                "Fixe une propriété d'un clip à une valeur constante (supprime son animation). Une propriété \
+                 jamais fixée garde sa valeur par défaut. Propriétés :\n{}",
+                clip_props_doc()
+            ),
+            json!({
+                "clip_id": id("Clip"),
+                "name": prop_name.clone(),
+                "value": value("Nouvelle valeur, du type de la propriété"),
+            }),
+            &["clip_id", "name", "value"],
+        ),
+        tool(
+            "set_clip_keyframe",
+            "Pose une image clé pour animer une propriété d'un clip (voir `set_clip_prop` pour la liste). Seuls \
+             les nombres et les points s'animent (pas blend_mode ni text).",
+            json!({
+                "clip_id": id("Clip"),
+                "prop": prop_name.clone(),
+                "time": secs("Instant relatif au début du clip"),
+                "value": value("Valeur à cet instant"),
+                "interp": {
+                    "description": "Transition vers la clé suivante, linear par défaut : hold, linear, smooth, \
+                                    ou {\"bezier\": [x1, y1, x2, y2]} comme cubic-bezier en CSS.",
+                    "oneOf": [
+                        { "type": "string", "enum": ["hold", "linear", "smooth"] },
+                        {
+                            "type": "object",
+                            "properties": {
+                                "bezier": { "type": "array", "items": { "type": "number" }, "minItems": 4, "maxItems": 4 },
+                            },
+                            "required": ["bezier"],
+                        },
+                    ],
+                },
+            }),
+            &["clip_id", "prop", "time", "value"],
+        ),
+        tool(
+            "remove_clip_keyframe",
+            "Supprime une image clé d'une propriété de clip. La dernière retirée laisse sa valeur, fixe.",
+            json!({ "clip_id": id("Clip"), "prop": prop_name, "time": secs("Instant de la clé, relatif au début du clip") }),
+            &["clip_id", "prop", "time"],
         ),
     ];
     debug_assert!(command_tools.iter().all(|t| is_command(t["name"].as_str().unwrap())));

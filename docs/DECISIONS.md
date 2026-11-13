@@ -86,3 +86,16 @@ Les plus récentes en bas.
   lecture (`clip_sources` dans `format.rs`), sans changer `format_version` (format 2 pas encore figé).
 - **Écarté** : supprimer en cascade les clips qui utilisent une séquence supprimée (trop surprenant).
 - **Retour arrière** : `Source` dans `model.rs`, `source_info`/`check_accepts` dans `command.rs`.
+
+## 2026-11-13 : propriétés de clip (2a.4)
+- **Choix** : `Clip.props` (table nom → `Param`, comme les paramètres d'effet) ne garde que les propriétés changées ;
+  `Clip::prop(nom, t)` rend la valeur ou le défaut. La table `CLIP_PROPS` (`props.rs`) fixe type, défaut, bornes et
+  clips concernés ; la description de l'outil MCP `set_clip_prop` en est tirée, donc ne peut pas diverger.
+- **Unités** : position = décalage depuis le centre de l'image en pixels de la séquence (reste juste si on change la
+  taille de la séquence) ; ancrage = décalage depuis le centre du clip ; échelle = point (1 = origine, négatif = miroir) ;
+  rotation en degrés, sens horaire ; opacité 0..1 ; volume en dB (-96..+24) ; panoramique -1..1.
+- **Rattachement** : image → pistes vidéo, son → pistes audio, `color`/`text`/`font_size` → générateurs concernés.
+  Déplacer un clip vers une piste de l'autre type est refusé s'il porte une propriété qui n'y va pas.
+- **Écarté** : champs fixes dans `Clip` (un par propriété) : plus de code dans les commandes, et chaque ajout
+  toucherait le format ; position en coordonnées absolues avec défaut au centre (dépend de la taille de la séquence).
+- **Retour arrière** : `props.rs`, `SetClipProp`/`SetClipKeyframe`/`RemoveClipKeyframe` dans `command.rs`.
