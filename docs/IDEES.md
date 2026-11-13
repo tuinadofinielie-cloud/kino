@@ -8,3 +8,4 @@
 - Signaler un groupe image/son désynchronisé (même média, `source_in` différents à un même instant).
 - Transition sur un seul bord de clip (fondu depuis le noir) sans passer par des images clés d'opacité.
 - `set_transition` pour changer durée, place ou réglages sans retirer puis reposer.
+- `set_marker` (renommer, déplacer, recolorer) ; exporter les repères de séquence en chapitres (MP4, YouTube).

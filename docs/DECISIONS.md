@@ -146,3 +146,12 @@ Les plus récentes en bas.
   noté dans `IDEES.md`.
 - **Retour arrière** : `Transition`/`CutAlign` dans `model.rs`, `tidy_transitions`/`check_transitions`/`has_handles`
   et les deux commandes dans `command.rs`.
+
+## 2026-11-13 : repères (2a.8)
+- **Choix** : `Marker` (`time`, `duration` 0 = instant, `name`, `note`, `color` parmi sept) dans `Sequence.markers`
+  et `Clip.markers`, triés par instant. Sur un clip, `time` est relatif à son début et doit tenir dans le clip ; le
+  repère suit le contenu au rognage (comme les images clés) et, à la coupe, reste dans la moitié où il tombe (avec un
+  nouvel identifiant à droite). Les repères de séquence ne dépendent d'aucune piste, donc pas du verrouillage.
+- **Écarté** : couleur libre (code hexadécimal) : sept couleurs suffisent pour trier et restent lisibles par un
+  agent ; type de repère (chapitre, commentaire…) : le nom et la couleur suffisent tant que l'export ne s'en sert pas.
+- **Retour arrière** : `Marker`/`MarkerColor` dans `model.rs`, `AddMarker`/`RemoveMarker` dans `command.rs`.

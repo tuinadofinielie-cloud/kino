@@ -27,6 +27,40 @@ pub struct Sequence {
     pub name: String,
     pub settings: Settings,
     pub tracks: Vec<Track>,
+    /// Repères sur la timeline (chapitres, passages à revoir…).
+    #[serde(default)]
+    pub markers: Vec<Marker>,
+}
+
+/// Un repère nommé, sur une séquence ou sur un clip.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Marker {
+    pub id: Id,
+    /// Sur une séquence : position sur la timeline. Sur un clip : relatif à
+    /// son début, et le repère suit le contenu quand on rogne.
+    pub time: Time,
+    /// 0 = un instant ; sinon une plage.
+    #[serde(default)]
+    pub duration: Time,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub note: String,
+    #[serde(default)]
+    pub color: MarkerColor,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MarkerColor {
+    #[default]
+    Blue,
+    Red,
+    Orange,
+    Yellow,
+    Green,
+    Purple,
+    White,
 }
 
 impl Sequence {
@@ -220,6 +254,8 @@ pub struct Clip {
     /// Un groupe a toujours au moins deux clips, tous dans la même séquence.
     #[serde(default)]
     pub link: Option<Id>,
+    #[serde(default)]
+    pub markers: Vec<Marker>,
 }
 
 impl Clip {
@@ -313,7 +349,7 @@ pub struct Effect {
 impl Project {
     pub fn new(name: impl Into<String>) -> Project {
         let settings = Settings { width: 1920, height: 1080, fps: Fps::new(30, 1), sample_rate: 48_000 };
-        let main = Sequence { id: 1, name: "Séquence 1".into(), settings, tracks: Vec::new() };
+        let main = Sequence { id: 1, name: "Séquence 1".into(), settings, tracks: Vec::new(), markers: Vec::new() };
         Project {
             format_version: crate::format::FORMAT_VERSION,
             name: name.into(),
@@ -346,6 +382,12 @@ impl Project {
 
     pub fn effect(&self, id: Id) -> Option<&Effect> {
         self.clips().flat_map(|c| &c.effects).find(|e| e.id == id)
+    }
+
+    /// Un repère de séquence ou de clip.
+    pub fn marker(&self, id: Id) -> Option<&Marker> {
+        let on_seqs = self.sequences.iter().flat_map(|s| &s.markers);
+        on_seqs.chain(self.clips().flat_map(|c| &c.markers)).find(|m| m.id == id)
     }
 
     pub fn transition(&self, id: Id) -> Option<&Transition> {

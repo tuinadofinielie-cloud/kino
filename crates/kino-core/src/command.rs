@@ -203,6 +203,26 @@ pub enum Command {
     RemoveTransition {
         transition_id: Id,
     },
+    /// Repère sur une séquence (`time` sur la timeline ; sans `sequence_id`, la
+    /// principale) ou, avec `clip_id`, sur un clip (`time` relatif à son début).
+    AddMarker {
+        #[serde(default)]
+        sequence_id: Option<Id>,
+        #[serde(default)]
+        clip_id: Option<Id>,
+        time: Time,
+        #[serde(default)]
+        duration: Time,
+        #[serde(default)]
+        name: String,
+        #[serde(default)]
+        note: String,
+        #[serde(default)]
+        color: MarkerColor,
+    },
+    RemoveMarker {
+        marker_id: Id,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -535,11 +555,17 @@ impl Project {
         for effect in &mut right.effects {
             effect.id = self.alloc();
         }
+        // Chaque repère reste dans la moitié où il tombe.
+        right.markers.retain(|m| m.time >= offset);
+        for marker in &mut right.markers {
+            marker.id = self.alloc();
+        }
         shift_keyframes(&mut right, offset);
         let new_id = right.id;
         let track = self.track_mut(pos);
         track.clips[ci].duration = offset;
         track.clips[ci].source_in = left_in;
+        track.clips[ci].markers.retain(|m| m.time < offset);
         track.clips.insert(ci + 1, right);
         // La transition de la fin du clip passe à sa moitié droite.
         for t in track.transitions.iter_mut().filter(|t| t.left == id) {
@@ -728,7 +754,7 @@ impl Project {
                 }
                 let id = self.alloc();
                 let name = name.clone().unwrap_or_else(|| format!("Séquence {}", self.sequences.len() + 1));
-                self.sequences.push(Sequence { id, name, settings, tracks: Vec::new() });
+                self.sequences.push(Sequence { id, name, settings, tracks: Vec::new(), markers: Vec::new() });
                 Ok(vec![id])
             }
 
@@ -880,6 +906,7 @@ impl Project {
                         props: BTreeMap::new(),
                         speed: Speed::NORMAL,
                         link: None,
+                        markers: Vec::new(),
                     },
                 );
                 let Some(audio) = audio_track_id else { return Ok(vec![id]) };
@@ -1137,6 +1164,71 @@ impl Project {
                 err(format!("transition {transition_id} introuvable"))
             }
 
+            Command::AddMarker { sequence_id, clip_id, time, duration, name, note, color } => {
+                if *duration < Time::ZERO {
+                    return err("la durée d'un repère ne peut pas être négative");
+                }
+                let make = |id: Id, fps: Fps| Marker {
+                    id,
+                    time: fps.snap(*time),
+                    duration: fps.snap(*duration),
+                    name: name.clone(),
+                    note: note.clone(),
+                    color: *color,
+                };
+                match (sequence_id, clip_id) {
+                    (Some(_), Some(_)) => {
+                        err("indiquer `sequence_id` ou `clip_id`, pas les deux : un clip connaît déjà sa séquence")
+                    }
+                    (None, Some(clip_id)) => {
+                        let (pos, ci) = self.locate_clip(*clip_id)?;
+                        let fps = self.fps(pos);
+                        let clip_duration = self.track(pos).clips[ci].duration;
+                        let marker = make(self.alloc(), fps);
+                        if marker.time < Time::ZERO || marker.time + marker.duration > clip_duration {
+                            return err(format!(
+                                "le repère doit tenir dans le clip : entre 0 et {:.3}s, relatif à son début",
+                                clip_duration.as_secs()
+                            ));
+                        }
+                        let id = marker.id;
+                        insert_marker(&mut self.track_mut(pos).clips[ci].markers, marker);
+                        Ok(vec![id])
+                    }
+                    (sequence_id, None) => {
+                        let si = self.seq_index(*sequence_id)?;
+                        let marker = make(self.alloc(), self.sequences[si].settings.fps);
+                        if marker.time < Time::ZERO {
+                            return err("un repère ne peut pas être avant 0");
+                        }
+                        let id = marker.id;
+                        insert_marker(&mut self.sequences[si].markers, marker);
+                        Ok(vec![id])
+                    }
+                }
+            }
+
+            Command::RemoveMarker { marker_id } => {
+                for seq in &mut self.sequences {
+                    if let Some(i) = seq.markers.iter().position(|m| m.id == *marker_id) {
+                        seq.markers.remove(i);
+                        return Ok(vec![]);
+                    }
+                    for track in &mut seq.tracks {
+                        for clip in &mut track.clips {
+                            if let Some(i) = clip.markers.iter().position(|m| m.id == *marker_id) {
+                                if track.locked {
+                                    return err(format!("piste {} verrouillée", track.id));
+                                }
+                                clip.markers.remove(i);
+                                return Ok(vec![]);
+                            }
+                        }
+                    }
+                }
+                err(format!("repère {marker_id} introuvable"))
+            }
+
             Command::SetClipProp { clip_id, name, value } => {
                 let (pos, ci) = self.locate_clip(*clip_id)?;
                 let kind = self.track(pos).kind;
@@ -1214,6 +1306,8 @@ fn remove_key(params: &mut BTreeMap<String, Param>, what: &str, name: &str, time
     Ok(())
 }
 
+/// Recule les images clés et les repères du clip de `by` (son début a avancé
+/// d'autant) : ils restent accrochés au contenu.
 fn shift_keyframes(clip: &mut Clip, by: Time) {
     let effect_params = clip.effects.iter_mut().flat_map(|e| e.params.values_mut());
     for param in effect_params.chain(clip.props.values_mut()) {
@@ -1223,4 +1317,13 @@ fn shift_keyframes(clip: &mut Clip, by: Time) {
             }
         }
     }
+    for marker in &mut clip.markers {
+        marker.time = marker.time - by;
+    }
+}
+
+/// Garde les repères triés par instant.
+fn insert_marker(markers: &mut Vec<Marker>, marker: Marker) {
+    let at = markers.partition_point(|m| m.time <= marker.time);
+    markers.insert(at, marker);
 }

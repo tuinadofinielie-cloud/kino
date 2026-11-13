@@ -28,6 +28,8 @@ Ce que le modèle sait déjà faire :
   se déplacent, se rognent, se coupent, changent de vitesse et se suppriment ensemble.
 - **Transitions** (`add_transition`, `remove_transition`) sur la coupe entre deux clips bord à bord, à cheval
   ou d'un seul côté ; Kino vérifie que les sources ont assez de contenu au-delà de la coupe.
+- **Repères** (`add_marker`, `remove_marker`) sur une séquence ou sur un clip, instant ou plage, avec nom,
+  note et couleur ; ceux d'un clip suivent son contenu.
 - **Paramètres typés** : un paramètre d'effet est un nombre, un booléen, un texte, un point
   `{"x": 960, "y": 540}` ou une couleur `{"r": 1, "g": 0.5, "b": 0, "a": 1}`.
 - **Images clés** sur les nombres, les points et les couleurs, avec quatre transitions : `hold`, `linear`,

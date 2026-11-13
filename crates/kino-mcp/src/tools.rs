@@ -30,6 +30,8 @@ const COMMANDS: &[&str] = &[
     "unlink_clips",
     "add_transition",
     "remove_transition",
+    "add_marker",
+    "remove_marker",
 ];
 
 /// Une ligne par propriété de clip, tirée de la table du cœur.
@@ -400,6 +402,33 @@ pub fn list() -> Vec<Value> {
             "Retire une transition (les clips restent en coupe franche).",
             json!({ "transition_id": id("Transition") }),
             &["transition_id"],
+        ),
+        tool(
+            "add_marker",
+            "Pose un repère nommé (chapitre, passage à revoir, temps fort…). Sur une séquence, `time` est une \
+             position sur la timeline (sans `sequence_id` : la séquence principale). Avec `clip_id`, le repère va \
+             sur le clip : `time` est relatif à son début, le repère doit tenir dans le clip et suit son contenu \
+             quand on le rogne ou le coupe. Avec `duration`, le repère couvre une plage. Renvoie son identifiant.",
+            json!({
+                "sequence_id": id("Séquence ; par défaut la principale"),
+                "clip_id": id("Clip qui porte le repère, à la place de `sequence_id`"),
+                "time": secs("Instant du repère"),
+                "duration": secs("Longueur de la plage ; 0 par défaut (un instant)"),
+                "name": { "type": "string", "description": "Nom court, ex. « Chapitre 2 »" },
+                "note": { "type": "string", "description": "Commentaire libre" },
+                "color": {
+                    "type": "string",
+                    "enum": ["blue", "red", "orange", "yellow", "green", "purple", "white"],
+                    "description": "Couleur ; blue par défaut",
+                },
+            }),
+            &["time"],
+        ),
+        tool(
+            "remove_marker",
+            "Retire un repère de séquence ou de clip.",
+            json!({ "marker_id": id("Repère") }),
+            &["marker_id"],
         ),
     ];
     debug_assert!(command_tools.iter().all(|t| is_command(t["name"].as_str().unwrap())));
