@@ -73,9 +73,16 @@ pub enum Command {
         #[serde(default)]
         locked: Option<bool>,
     },
+    /// Une seule source parmi `media_id`, `source_sequence_id` et `generator`.
     AddClip {
         track_id: Id,
-        media_id: Id,
+        #[serde(default)]
+        media_id: Option<Id>,
+        /// Une autre séquence, jouée comme un clip (précomposition).
+        #[serde(default)]
+        source_sequence_id: Option<Id>,
+        #[serde(default)]
+        generator: Option<Generator>,
         start: Time,
         #[serde(default)]
         source_in: Option<Time>,
@@ -153,6 +160,16 @@ type Res<T> = Result<T, EditError>;
 
 fn err<T>(msg: impl Into<String>) -> Res<T> {
     Err(EditError(msg.into()))
+}
+
+/// Ce qu'une source impose à un clip.
+struct SourceInfo {
+    /// Fin de la source, qu'un clip ne peut pas dépasser ; `None` = pas de limite.
+    limit: Option<Time>,
+    /// Durée de la source, pour la durée par défaut d'un clip ; `None` = 5 s.
+    length: Option<Time>,
+    /// La source défile-t-elle ? Sinon (image fixe, générateur) `source_in` ne sert pas.
+    timed: bool,
 }
 
 /// Position d'une piste : (index de la séquence, index de la piste).
@@ -261,7 +278,47 @@ impl Project {
         }
     }
 
-    fn check_range(&self, pos: Pos, media: &Media, start: Time, source_in: Time, duration: Time) -> Res<()> {
+    /// Ce qu'il faut savoir d'une source pour y placer un clip. Échoue si
+    /// le média ou la séquence n'existe pas.
+    fn source_info(&self, source: Source) -> Res<SourceInfo> {
+        Ok(match source {
+            Source::Media(id) => {
+                let total = self.media_by_id(id)?.duration;
+                SourceInfo { limit: total, length: total, timed: total.is_some() }
+            }
+            Source::Sequence(id) => {
+                let si = self.seq_index(Some(id))?;
+                // Pas de limite : le contenu d'une séquence peut changer après
+                // coup, et au-delà de sa fin elle est simplement vide.
+                SourceInfo { limit: None, length: Some(self.sequences[si].duration()), timed: true }
+            }
+            Source::Generator(_) => SourceInfo { limit: None, length: None, timed: false },
+        })
+    }
+
+    /// La séquence `from` contient-elle `target`, directement ou par ses séquences imbriquées ?
+    fn seq_uses(&self, from: Id, target: Id) -> bool {
+        let (mut todo, mut seen) = (vec![from], Vec::new());
+        while let Some(id) = todo.pop() {
+            // `seen` : un fichier abîmé pourrait contenir une boucle.
+            if seen.contains(&id) {
+                continue;
+            }
+            seen.push(id);
+            let Some(seq) = self.sequence(id) else { continue };
+            for clip in seq.tracks.iter().flat_map(|t| &t.clips) {
+                if let Source::Sequence(inner) = clip.source {
+                    if inner == target {
+                        return true;
+                    }
+                    todo.push(inner);
+                }
+            }
+        }
+        false
+    }
+
+    fn check_range(&self, pos: Pos, limit: Option<Time>, start: Time, source_in: Time, duration: Time) -> Res<()> {
         if start < Time::ZERO {
             return err("un clip ne peut pas commencer avant 0");
         }
@@ -269,9 +326,9 @@ impl Project {
             return err("la durée du clip doit être positive");
         }
         if source_in < Time::ZERO {
-            return err("le clip commencerait avant le début du média source");
+            return err("le clip commencerait avant le début de sa source");
         }
-        if let Some(total) = media.duration {
+        if let Some(total) = limit {
             // Tolérance d'une image : la durée d'un média tombe rarement sur la grille.
             if source_in + duration > total + self.fps(pos).frame() {
                 return err(format!("le clip dépasse la fin du média source ({:.3}s)", total.as_secs()));
@@ -280,16 +337,37 @@ impl Project {
         Ok(())
     }
 
-    /// Le type de piste accepte-t-il ce média ? Message explicite sinon.
-    fn check_accepts(&self, pos: Pos, media: &Media) -> Res<()> {
+    /// La piste accepte-t-elle cette source ? Message explicite sinon.
+    fn check_accepts(&self, pos: Pos, source: Source) -> Res<()> {
         let kind = self.track(pos).kind;
-        if kind.accepts(media) {
-            return Ok(());
+        match source {
+            Source::Media(id) => {
+                let media = self.media_by_id(id)?;
+                if kind.accepts(media) {
+                    return Ok(());
+                }
+                if kind == TrackKind::Audio && media.kind == MediaKind::Video {
+                    return err(format!("la vidéo {id} n'a pas de son : elle ne peut pas aller sur une piste audio"));
+                }
+                err("ce type de média ne va pas sur ce type de piste")
+            }
+            // Une séquence a une image et un son : elle va sur les deux types
+            // de piste, tant qu'elle ne finit pas par se contenir elle-même.
+            Source::Sequence(id) => {
+                let host = self.sequences[pos.0].id;
+                if id == host {
+                    return err("une séquence ne peut pas se contenir elle-même");
+                }
+                if self.seq_uses(id, host) {
+                    return err(format!(
+                        "boucle refusée : la séquence {id} contient déjà la séquence {host}, qui ne peut donc pas la contenir"
+                    ));
+                }
+                Ok(())
+            }
+            Source::Generator(_) if kind == TrackKind::Video => Ok(()),
+            Source::Generator(_) => err("un générateur (couleur, texte, calque d'effets) va sur une piste vidéo"),
         }
-        if kind == TrackKind::Audio && media.kind == MediaKind::Video {
-            return err(format!("la vidéo {} n'a pas de son : elle ne peut pas aller sur une piste audio", media.id));
-        }
-        err("ce type de média ne va pas sur ce type de piste")
     }
 
     fn insert_clip(&mut self, pos: Pos, clip: Clip) {
@@ -380,6 +458,14 @@ impl Project {
                 if let Some(track) = self.sequences[si].tracks.iter().find(|t| t.locked) {
                     return err(format!("piste {} verrouillée", track.id));
                 }
+                let users = self.sequences.iter().filter(|s| s.id != *sequence_id);
+                let mut clips = users.flat_map(|s| &s.tracks).flat_map(|t| &t.clips);
+                if let Some(clip) = clips.find(|c| c.source == Source::Sequence(*sequence_id)) {
+                    return err(format!(
+                        "la séquence {sequence_id} sert de source au clip {} : retire d'abord ce clip",
+                        clip.id
+                    ));
+                }
                 self.sequences.remove(si);
                 Ok(vec![])
             }
@@ -433,22 +519,39 @@ impl Project {
                 Ok(vec![])
             }
 
-            Command::AddClip { track_id, media_id, start, source_in, duration } => {
+            Command::AddClip { track_id, media_id, source_sequence_id, generator, start, source_in, duration } => {
                 let pos = self.unlocked_track(*track_id)?;
+                let source = match (media_id, source_sequence_id, generator) {
+                    (Some(id), None, None) => Source::Media(*id),
+                    (None, Some(id), None) => Source::Sequence(*id),
+                    (None, None, Some(generator)) => Source::Generator(*generator),
+                    _ => {
+                        return err(
+                            "indiquer une source, et une seule : `media_id`, `source_sequence_id` ou `generator`",
+                        )
+                    }
+                };
                 let fps = self.fps(pos);
-                let media = self.media_by_id(*media_id)?.clone();
-                self.check_accepts(pos, &media)?;
+                let info = self.source_info(source)?;
+                self.check_accepts(pos, source)?;
                 let start = fps.snap(*start);
-                let source_in = fps.snap(source_in.unwrap_or(Time::ZERO));
-                let duration = match (duration, media.duration) {
+                let source_in = if info.timed { fps.snap(source_in.unwrap_or(Time::ZERO)) } else { Time::ZERO };
+                let duration = match (duration, info.length) {
                     (Some(d), _) => fps.snap(*d),
-                    (None, Some(total)) => fps.snap_down(total - source_in),
+                    (None, Some(total)) => {
+                        if let (Source::Sequence(id), true) = (source, total <= source_in) {
+                            return err(format!(
+                                "la séquence {id} est vide à partir de ce point d'entrée : indiquer `duration`"
+                            ));
+                        }
+                        fps.snap_down(total - source_in)
+                    }
                     (None, None) => fps.snap(Time::from_secs(5.0)),
                 };
-                self.check_range(pos, &media, start, source_in, duration)?;
+                self.check_range(pos, info.limit, start, source_in, duration)?;
                 self.check_free(pos, start, duration, None)?;
                 let id = self.alloc();
-                self.insert_clip(pos, Clip { id, media_id: media.id, start, duration, source_in, effects: Vec::new() });
+                self.insert_clip(pos, Clip { id, source, start, duration, source_in, effects: Vec::new() });
                 Ok(vec![id])
             }
 
@@ -469,10 +572,10 @@ impl Project {
                 }
                 let fps = self.fps(pos);
                 let mut clip = self.track_mut(pos).clips.remove(ci);
-                let media = self.media_by_id(clip.media_id)?.clone();
-                self.check_accepts(target, &media)?;
+                let info = self.source_info(clip.source)?;
+                self.check_accepts(target, clip.source)?;
                 clip.start = fps.snap(*start);
-                self.check_range(target, &media, clip.start, clip.source_in, clip.duration)?;
+                self.check_range(target, info.limit, clip.start, clip.source_in, clip.duration)?;
                 self.check_free(target, clip.start, clip.duration, None)?;
                 self.insert_clip(target, clip);
                 Ok(vec![])
@@ -488,21 +591,16 @@ impl Project {
                 let new_start = start.map_or(old.start, |t| fps.snap(t));
                 let new_end = end.map_or(old.end(), |t| fps.snap(t));
                 let delta = new_start - old.start;
-                let (duration, source_in) = (new_end - new_start, old.source_in + delta);
-                let media = self.media_by_id(old.media_id)?.clone();
-                if media.duration.is_none() {
-                    // Image fixe : pas de contrainte de source.
-                    self.check_range(pos, &media, new_start, Time::ZERO, duration)?;
-                } else {
-                    self.check_range(pos, &media, new_start, source_in, duration)?;
-                }
+                let info = self.source_info(old.source)?;
+                let duration = new_end - new_start;
+                // Image fixe ou générateur : rien ne défile, le point d'entrée ne bouge pas.
+                let source_in = if info.timed { old.source_in + delta } else { old.source_in };
+                self.check_range(pos, info.limit, new_start, source_in, duration)?;
                 self.check_free(pos, new_start, duration, Some(old.id))?;
                 let clip = &mut self.track_mut(pos).clips[ci];
                 clip.start = new_start;
                 clip.duration = duration;
-                if media.duration.is_some() {
-                    clip.source_in = source_in;
-                }
+                clip.source_in = source_in;
                 // Les animations restent accrochées au contenu, pas au bord du clip.
                 shift_keyframes(clip, delta);
                 Ok(vec![])

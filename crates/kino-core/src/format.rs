@@ -12,7 +12,8 @@ use std::fmt;
 
 /// Version écrite par ce programme.
 /// - 1 : v0.1 (pas de champ `format_version`), un seul jeu de pistes.
-/// - 2 : plusieurs séquences.
+/// - 2 : plusieurs séquences ; la source d'un clip est `source` (média, séquence ou
+///   générateur) au lieu de `media_id`.
 pub const FORMAT_VERSION: u32 = 2;
 
 #[derive(Debug)]
@@ -43,6 +44,7 @@ impl Project {
         if version < 2 {
             doc = v1_to_v2(doc)?;
         }
+        clip_sources(&mut doc);
         let project: Project = serde_json::from_value(doc).map_err(|e| LoadError(format!("projet illisible : {e}")))?;
         if project.sequences.is_empty() {
             return Err(LoadError("projet sans séquence".into()));
@@ -53,6 +55,31 @@ impl Project {
     pub fn to_json(&self) -> String {
         serde_json::to_string_pretty(self).expect("un projet se sérialise toujours")
     }
+}
+
+/// Le format 2 a d'abord gardé `media_id` sur les clips (comme la v1), avant
+/// que la source d'un clip puisse être autre chose qu'un média. On accepte les
+/// deux écritures : `"media_id": 3` devient `"source": {"media": 3}`.
+fn clip_sources(doc: &mut Value) {
+    // Sort un tableau de son parent, le temps de le corriger (pas d'emprunts imbriqués).
+    let take = |v: &mut Value, key: &str| v.get_mut(key).and_then(Value::as_array_mut).map(std::mem::take);
+    let Some(mut sequences) = take(doc, "sequences") else { return };
+    for seq in &mut sequences {
+        let Some(mut tracks) = take(seq, "tracks") else { continue };
+        for track in &mut tracks {
+            let Some(mut clips) = take(track, "clips") else { continue };
+            for clip in clips.iter_mut().filter_map(Value::as_object_mut) {
+                if !clip.contains_key("source") {
+                    if let Some(id) = clip.remove("media_id") {
+                        clip.insert("source".into(), json!({ "media": id }));
+                    }
+                }
+            }
+            track["clips"] = Value::Array(clips);
+        }
+        seq["tracks"] = Value::Array(tracks);
+    }
+    doc["sequences"] = Value::Array(sequences);
 }
 
 /// v1 → v2 : les pistes et les réglages du projet deviennent sa première séquence.

@@ -73,3 +73,16 @@ Les plus récentes en bas.
 - **Compatibilité** : les nombres et les chaînes `hold`/`linear`/`smooth` des anciens fichiers se lisent tels
   quels ; pas de changement de `format_version`.
 - **Retour arrière** : tout est dans `crates/kino-core/src/value.rs`.
+
+## 2026-11-13 : source d'un clip (2a.3)
+- **Choix** : `Clip.source` = `{"media": id}`, `{"sequence": id}` ou `{"generator": "solid" | "text" | "adjustment"}`.
+  `add_clip` prend une seule source parmi `media_id`, `source_sequence_id`, `generator` ; l'écriture v0.1
+  (`media_id` seul) marche toujours.
+- **Séquence source** : va sur piste vidéo comme audio ; pas de limite de fin (son contenu peut changer, au-delà
+  elle est vide) ; boucles directes et indirectes refusées ; une séquence utilisée ne peut pas être supprimée.
+- **Générateur** : piste vidéo seulement, 5 s par défaut, étirable sans limite, `source_in` toujours 0.
+  Ses réglages (couleur, texte) seront des propriétés du clip (2a.4).
+- **Fichiers** : les fichiers format 2 écrits avant cette étape (avec `media_id` sur le clip) sont corrigés à la
+  lecture (`clip_sources` dans `format.rs`), sans changer `format_version` (format 2 pas encore figé).
+- **Écarté** : supprimer en cascade les clips qui utilisent une séquence supprimée (trop surprenant).
+- **Retour arrière** : `Source` dans `model.rs`, `source_info`/`check_accepts` dans `command.rs`.

@@ -24,7 +24,15 @@ fn setup() -> (Editor, Id, Id, Id) {
     let track = ed.apply(Command::AddTrack { sequence_id: None, kind: TrackKind::Video, name: None }).unwrap()[0];
     let media = ed.apply(import("a.mp4", MediaKind::Video, Some(10.0))).unwrap()[0];
     let clip = ed
-        .apply(Command::AddClip { track_id: track, media_id: media, start: secs(0.0), source_in: None, duration: None })
+        .apply(Command::AddClip {
+            track_id: track,
+            media_id: Some(media),
+            source_sequence_id: None,
+            generator: None,
+            start: secs(0.0),
+            source_in: None,
+            duration: None,
+        })
         .unwrap()[0];
     (ed, track, media, clip)
 }
@@ -58,7 +66,9 @@ fn overlap_is_rejected_and_project_untouched() {
     let e = ed
         .apply(Command::AddClip {
             track_id: track,
-            media_id: media,
+            media_id: Some(media),
+            source_sequence_id: None,
+            generator: None,
             start: secs(9.0),
             source_in: None,
             duration: Some(secs(2.0)),
@@ -69,7 +79,9 @@ fn overlap_is_rejected_and_project_untouched() {
     // Juste après la fin : accepté.
     ed.apply(Command::AddClip {
         track_id: track,
-        media_id: media,
+        media_id: Some(media),
+        source_sequence_id: None,
+        generator: None,
         start: secs(10.0),
         source_in: None,
         duration: Some(secs(2.0)),
@@ -83,7 +95,9 @@ fn clip_cannot_exceed_source() {
     let e = ed
         .apply(Command::AddClip {
             track_id: track,
-            media_id: media,
+            media_id: Some(media),
+            source_sequence_id: None,
+            generator: None,
             start: secs(20.0),
             source_in: Some(secs(8.0)),
             duration: Some(secs(5.0)),
@@ -137,7 +151,15 @@ fn move_between_tracks_checks_kind_and_overlap() {
     let v2 = ed.apply(Command::AddTrack { sequence_id: None, kind: TrackKind::Video, name: None }).unwrap()[0];
     let audio = ed.apply(import("s.wav", MediaKind::Audio, Some(3.0))).unwrap()[0];
     assert!(ed
-        .apply(Command::AddClip { track_id: v2, media_id: audio, start: secs(0.0), source_in: None, duration: None })
+        .apply(Command::AddClip {
+            track_id: v2,
+            media_id: Some(audio),
+            source_sequence_id: None,
+            generator: None,
+            start: secs(0.0),
+            source_in: None,
+            duration: None
+        })
         .is_err());
     ed.apply(Command::MoveClip { clip_id: clip, track_id: Some(v2), start: secs(1.0) }).unwrap();
     let p = ed.project().main();
@@ -210,7 +232,9 @@ fn batch_is_atomic_and_one_undo_step() {
         Command::SplitClip { clip_id: clip, at: secs(5.0) },
         Command::AddClip {
             track_id: track,
-            media_id: media,
+            media_id: Some(media),
+            source_sequence_id: None,
+            generator: None,
             start: secs(2.0),
             source_in: None,
             duration: Some(secs(1.0)),
@@ -324,7 +348,9 @@ fn silent_video_refused_on_audio_track() {
     let silent = ed.apply(analysed_video(Some(false))).unwrap()[0];
     let add = |track_id, media_id, start: f64| Command::AddClip {
         track_id,
-        media_id,
+        media_id: Some(media_id),
+        source_sequence_id: None,
+        generator: None,
         start: secs(start),
         source_in: None,
         duration: Some(secs(2.0)),
@@ -378,7 +404,9 @@ fn sequences_are_independent_timelines() {
     let clip = ed
         .apply(Command::AddClip {
             track_id: track,
-            media_id: media,
+            media_id: Some(media),
+            source_sequence_id: None,
+            generator: None,
             start: secs(0.05),
             source_in: None,
             duration: Some(secs(1.0)),

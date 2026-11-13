@@ -151,16 +151,26 @@ pub fn list() -> Vec<Value> {
         ),
         tool(
             "add_clip",
-            "Pose un média sur une piste. Refusé s'il chevauche un clip existant, ou si c'est une vidéo sans son \
-             posée sur une piste audio. Renvoie l'identifiant du clip.",
+            "Pose un clip sur une piste. Donne exactement une source : `media_id` (un fichier importé), \
+             `source_sequence_id` (une autre séquence, jouée comme un seul clip ; une séquence ne peut pas \
+             finir par se contenir elle-même) ou `generator` (contenu fabriqué par Kino, piste vidéo seulement). \
+             Refusé s'il chevauche un clip existant, ou si c'est une vidéo sans son posée sur une piste audio. \
+             Renvoie l'identifiant du clip.",
             json!({
                 "track_id": id("Piste de destination"),
                 "media_id": id("Média à poser"),
+                "source_sequence_id": id("Séquence à poser comme un clip (précomposition)"),
+                "generator": {
+                    "type": "string",
+                    "enum": ["solid", "text", "adjustment"],
+                    "description": "solid = couleur unie ; text = texte ; adjustment = calque d'effets, dont les \
+                                    effets s'appliquent à tout ce qui est en dessous",
+                },
                 "start": secs("Position sur la timeline"),
-                "source_in": secs("Point d'entrée dans le média, 0 par défaut"),
-                "duration": secs("Durée ; par défaut tout le reste du média, ou 5 s pour une image"),
+                "source_in": secs("Point d'entrée dans le média ou la séquence, 0 par défaut"),
+                "duration": secs("Durée ; par défaut tout le reste du média ou de la séquence, ou 5 s pour une image ou un générateur"),
             }),
-            &["track_id", "media_id", "start"],
+            &["track_id", "start"],
         ),
         tool("remove_clip", "Supprime un clip.", json!({ "clip_id": id("Clip") }), &["clip_id"]),
         tool(

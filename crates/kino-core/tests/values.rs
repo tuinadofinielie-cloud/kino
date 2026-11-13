@@ -24,7 +24,15 @@ fn setup() -> (Editor, Id) {
         })
         .unwrap()[0];
     let clip = ed
-        .apply(Command::AddClip { track_id: track, media_id: media, start: secs(0.0), source_in: None, duration: None })
+        .apply(Command::AddClip {
+            track_id: track,
+            media_id: Some(media),
+            source_sequence_id: None,
+            generator: None,
+            start: secs(0.0),
+            source_in: None,
+            duration: None,
+        })
         .unwrap()[0];
     let fx = ed.apply(Command::AddEffect { clip_id: clip, kind: "test".into(), params: BTreeMap::new() }).unwrap()[0];
     (ed, fx)

@@ -108,14 +108,51 @@ pub struct Track {
     pub clips: Vec<Clip>,
 }
 
+/// D'où vient le contenu d'un clip. En JSON : `{"media": 3}`,
+/// `{"sequence": 7}` ou `{"generator": "solid"}`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Source {
+    /// Un fichier de la bibliothèque.
+    Media(Id),
+    /// Une autre séquence du projet, jouée comme un seul clip (précomposition).
+    Sequence(Id),
+    /// Un contenu fabriqué par Kino, sans fichier.
+    Generator(Generator),
+}
+
+impl Source {
+    pub fn media_id(self) -> Option<Id> {
+        match self {
+            Source::Media(id) => Some(id),
+            _ => None,
+        }
+    }
+}
+
+/// Les contenus que Kino fabrique lui-même. Leurs réglages (couleur, texte)
+/// sont des propriétés du clip.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Generator {
+    /// Couleur unie sur toute l'image.
+    Solid,
+    /// Texte (titre, sous-titre).
+    Text,
+    /// Calque d'effets : n'a pas d'image à lui, ses effets s'appliquent à
+    /// tout ce qui se trouve en dessous.
+    Adjustment,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Clip {
     pub id: Id,
-    pub media_id: Id,
+    /// Ce que le clip montre ou fait entendre.
+    pub source: Source,
     /// Position sur la timeline.
     pub start: Time,
     pub duration: Time,
-    /// Point d'entrée dans le média source.
+    /// Point d'entrée dans la source (toujours 0 pour une image fixe ou un générateur).
     pub source_in: Time,
     pub effects: Vec<Effect>,
 }
