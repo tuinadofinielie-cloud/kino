@@ -15,7 +15,7 @@ impl std::error::Error for RenderError {}
 
 pub type Res<T> = Result<T, RenderError>;
 
-/// Un passage de calcul : un shader et la façon d'y brancher deux textures.
+/// Un passage de calcul : un shader, lancé sur une image entière.
 pub(crate) struct Pass {
     pipeline: wgpu::ComputePipeline,
 }
@@ -27,6 +27,10 @@ pub struct Gpu {
     adapter: String,
     pub(crate) upload: Pass,
     pub(crate) download: Pass,
+    pub(crate) composite: Pass,
+    pub(crate) mix: Pass,
+    /// Lecture filtrée (bilinéaire), bords prolongés.
+    pub(crate) sampler: wgpu::Sampler,
 }
 
 impl Gpu {
@@ -53,7 +57,16 @@ impl Gpu {
         .map_err(|e| RenderError(format!("carte graphique {} inutilisable : {e}", info.name)))?;
         let upload = Pass::new(&device, "upload", include_str!("shaders/upload.wgsl"));
         let download = Pass::new(&device, "download", include_str!("shaders/download.wgsl"));
-        Ok(Gpu { device, queue, adapter: format!("{} ({:?})", info.name, info.backend), upload, download })
+        let composite = Pass::new(&device, "composite", include_str!("shaders/composite.wgsl"));
+        let mix = Pass::new(&device, "mix", include_str!("shaders/mix.wgsl"));
+        let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
+            label: Some("bilinéaire"),
+            mag_filter: wgpu::FilterMode::Linear,
+            min_filter: wgpu::FilterMode::Linear,
+            ..Default::default()
+        });
+        let adapter = format!("{} ({:?})", info.name, info.backend);
+        Ok(Gpu { device, queue, adapter, upload, download, composite, mix, sampler })
     }
 
     /// Nom de la carte et de l'interface utilisée (ex. « Quadro P1000 (Dx12) »).
@@ -89,23 +102,38 @@ impl Pass {
 
     /// Lance le shader sur toute l'image : `src` lue, `dst` écrite.
     pub(crate) fn run(&self, gpu: &Gpu, src: &wgpu::Texture, dst: &wgpu::Texture) {
-        let view = |t: &wgpu::Texture| t.create_view(&wgpu::TextureViewDescriptor::default());
         let (src_view, dst_view) = (view(src), view(dst));
+        self.dispatch(
+            gpu,
+            &[wgpu::BindingResource::TextureView(&src_view), wgpu::BindingResource::TextureView(&dst_view)],
+            (src.width(), src.height()),
+        );
+    }
+
+    /// Lance le shader sur une image de taille `size`, les ressources étant
+    /// branchées dans l'ordre (binding 0, 1, 2…) du groupe 0.
+    pub(crate) fn dispatch(&self, gpu: &Gpu, resources: &[wgpu::BindingResource<'_>], size: (u32, u32)) {
+        let entries: Vec<_> = resources
+            .iter()
+            .enumerate()
+            .map(|(i, r)| wgpu::BindGroupEntry { binding: i as u32, resource: r.clone() })
+            .collect();
         let bind = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: None,
             layout: &self.pipeline.get_bind_group_layout(0),
-            entries: &[
-                wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&src_view) },
-                wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&dst_view) },
-            ],
+            entries: &entries,
         });
         let mut encoder = gpu.device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
         {
             let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor::default());
             pass.set_pipeline(&self.pipeline);
             pass.set_bind_group(0, &bind, &[]);
-            pass.dispatch_workgroups(src.width().div_ceil(8), src.height().div_ceil(8), 1);
+            pass.dispatch_workgroups(size.0.div_ceil(8), size.1.div_ceil(8), 1);
         }
         gpu.queue.submit([encoder.finish()]);
     }
+}
+
+pub(crate) fn view(texture: &wgpu::Texture) -> wgpu::TextureView {
+    texture.create_view(&wgpu::TextureViewDescriptor::default())
 }

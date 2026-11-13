@@ -229,3 +229,31 @@ Les plus récentes en bas.
 - **Limite** : l'intégration continue sous Linux devra installer un rendu logiciel Vulkan (lavapipe) ; noté dans
   `ETAT.md`.
 - **Retour arrière** : supprimer `crates/kino-render` et sa ligne dans le `Cargo.toml` de l'espace de travail.
+
+## 2026-11-13 : composition d'une séquence (2b.3)
+- **Choix** : `render_sequence(gpu, projet, séquence, instant, échelle, images)` renvoie l'image et des
+  avertissements. Les pistes vidéo se superposent dans l'ordre du tableau `tracks` : la première en bas (comme V1),
+  une piste vidéo coupée (`muted`) est cachée. Chaque clip est posé par un shader de calcul qui lit le calque à
+  travers la transformation inverse (bilinéaire), applique l'opacité et l'un des huit modes de fusion (formules
+  séparables du W3C, sur couleurs dé-prémultipliées, résultat prémultiplié). Deux images alternent comme fond et
+  destination.
+- **Transformation** : en pixels de la séquence, le point `l` du calque (depuis son centre) va en
+  `centre + position + ancre + R·S·(l − ancre)` : l'ancre est le pivot et, sans rotation ni échelle, ne déplace pas
+  le clip. Rotation horaire (y vers le bas). Échelle nulle : clip invisible.
+- **Sources des images** : trait `FrameSource` (le rendu ne lit pas les fichiers) ; `MediaFrames` passe par ffprobe
+  et `FrameCache`, les tests fabriquent leurs images. En aperçu réduit, le décodage est demandé à la taille utile.
+  Un clip à l'envers montre l'image qui s'achève à l'instant donné par le cœur (instant − 1 tick).
+- **Transitions** : chaque clip est rendu seul sur du transparent, puis les deux sont mélangés (`mix.wgsl`) :
+  `cross_dissolve`, `dip_to_black`, `dip_to_white` (vers la couleur sur la première moitié, depuis elle sur la
+  seconde). Le mode de fusion des clips est ignoré pendant la transition (mélange normal). Une transition inconnue
+  devient un fondu enchaîné, avec un avertissement : jusqu'au registre (2b.4), le cœur accepte tous les noms.
+- **Erreurs non fatales** : média illisible ou absent, séquence introuvable, imbrication de plus de 16 niveaux :
+  le clip est sauté et signalé dans `warnings`. Seuls une séquence inconnue ou une échelle hors (0, 4] sont des erreurs.
+- **Pas encore** : texte (jalon 6), calque d'effets (rien à appliquer avant 2b.4), anticrénelage des bords,
+  mipmaps pour les fortes réductions. La résolution interne d'une séquence imbriquée (taille × échelle) n'est pas
+  couverte par un test : elle ne change que la netteté, pas la mise en page.
+- **Mesure** (Quadro P1000, release) : trois calques vidéo 1080p transformés et à demi transparents, envoi des
+  trois images et relecture compris : 13,6 ms par image ; 8,3 ms en aperçu moitié.
+- **Écarté** : passe de dessin avec quadrilatère transformé (le calcul garde un seul modèle pour tout) ; fusion faite
+  par l'état de mélange de la carte (ne connaît pas overlay, difference…).
+- **Retour arrière** : `compose.rs`, `shaders/composite.wgsl`, `shaders/mix.wgsl` ; `Pass::dispatch` dans `gpu.rs`.

@@ -196,7 +196,7 @@ pub fn list() -> Vec<Value> {
         ),
         tool(
             "add_track",
-            "Crée une piste vidéo ou audio. Renvoie son identifiant.",
+            "Crée une piste vidéo ou audio. Renvoie son identifiant. Les pistes vidéo se superposent dans \n             l'ordre de création : la première est tout en bas, la dernière passe par-dessus les autres.",
             json!({
                 "sequence_id": id("Séquence ; par défaut la séquence principale"),
                 "kind": { "type": "string", "enum": ["video", "audio"] },

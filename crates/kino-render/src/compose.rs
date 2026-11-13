@@ -1,0 +1,417 @@
+//! Composition d'une séquence à un instant : les pistes vidéo de la première
+//! (en bas) à la dernière (en haut), chaque clip transformé, rendu opaque ou
+//! non, mélangé à ce qui est dessous ; les transitions sur les coupes ; les
+//! séquences imbriquées rendues à leur tour.
+
+use crate::gpu::{view, Gpu, RenderError, Res};
+use crate::image::Image;
+use kino_core::{
+    Clip, Generator, Id, Media, MediaKind, Project, Sequence, Source, Time, TrackKind, Value, BLEND_MODES,
+};
+use kino_media::{Frame, FrameCache, MediaInfo};
+use std::collections::HashMap;
+use std::path::Path;
+use std::sync::Arc;
+use wgpu::util::DeviceExt;
+
+/// Au-delà, une séquence imbriquée n'est plus rendue (le cœur refuse déjà
+/// les boucles ; c'est un garde-fou contre un fichier abîmé).
+const MAX_DEPTH: usize = 16;
+
+/// D'où viennent les images des médias. Le rendu ne lit pas les fichiers
+/// lui-même : en usage normal c'est [`MediaFrames`], dans les tests des
+/// images fabriquées.
+pub trait FrameSource {
+    /// L'image du média à l'instant `t` de sa source. `size` : taille
+    /// suffisante pour le rendu demandé (aperçu réduit), indicative.
+    fn frame(&mut self, media: &Media, t: Time, size: Option<(u32, u32)>) -> Result<Arc<Frame>, String>;
+}
+
+/// Les images lues dans les fichiers par ffmpeg, avec un cache.
+pub struct MediaFrames {
+    cache: FrameCache,
+    infos: HashMap<String, MediaInfo>,
+}
+
+impl MediaFrames {
+    /// `budget_bytes` : mémoire que le cache d'images peut occuper.
+    pub fn new(budget_bytes: usize) -> MediaFrames {
+        MediaFrames { cache: FrameCache::new(budget_bytes), infos: HashMap::new() }
+    }
+}
+
+impl FrameSource for MediaFrames {
+    fn frame(&mut self, media: &Media, t: Time, size: Option<(u32, u32)>) -> Result<Arc<Frame>, String> {
+        let path = Path::new(&media.path);
+        if !self.infos.contains_key(&media.path) {
+            let info = kino_media::probe(path).map_err(|e| e.to_string())?;
+            self.infos.insert(media.path.clone(), info);
+        }
+        let info = &self.infos[&media.path];
+        self.cache.frame_at(path, info, t, size).map_err(|e| e.to_string())
+    }
+}
+
+/// Une image composée, et ce qui n'a pas pu y figurer.
+pub struct Rendered {
+    pub image: Image,
+    /// Clips sautés (fichier illisible…), transitions inconnues remplacées :
+    /// le rendu continue, mais l'appelant doit pouvoir le dire.
+    pub warnings: Vec<String>,
+}
+
+/// Compose la séquence `sequence_id` à l'instant `at`. `scale` réduit
+/// l'image (aperçu) : 0,5 donne une image deux fois plus petite de côté,
+/// avec la même mise en page.
+pub fn render_sequence(
+    gpu: &Gpu,
+    project: &Project,
+    sequence_id: Id,
+    at: Time,
+    scale: f64,
+    frames: &mut dyn FrameSource,
+) -> Res<Rendered> {
+    let seq =
+        project.sequence(sequence_id).ok_or_else(|| RenderError(format!("séquence {sequence_id} introuvable")))?;
+    if !(scale.is_finite() && scale > 0.0 && scale <= 4.0) {
+        return Err(RenderError(format!("échelle de rendu {scale} impossible (de 0 à 4)")));
+    }
+    let size = scaled(seq.settings.width, seq.settings.height, scale);
+    let mut ctx = Ctx { gpu, project, frames, warnings: Vec::new(), depth: 0 };
+    let image = ctx.sequence(seq, at, size)?;
+    Ok(Rendered { image, warnings: ctx.warnings })
+}
+
+fn scaled(width: u32, height: u32, scale: f64) -> (u32, u32) {
+    let side = |v: u32| ((v as f64 * scale).round() as u32).max(1);
+    (side(width), side(height))
+}
+
+struct Ctx<'a> {
+    gpu: &'a Gpu,
+    project: &'a Project,
+    frames: &'a mut dyn FrameSource,
+    warnings: Vec<String>,
+    depth: usize,
+}
+
+/// Ce qu'un clip apporte à l'image.
+enum Content {
+    /// Une image, et la taille qu'elle occupe en pixels de la séquence.
+    Picture(Image, f64, f64),
+    /// Une couleur unie (linéaire, prémultipliée) sur toute la séquence.
+    Solid([f32; 4]),
+}
+
+/// Réglages d'un passage de composition.
+struct Layer {
+    /// Pixel de sortie → coordonnées du calque (0..1), deux lignes d'une
+    /// matrice 2×3.
+    to_uv: [[f32; 3]; 2],
+    opacity: f32,
+    blend: u32,
+}
+
+impl Layer {
+    /// Calque posé tel quel, de la taille de l'image.
+    fn plain(size: (u32, u32)) -> Layer {
+        let (w, h) = (size.0 as f32, size.1 as f32);
+        Layer { to_uv: [[1.0 / w, 0.0, 0.0], [0.0, 1.0 / h, 0.0]], opacity: 1.0, blend: 0 }
+    }
+}
+
+impl Ctx<'_> {
+    fn sequence(&mut self, seq: &Sequence, t: Time, size: (u32, u32)) -> Res<Image> {
+        let mut canvas = Image::new(self.gpu, size.0, size.1)?;
+        let mut spare = Image::new(self.gpu, size.0, size.1)?;
+        for track in seq.tracks.iter().filter(|t| t.kind == TrackKind::Video && !t.muted) {
+            let clip_by_id = |id: Id| track.clips.iter().find(|c| c.id == id);
+            let transition = track.transitions.iter().find_map(|tr| {
+                let (left, right) = (clip_by_id(tr.left)?, clip_by_id(tr.right)?);
+                let from = left.end() - tr.before();
+                (from <= t && t < from + tr.duration).then_some((tr, left, right, from))
+            });
+            let drawn = if let Some((tr, left, right, from)) = transition {
+                // Chaque clip seul sur une image transparente, puis le mélange des deux.
+                let mut sides = Vec::with_capacity(2);
+                for clip in [left, right] {
+                    let blank = Image::new(self.gpu, size.0, size.1)?;
+                    let side = Image::new(self.gpu, size.0, size.1)?;
+                    if !self.draw(seq, clip, t, size, &blank, &side, false)? {
+                        sides.push(blank);
+                    } else {
+                        sides.push(side);
+                    }
+                }
+                let progress = ((t - from).0 as f64 / tr.duration.0.max(1) as f64).clamp(0.0, 1.0) as f32;
+                let (mode, via) = match tr.kind.as_str() {
+                    "cross_dissolve" => (0, [0.0; 4]),
+                    "dip_to_black" => (1, [0.0, 0.0, 0.0, 1.0]),
+                    "dip_to_white" => (1, [1.0; 4]),
+                    other => {
+                        self.warn(format!("transition « {other} » inconnue : fondu enchaîné à la place"));
+                        (0, [0.0; 4])
+                    }
+                };
+                let mixed = Image::new(self.gpu, size.0, size.1)?;
+                mix(self.gpu, &sides[0], &sides[1], &mixed, progress, mode, via);
+                composite(self.gpu, &canvas, Some(&mixed), None, &spare, &Layer::plain(size));
+                true
+            } else if let Some(clip) = track.clips.iter().find(|c| c.start <= t && t < c.end()) {
+                self.draw(seq, clip, t, size, &canvas, &spare, true)?
+            } else {
+                false
+            };
+            if drawn {
+                std::mem::swap(&mut canvas, &mut spare);
+            }
+        }
+        Ok(canvas)
+    }
+
+    /// Pose `clip` sur `base` dans `dst`. Faux s'il n'y a rien à poser (dst
+    /// n'est alors pas écrit). `blend` : sinon, mélange normal.
+    #[allow(clippy::too_many_arguments)]
+    fn draw(
+        &mut self,
+        seq: &Sequence,
+        clip: &Clip,
+        t: Time,
+        size: (u32, u32),
+        base: &Image,
+        dst: &Image,
+        blend: bool,
+    ) -> Res<bool> {
+        let local = t - clip.start;
+        let kx = size.0 as f64 / seq.settings.width as f64;
+        let ky = size.1 as f64 / seq.settings.height as f64;
+        let Some(content) = self.content(clip, local, (kx, ky))? else {
+            return Ok(false);
+        };
+        let (lw, lh) = match &content {
+            Content::Picture(_, w, h) => (*w, *h),
+            Content::Solid(_) => (seq.settings.width as f64, seq.settings.height as f64),
+        };
+        let Some(to_uv) =
+            to_uv(clip, local, (seq.settings.width as f64, seq.settings.height as f64), (lw, lh), (kx, ky))
+        else {
+            return Ok(false);
+        };
+        let opacity = number(clip.prop("opacity", local), 1.0).clamp(0.0, 1.0) as f32;
+        let mode = match clip.prop("blend_mode", local) {
+            Some(Value::Text(name)) if blend => BLEND_MODES.iter().position(|m| *m == name).unwrap_or(0) as u32,
+            _ => 0,
+        };
+        let layer = Layer { to_uv, opacity, blend: mode };
+        match &content {
+            Content::Picture(image, _, _) => composite(self.gpu, base, Some(image), None, dst, &layer),
+            Content::Solid(color) => composite(self.gpu, base, None, Some(*color), dst, &layer),
+        }
+        Ok(true)
+    }
+
+    /// Le contenu du clip à l'instant `local` (relatif à son début).
+    fn content(&mut self, clip: &Clip, local: Time, k: (f64, f64)) -> Res<Option<Content>> {
+        match clip.source {
+            Source::Media(id) => {
+                let Some(media) = self.project.media(id) else {
+                    self.warn(format!("clip {} : média {id} introuvable", clip.id));
+                    return Ok(None);
+                };
+                let at = match media.kind {
+                    MediaKind::Image => Time::ZERO,
+                    MediaKind::Video => source_time(clip, local),
+                    MediaKind::Audio => return Ok(None),
+                };
+                // Pour un aperçu réduit, inutile de décoder en pleine taille.
+                let hint = match (media.width, media.height) {
+                    (Some(w), Some(h)) if k.0 < 1.0 || k.1 < 1.0 => {
+                        Some((((w as f64 * k.0).ceil() as u32).max(1), ((h as f64 * k.1).ceil() as u32).max(1)))
+                    }
+                    _ => None,
+                };
+                let frame = match self.frames.frame(media, at, hint) {
+                    Ok(frame) => frame,
+                    Err(e) => {
+                        self.warn(format!("clip {} : {e}", clip.id));
+                        return Ok(None);
+                    }
+                };
+                let image = Image::upload(self.gpu, &frame)?;
+                let w = media.width.unwrap_or(frame.width) as f64;
+                let h = media.height.unwrap_or(frame.height) as f64;
+                Ok(Some(Content::Picture(image, w, h)))
+            }
+            Source::Sequence(id) => {
+                let Some(inner) = self.project.sequence(id) else {
+                    self.warn(format!("clip {} : séquence {id} introuvable", clip.id));
+                    return Ok(None);
+                };
+                if self.depth >= MAX_DEPTH {
+                    self.warn(format!("clip {} : séquences imbriquées trop profondément", clip.id));
+                    return Ok(None);
+                }
+                let (w, h) = (inner.settings.width, inner.settings.height);
+                let size = (((w as f64 * k.0).round() as u32).max(1), ((h as f64 * k.1).round() as u32).max(1));
+                self.depth += 1;
+                let image = self.sequence(inner, source_time(clip, local), size);
+                self.depth -= 1;
+                Ok(Some(Content::Picture(image?, w as f64, h as f64)))
+            }
+            Source::Generator(Generator::Solid) => {
+                let color = match clip.prop("color", local) {
+                    Some(Value::Color(c)) => c,
+                    _ => return Ok(None),
+                };
+                let a = color.a.clamp(0.0, 1.0);
+                let lin = |c: f64| (srgb_to_linear(c) * a) as f32;
+                Ok(Some(Content::Solid([lin(color.r), lin(color.g), lin(color.b), a as f32])))
+            }
+            // Le texte arrive au jalon 6 ; le calque d'effets n'a rien à
+            // poser tant que les effets n'existent pas (2b.4).
+            Source::Generator(Generator::Text | Generator::Adjustment) => Ok(None),
+        }
+    }
+
+    fn warn(&mut self, message: String) {
+        if !self.warnings.contains(&message) {
+            self.warnings.push(message);
+        }
+    }
+}
+
+/// Instant de la source à montrer. À l'envers, l'instant donné par le cœur
+/// est la fin de l'image voulue : on prend celle qui s'achève là.
+fn source_time(clip: &Clip, local: Time) -> Time {
+    let t = clip.source_time(local);
+    if clip.speed.is_reversed() {
+        Time((t.0 - 1).max(0))
+    } else {
+        t
+    }
+}
+
+fn number(value: Option<Value>, default: f64) -> f64 {
+    value.and_then(|v| v.as_number()).unwrap_or(default)
+}
+
+fn point(value: Option<Value>, default: (f64, f64)) -> (f64, f64) {
+    match value {
+        Some(Value::Point(p)) => (p.x, p.y),
+        _ => default,
+    }
+}
+
+/// La transformation inverse du clip : pour un pixel de sortie, où lire dans
+/// le calque. En pixels de la séquence (y vers le bas), le point `l` du
+/// calque (depuis son centre) va en
+/// `centre + position + ancre + R·S·(l − ancre)` : l'ancre ne sert que de
+/// pivot et ne déplace pas le clip. `None` si le calque est écrasé à rien.
+fn to_uv(clip: &Clip, local: Time, seq: (f64, f64), layer: (f64, f64), k: (f64, f64)) -> Option<[[f32; 3]; 2]> {
+    let (px, py) = point(clip.prop("position", local), (0.0, 0.0));
+    let (sx, sy) = point(clip.prop("scale", local), (1.0, 1.0));
+    let (ax, ay) = point(clip.prop("anchor", local), (0.0, 0.0));
+    let angle = number(clip.prop("rotation", local), 0.0).to_radians();
+    if sx.abs() < 1e-9 || sy.abs() < 1e-9 || layer.0 <= 0.0 || layer.1 <= 0.0 {
+        return None;
+    }
+    let (sin, cos) = angle.sin_cos();
+    let uv = |ox: f64, oy: f64| {
+        let dx = ox / k.0 - seq.0 / 2.0 - px - ax;
+        let dy = oy / k.1 - seq.1 / 2.0 - py - ay;
+        // Rotation inverse, puis échelle inverse.
+        let (rx, ry) = (cos * dx + sin * dy, -sin * dx + cos * dy);
+        let (lx, ly) = (ax + rx / sx, ay + ry / sy);
+        ((lx + layer.0 / 2.0) / layer.0, (ly + layer.1 / 2.0) / layer.1)
+    };
+    // Application affine : trois points suffisent pour la décrire.
+    let o = uv(0.0, 0.0);
+    let ex = uv(1.0, 0.0);
+    let ey = uv(0.0, 1.0);
+    Some([
+        [(ex.0 - o.0) as f32, (ey.0 - o.0) as f32, o.0 as f32],
+        [(ex.1 - o.1) as f32, (ey.1 - o.1) as f32, o.1 as f32],
+    ])
+}
+
+/// sRGB (tel qu'on choisit une couleur) vers lumière linéaire ; au-delà de 1,
+/// la même courbe prolongée.
+fn srgb_to_linear(c: f64) -> f64 {
+    let c = c.max(0.0);
+    if c <= 0.04045 {
+        c / 12.92
+    } else {
+        ((c + 0.055) / 1.055).powf(2.4)
+    }
+}
+
+fn uniform(gpu: &Gpu, values: &[[u32; 4]]) -> wgpu::Buffer {
+    let bytes: Vec<u8> = values.iter().flatten().flat_map(|v| v.to_le_bytes()).collect();
+    gpu.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+        label: None,
+        contents: &bytes,
+        usage: wgpu::BufferUsages::UNIFORM,
+    })
+}
+
+fn bits(v: [f32; 4]) -> [u32; 4] {
+    v.map(f32::to_bits)
+}
+
+/// `dst` = `layer` (ou la couleur `solid`) posé sur `base`.
+fn composite(gpu: &Gpu, base: &Image, layer: Option<&Image>, solid: Option<[f32; 4]>, dst: &Image, l: &Layer) {
+    let [x, y] = l.to_uv;
+    let params = uniform(
+        gpu,
+        &[
+            bits([x[0], x[1], x[2], 0.0]),
+            bits([y[0], y[1], y[2], 0.0]),
+            bits(solid.unwrap_or([0.0; 4])),
+            [l.opacity.to_bits(), l.blend, solid.is_some() as u32, 0],
+        ],
+    );
+    let base_view = view(&base.texture);
+    // Sans image (couleur unie), on branche le fond à sa place : il n'est pas lu.
+    let layer_view = view(&layer.unwrap_or(base).texture);
+    let dst_view = view(&dst.texture);
+    gpu.composite.dispatch(
+        gpu,
+        &[
+            wgpu::BindingResource::TextureView(&base_view),
+            wgpu::BindingResource::TextureView(&layer_view),
+            wgpu::BindingResource::Sampler(&gpu.sampler),
+            wgpu::BindingResource::TextureView(&dst_view),
+            params.as_entire_binding(),
+        ],
+        (dst.width, dst.height),
+    );
+}
+
+/// `dst` = transition de `a` vers `b`, avancée à `progress` (0..1).
+fn mix(gpu: &Gpu, a: &Image, b: &Image, dst: &Image, progress: f32, mode: u32, via: [f32; 4]) {
+    let params = uniform(gpu, &[bits(via), [progress.to_bits(), mode, 0, 0]]);
+    let (a_view, b_view, dst_view) = (view(&a.texture), view(&b.texture), view(&dst.texture));
+    gpu.mix.dispatch(
+        gpu,
+        &[
+            wgpu::BindingResource::TextureView(&a_view),
+            wgpu::BindingResource::TextureView(&b_view),
+            wgpu::BindingResource::TextureView(&dst_view),
+            params.as_entire_binding(),
+        ],
+        (dst.width, dst.height),
+    );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::srgb_to_linear;
+
+    #[test]
+    fn srgb_curve() {
+        assert_eq!(srgb_to_linear(0.0), 0.0);
+        assert!((srgb_to_linear(1.0) - 1.0).abs() < 1e-12);
+        assert!((srgb_to_linear(188.0 / 255.0) - 0.5029).abs() < 1e-3);
+        assert!(srgb_to_linear(2.0) > 4.0);
+    }
+}
