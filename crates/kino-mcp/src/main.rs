@@ -109,6 +109,7 @@ impl Server {
             "get_project" => Ok(json!({
                 "project": self.editor.project(),
                 "durations": self.sequence_durations(),
+                "missing_media": self.missing_media(),
                 "can_undo": self.editor.can_undo(),
                 "can_redo": self.editor.can_redo(),
             })),
@@ -126,7 +127,7 @@ impl Server {
                 for (i, item) in items.iter().enumerate() {
                     let cmd = serde_json::from_value::<Command>(item.clone())
                         .map_err(|e| format!("commande n°{} invalide : {e}", i + 1))?;
-                    commands.push(analyse(cmd)?);
+                    commands.push(analyse(cmd, self.editor.project())?);
                 }
                 self.run(&commands)
             }
@@ -140,7 +141,8 @@ impl Server {
                 let map = args.as_object_mut().ok_or("les arguments doivent être un objet")?;
                 map.insert("type".into(), json!(name));
                 let cmd = serde_json::from_value::<Command>(args).map_err(|e| format!("arguments invalides : {e}"))?;
-                self.run(&[analyse(cmd)?])
+                let cmd = analyse(cmd, self.editor.project())?;
+                self.run(&[cmd])
             }
             _ => Err(format!("outil inconnu : {name}")),
         }
@@ -150,6 +152,12 @@ impl Server {
     fn sequence_durations(&self) -> Vec<Value> {
         let sequences = &self.editor.project().sequences;
         sequences.iter().map(|s| json!({ "sequence_id": s.id, "duration": s.duration() })).collect()
+    }
+
+    /// Médias dont le fichier n'est plus à sa place : à reconnecter avec relink_media.
+    fn missing_media(&self) -> Vec<u64> {
+        let media = &self.editor.project().media;
+        media.iter().filter(|m| !Path::new(&m.path).exists()).map(|m| m.id).collect()
     }
 
     fn run(&mut self, commands: &[Command]) -> Result<Value, String> {
@@ -192,12 +200,43 @@ impl Server {
     }
 }
 
-/// Pour un import, on lit le fichier avec ffprobe et on complète ce que
-/// l'agent n'a pas donné : il n'a en général qu'à fournir le chemin et le type.
-fn analyse(cmd: Command) -> Result<Command, String> {
+/// Chemin absolu, pris depuis le dossier où tourne le serveur : c'est ce
+/// fichier-là que ffprobe vient de lire.
+fn absolute(path: String) -> String {
+    std::path::absolute(&path).map(|p| p.to_string_lossy().into_owned()).unwrap_or(path)
+}
+
+/// Pour un import ou une reconnexion, on lit le fichier avec ffprobe et on
+/// complète ce que l'agent n'a pas donné : il n'a en général qu'à fournir le
+/// chemin (et le type à l'import).
+fn analyse(cmd: Command, project: &Project) -> Result<Command, String> {
+    if let Command::RelinkMedia { media_id, path, duration, width, height, fps, has_audio } = cmd {
+        let path = absolute(path);
+        let kind = project.media(media_id).map(|m| m.kind);
+        return match (kino_media::probe(Path::new(&path)), kind) {
+            (Ok(info), Some(kind)) if info.kind != kind => Err(format!(
+                "d'après ffprobe, {path} est {}, alors que le média {media_id} est {}",
+                kind_name(info.kind),
+                kind_name(kind)
+            )),
+            (Ok(info), _) => Ok(Command::RelinkMedia {
+                media_id,
+                path,
+                duration: duration.or(info.duration),
+                width: width.or(info.width),
+                height: height.or(info.height),
+                fps: fps.or(info.fps),
+                has_audio: has_audio.or(Some(info.has_audio())),
+            }),
+            // Fichier pas encore là (projet ouvert sur une autre machine) :
+            // seul le chemin change, le cœur garde ce qu'il savait.
+            (Err(_), _) => Ok(Command::RelinkMedia { media_id, path, duration, width, height, fps, has_audio }),
+        };
+    }
     let Command::ImportMedia { path, kind, duration, width, height, fps, has_audio } = cmd else {
         return Ok(cmd);
     };
+    let path = absolute(path);
     match kino_media::probe(Path::new(&path)) {
         Ok(info) if info.kind != kind => Err(format!(
             "d'après ffprobe, {path} est {}, pas {} : corrige `kind`",

@@ -28,6 +28,23 @@ pub enum Command {
         #[serde(default)]
         has_audio: Option<bool>,
     },
+    /// Le fichier d'un média a changé de place, ou on le remplace : nouveau
+    /// chemin et, si l'appelant les a relus, ses nouveaux faits (les absents
+    /// restent). Refusé si un clip qui s'en sert n'y tient plus.
+    RelinkMedia {
+        media_id: Id,
+        path: String,
+        #[serde(default)]
+        duration: Option<Time>,
+        #[serde(default)]
+        width: Option<u32>,
+        #[serde(default)]
+        height: Option<u32>,
+        #[serde(default)]
+        fps: Option<Fps>,
+        #[serde(default)]
+        has_audio: Option<bool>,
+    },
     /// Nouvelle séquence ; les réglages absents reprennent ceux de la séquence principale.
     AddSequence {
         #[serde(default)]
@@ -904,55 +921,55 @@ impl Project {
     fn apply_one(&mut self, cmd: &Command) -> Res<Vec<Id>> {
         match cmd {
             Command::ImportMedia { path, kind, duration, width, height, fps, has_audio } => {
-                if path.trim().is_empty() {
-                    return err("chemin de média vide");
-                }
-                let duration = match (kind, duration) {
-                    (MediaKind::Image, _) => None,
-                    (_, Some(d)) if *d > Time::ZERO => Some(*d),
-                    _ => return err("la durée du média est requise pour une vidéo ou un son"),
-                };
-                match (width, height) {
-                    (Some(0), _) | (_, Some(0)) => return err("largeur et hauteur doivent être positives"),
-                    (Some(_), None) | (None, Some(_)) => return err("donner la largeur et la hauteur ensemble"),
-                    _ => {}
-                }
-                if fps.is_some_and(|f| f.num == 0 || f.den == 0) {
-                    return err("cadence invalide (num et den doivent être positifs)");
-                }
-                let has_audio = match kind {
-                    MediaKind::Audio => {
-                        if width.is_some() || fps.is_some() {
-                            return err("un son n'a ni dimensions ni cadence d'images");
-                        }
-                        if *has_audio == Some(false) {
-                            return err("un fichier son a forcément du son");
-                        }
-                        Some(true)
-                    }
-                    MediaKind::Image => {
-                        if fps.is_some() {
-                            return err("une image fixe n'a pas de cadence");
-                        }
-                        if *has_audio == Some(true) {
-                            return err("une image fixe n'a pas de son");
-                        }
-                        Some(false)
-                    }
-                    MediaKind::Video => *has_audio,
-                };
                 let id = self.alloc();
-                self.media.push(Media {
+                let media = Media {
                     id,
                     path: path.clone(),
                     kind: *kind,
-                    duration,
+                    duration: *duration,
                     width: *width,
                     height: *height,
                     fps: *fps,
-                    has_audio,
-                });
+                    has_audio: *has_audio,
+                };
+                self.media.push(checked_media(media)?);
                 Ok(vec![id])
+            }
+
+            Command::RelinkMedia { media_id, path, duration, width, height, fps, has_audio } => {
+                let mi = self.media.iter().position(|m| m.id == *media_id);
+                let mi = mi.ok_or_else(|| EditError(format!("média {media_id} introuvable")))?;
+                let old = &self.media[mi];
+                // Ce qui n'est pas redonné reste tel quel ; les dimensions vont ensemble.
+                let (width, height) =
+                    if width.is_some() || height.is_some() { (*width, *height) } else { (old.width, old.height) };
+                let media = Media {
+                    id: old.id,
+                    path: path.clone(),
+                    kind: old.kind,
+                    duration: duration.or(old.duration),
+                    width,
+                    height,
+                    fps: fps.or(old.fps),
+                    has_audio: has_audio.or(old.has_audio),
+                };
+                self.media[mi] = checked_media(media)?;
+                // Chaque clip qui s'en sert doit encore tenir dans le fichier, et
+                // garder du son s'il est sur une piste audio.
+                for si in 0..self.sequences.len() {
+                    for ti in 0..self.sequences[si].tracks.len() {
+                        let pos = (si, ti);
+                        for c in self.track(pos).clips.iter().filter(|c| c.source == Source::Media(*media_id)) {
+                            let limit = self.media[mi].duration;
+                            self.check_accepts(pos, c.source)
+                                .and_then(|_| self.check_range(pos, limit, c.start, c.source_in, c.span()))
+                                .map_err(|e| {
+                                    EditError(format!("le nouveau fichier ne convient pas au clip {} : {e}", c.id))
+                                })?;
+                        }
+                    }
+                }
+                Ok(vec![])
             }
 
             Command::AddSequence { name, width, height, fps, sample_rate } => {
@@ -1598,6 +1615,49 @@ fn shift_keyframes(clip: &mut Clip, by: Time) {
     for marker in &mut clip.markers {
         marker.time = marker.time - by;
     }
+}
+
+/// Les faits d'un média (venus de l'analyse du fichier) sont-ils cohérents
+/// avec son type ? Rend le média complété (durée d'une image, son).
+fn checked_media(mut media: Media) -> Res<Media> {
+    if media.path.trim().is_empty() {
+        return err("chemin de média vide");
+    }
+    media.duration = match (media.kind, media.duration) {
+        (MediaKind::Image, _) => None,
+        (_, Some(d)) if d > Time::ZERO => Some(d),
+        _ => return err("la durée du média est requise pour une vidéo ou un son"),
+    };
+    match (media.width, media.height) {
+        (Some(0), _) | (_, Some(0)) => return err("largeur et hauteur doivent être positives"),
+        (Some(_), None) | (None, Some(_)) => return err("donner la largeur et la hauteur ensemble"),
+        _ => {}
+    }
+    if media.fps.is_some_and(|f| f.num == 0 || f.den == 0) {
+        return err("cadence invalide (num et den doivent être positifs)");
+    }
+    media.has_audio = match media.kind {
+        MediaKind::Audio => {
+            if media.width.is_some() || media.fps.is_some() {
+                return err("un son n'a ni dimensions ni cadence d'images");
+            }
+            if media.has_audio == Some(false) {
+                return err("un fichier son a forcément du son");
+            }
+            Some(true)
+        }
+        MediaKind::Image => {
+            if media.fps.is_some() {
+                return err("une image fixe n'a pas de cadence");
+            }
+            if media.has_audio == Some(true) {
+                return err("une image fixe n'a pas de son");
+            }
+            Some(false)
+        }
+        MediaKind::Video => media.has_audio,
+    };
+    Ok(media)
 }
 
 fn check_speed(speed: Speed) -> Res<()> {

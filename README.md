@@ -34,6 +34,8 @@ Ce que le modèle sait déjà faire :
   avec `all_tracks`, sur toutes les pistes et les repères) ; un clip lié ne part jamais sans les siens.
 - **Copier** : `duplicate_clip` copie un clip et ses clips liés dans la séquence ; `paste_clip` pose ailleurs
   (autre séquence comprise) un clip tel que `get_project` le donne, entièrement revérifié.
+- **Projet portable** : les médias rangés sous le dossier du projet sont enregistrés en chemin relatif ;
+  `relink_media` reconnecte un fichier déplacé, et `get_project` signale les médias introuvables.
 - **Paramètres typés** : un paramètre d'effet est un nombre, un booléen, un texte, un point
   `{"x": 960, "y": 540}` ou une couleur `{"r": 1, "g": 0.5, "b": 0, "a": 1}`.
 - **Images clés** sur les nombres, les points et les couleurs, avec quatre transitions : `hold`, `linear`,

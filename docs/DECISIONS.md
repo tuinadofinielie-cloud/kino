@@ -180,3 +180,22 @@ Les plus récentes en bas.
 - **Écarté** : un presse-papiers dans `Project` (état d'interface, pas de montage, et il partirait dans l'undo) ;
   coller plusieurs clips d'un coup (à faire avec une liste quand l'interface en aura besoin, voir `IDEES.md`).
 - **Retour arrière** : `DuplicateClip`/`PasteClip`, `adopt_clip`, `place`, `checked_param` dans `command.rs`.
+
+## 2026-11-13 : chemins des médias, reconnexion, historique (2a.10)
+- **Chemins** : en mémoire, tous absolus (le serveur MCP rend absolu le chemin reçu, depuis son dossier courant,
+  avant ffprobe). À l'enregistrement, un média rangé sous le dossier du fichier de projet est écrit en relatif avec
+  des `/` ; les autres restent absolus. À l'ouverture, un chemin relatif part du dossier du projet. Un dossier de
+  projet déplacé en entier, ou ouvert sur une autre machine, reste donc valable. Conversion faite dans
+  `Editor::save`/`Editor::load` : `Project::to_json`/`from_json` restent purs.
+- **Écarté** : chemins `../` vers l'extérieur du dossier (casse dès que le projet bouge seul) ; garder en mémoire
+  le chemin tel qu'écrit (chaque lecteur de média devrait connaître le dossier du projet).
+- **`relink_media`** : nouveau chemin et faits relus par ffprobe (même type exigé), les absents restent ; refus si
+  un clip n'y tient plus ou perd son son sur une piste audio. Fichier illisible : seul le chemin change (projet
+  ouvert avant que les fichiers soient copiés). `get_project` liste les médias introuvables (`missing_media`).
+- **Performance (500 clips, 124 transitions, release)** : `examples/perf.rs`. Environ 0,5 ms par commande
+  (move, trim, split, image clé), 1,4 ms pour `ripple_delete`/`insert_clip` sur toutes les pistes ; fichier de
+  569 Ko écrit en 2 ms, relu en 17 ms. Le coût dominant est la copie du projet pour l'undo : largement assez
+  pour l'aperçu interactif. À revoir (partage des pistes inchangées) si une séquence dépasse quelques milliers de clips.
+- **Historique plafonné** : `UNDO_LIMIT` = 200 étapes. Chaque étape est une copie entière du projet ; sans
+  plafond, un agent qui enchaîne des milliers de commandes fait grossir la mémoire sans limite. Retour arrière :
+  changer la constante dans `editor.rs`.

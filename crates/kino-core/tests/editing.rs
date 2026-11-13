@@ -273,7 +273,12 @@ fn save_and_load_roundtrip() {
     ed.save(&path).unwrap();
     let loaded = Editor::load(&path).unwrap();
     std::fs::remove_file(&path).unwrap();
-    assert_eq!(loaded.project(), ed.project());
+    // Un chemin relatif en mémoire désigne le dossier courant ; relu, il est absolu.
+    let mut expected = ed.project().clone();
+    for media in &mut expected.media {
+        media.path = std::path::absolute(&media.path).unwrap().to_string_lossy().into_owned();
+    }
+    assert_eq!(loaded.project(), &expected);
 }
 
 #[test]
@@ -473,4 +478,23 @@ fn sequence_settings_and_removal() {
     assert!(e.0.contains("au moins une"), "{e}");
     assert!(ed.undo());
     assert_eq!(ed.project().sequences.len(), 2);
+}
+
+#[test]
+fn undo_history_is_capped() {
+    let (mut ed, track, _, _) = setup();
+    for i in 0..UNDO_LIMIT + 5 {
+        ed.apply(Command::SetTrackFlags { track_id: track, muted: Some(i % 2 == 0), locked: None }).unwrap();
+    }
+    let mut undone = 0;
+    while ed.undo() {
+        undone += 1;
+    }
+    assert_eq!(undone, UNDO_LIMIT);
+    // Rétablir fonctionne toujours sur toute la pile.
+    let mut redone = 0;
+    while ed.redo() {
+        redone += 1;
+    }
+    assert_eq!(redone, UNDO_LIMIT);
 }

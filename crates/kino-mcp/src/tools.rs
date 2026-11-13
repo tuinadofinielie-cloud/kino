@@ -6,6 +6,7 @@ use serde_json::{json, Value};
 
 const COMMANDS: &[&str] = &[
     "import_media",
+    "relink_media",
     "add_sequence",
     "remove_sequence",
     "set_sequence",
@@ -148,6 +149,19 @@ pub fn list() -> Vec<Value> {
                 "has_audio": { "type": "boolean", "description": "La vidéo a-t-elle du son ? Lu avec ffprobe si absent" },
             }),
             &["path", "kind"],
+        ),
+        tool(
+            "relink_media",
+            "Reconnecte un média dont le fichier a bougé ou qu'on remplace (get_project liste dans `missing_media` \
+             ceux qui sont introuvables). Le nouveau fichier est relu avec ffprobe : il doit être du même type, et \
+             chaque clip qui s'en sert doit encore y tenir (sinon refus, rien ne change). Les chemins relatifs \
+             partent du dossier du serveur ; dans le fichier de projet, les médias rangés sous son dossier sont \
+             écrits en relatif, donc un dossier de projet déplacé en entier reste valable.",
+            json!({
+                "media_id": id("Média à reconnecter"),
+                "path": { "type": "string", "description": "Nouveau chemin du fichier" },
+            }),
+            &["media_id", "path"],
         ),
         tool(
             "add_sequence",

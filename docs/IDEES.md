@@ -10,3 +10,5 @@
 - `set_transition` pour changer durée, place ou réglages sans retirer puis reposer.
 - `set_marker` (renommer, déplacer, recolorer) ; exporter les repères de séquence en chapitres (MP4, YouTube).
 - `paste_clips` : coller plusieurs clips (et leurs liaisons) en gardant leurs écarts et leurs pistes relatives.
+- Undo par partage de structure (`Arc` sur les pistes ou les clips, copie à l'écriture) pour un historique sans plafond.
+- `relink_media` sur tout un dossier : retrouver d'un coup les médias manquants par leur nom de fichier.
