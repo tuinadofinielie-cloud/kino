@@ -213,3 +213,19 @@ Les plus récentes en bas.
   de montage n'en a pas besoin. À reconsidérer si l'utilisateur doit pouvoir forcer l'espace d'un fichier mal étiqueté.
 - **Écarté** : laisser le défaut de ffmpeg ; déduire de la cadence ou du codec (moins fiable que la taille).
 - **Retour arrière** : `color_info` dans `probe.rs`, construction du filtre dans `frame.rs`.
+
+## 2026-11-13 : socle du rendu GPU (2b.2)
+- **Choix** : crate `kino-render` (wgpu 30, pollster, png). `Gpu::new` ouvre la carte la plus puissante sans
+  fenêtre, à défaut le rendu logiciel du système ; `KINO_RENDER_SOFTWARE=1` l'impose (vérifié : Quadro P1000 en
+  Vulkan, et « Microsoft Basic Render Driver » en DX12, mêmes résultats).
+- **Format de travail** : `Image` = texture RGBA16F, lumière linéaire, alpha prémultiplié. Entrée : la `Frame`
+  sRGB 8 bits passe par une texture `Rgba8UnormSrgb` (la carte linéarise) puis un shader prémultiplie. Sortie : un
+  shader dé-prémultiplie et réencode en sRGB (les formats de stockage ne peuvent pas être sRGB), relu sans la marge
+  de 256 octets par ligne. Aller-retour exact pour les couleurs opaques, ±1 avec transparence.
+- **Shaders de calcul** plutôt que de dessin : pas de géométrie à décrire pour un traitement pixel par pixel, et le
+  même modèle servira aux effets.
+- **Écarté** : RGBA32F (deux fois plus de mémoire, sans gain visible en 8 ou 10 bits) ; travailler en sRGB
+  (mélanges et flous faux, assombris) ; crate `half` pour lire les 16 bits flottants (dix lignes suffisent).
+- **Limite** : l'intégration continue sous Linux devra installer un rendu logiciel Vulkan (lavapipe) ; noté dans
+  `ETAT.md`.
+- **Retour arrière** : supprimer `crates/kino-render` et sa ligne dans le `Cargo.toml` de l'espace de travail.

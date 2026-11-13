@@ -1,0 +1,14 @@
+[package]
+name = "kino-render"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+kino-core = { path = "../kino-core" }
+kino-media = { path = "../kino-media" }
+# Accès à la carte graphique (DX12/Vulkan/Metal), shaders WGSL. MIT/Apache-2.0.
+wgpu = "30.0.2"
+# Attendre une opération GPU sans moteur asynchrone. MIT/Apache-2.0.
+pollster = "1.0.1"
+# Écriture des images de sortie et de référence. MIT/Apache-2.0.
+png = "0.18.1"

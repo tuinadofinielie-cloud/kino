@@ -1,0 +1,13 @@
+//! Rendu sur la carte graphique (wgpu).
+//!
+//! Toutes les images de travail sont en lumière linéaire, alpha prémultiplié,
+//! 16 bits flottants : on ne passe en sRGB 8 bits qu'à l'entrée (image
+//! décodée) et à la sortie (écran, fichier).
+
+mod gpu;
+mod image;
+mod png_io;
+
+pub use gpu::{Gpu, RenderError};
+pub use image::{Image, WORK_FORMAT};
+pub use png_io::{read_png, write_png};
