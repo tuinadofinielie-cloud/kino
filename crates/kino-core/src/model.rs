@@ -162,6 +162,11 @@ pub struct Clip {
     /// Vitesse de lecture ; la source parcourue est `span()`, pas `duration`.
     #[serde(default)]
     pub speed: Speed,
+    /// Groupe de liaison (ex. l'image et le son d'une même prise) : les clips
+    /// qui partagent ce numéro se déplacent, se rognent et se coupent ensemble.
+    /// Un groupe a toujours au moins deux clips, tous dans la même séquence.
+    #[serde(default)]
+    pub link: Option<Id>,
 }
 
 impl Clip {
@@ -278,7 +283,7 @@ impl Project {
         self.media.iter().find(|m| m.id == id)
     }
 
-    fn clips(&self) -> impl Iterator<Item = &Clip> {
+    pub(crate) fn clips(&self) -> impl Iterator<Item = &Clip> {
         self.sequences.iter().flat_map(|s| &s.tracks).flat_map(|t| &t.clips)
     }
 

@@ -16,6 +16,7 @@ fn add_clip(track_id: Id, media_id: Option<Id>, generator: Option<Generator>, st
         media_id,
         source_sequence_id: None,
         generator,
+        audio_track_id: None,
         start: secs(start),
         source_in: None,
         duration: None,

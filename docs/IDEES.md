@@ -4,3 +4,5 @@
 - Vidéos à cadence variable : lire la liste des horodatages pour trouver l'image exacte.
 - `ffmpeg-sidecar` ou équivalent pour télécharger ffmpeg au premier lancement (jalon 9).
 - Tests d'images plus rapides : un seul processus ffmpeg qui sort plusieurs images.
+- Option « ce clip seul » sur `move_clip`/`trim_clip` pour agir sur un clip lié sans le détacher (Alt-clic).
+- Signaler un groupe image/son désynchronisé (même média, `source_in` différents à un même instant).

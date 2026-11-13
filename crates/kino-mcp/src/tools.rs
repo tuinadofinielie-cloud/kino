@@ -26,6 +26,8 @@ const COMMANDS: &[&str] = &[
     "set_clip_keyframe",
     "remove_clip_keyframe",
     "set_clip_speed",
+    "link_clips",
+    "unlink_clips",
 ];
 
 /// Une ligne par propriété de clip, tirée de la table du cœur.
@@ -181,7 +183,9 @@ pub fn list() -> Vec<Value> {
              `source_sequence_id` (une autre séquence, jouée comme un seul clip ; une séquence ne peut pas \
              finir par se contenir elle-même) ou `generator` (contenu fabriqué par Kino, piste vidéo seulement). \
              Refusé s'il chevauche un clip existant, ou si c'est une vidéo sans son posée sur une piste audio. \
-             Renvoie l'identifiant du clip.",
+             Pour une vidéo avec son, donne aussi `audio_track_id` : le son est posé au même endroit sur cette \
+             piste audio et les deux clips sont liés (ils se déplacent, se rognent et se coupent ensemble). \
+             Renvoie l'identifiant du clip, ou [image, son] avec `audio_track_id`.",
             json!({
                 "track_id": id("Piste de destination"),
                 "media_id": id("Média à poser"),
@@ -195,27 +199,36 @@ pub fn list() -> Vec<Value> {
                 "start": secs("Position sur la timeline"),
                 "source_in": secs("Point d'entrée dans le média ou la séquence, 0 par défaut"),
                 "duration": secs("Durée ; par défaut tout le reste du média ou de la séquence, ou 5 s pour une image ou un générateur"),
+                "audio_track_id": id("Piste audio où poser aussi le son de la vidéo ou de la séquence, lié à l'image"),
             }),
             &["track_id", "start"],
         ),
-        tool("remove_clip", "Supprime un clip.", json!({ "clip_id": id("Clip") }), &["clip_id"]),
+        tool(
+            "remove_clip",
+            "Supprime un clip, et les clips qui lui sont liés.",
+            json!({ "clip_id": id("Clip") }),
+            &["clip_id"],
+        ),
         tool(
             "move_clip",
             "Déplace un clip dans le temps et, si `track_id` est donné, vers une autre piste (une vidéo sans son \
-             ne peut pas aller sur une piste audio).",
+             ne peut pas aller sur une piste audio). Les clips liés suivent du même décalage, chacun sur sa piste.",
             json!({ "clip_id": id("Clip"), "track_id": id("Nouvelle piste (optionnel)"), "start": secs("Nouvelle position") }),
             &["clip_id", "start"],
         ),
         tool(
             "trim_clip",
             "Rogne ou étire un clip en déplaçant son bord gauche (`start`) et/ou droit (`end`), en positions \
-             timeline. Le contenu ne glisse pas.",
+             timeline. Le contenu ne glisse pas. Les bords des clips liés bougent d'autant : un décalage voulu \
+             entre l'image et le son (montage en J ou en L) est gardé.",
             json!({ "clip_id": id("Clip"), "start": secs("Nouveau bord gauche"), "end": secs("Nouveau bord droit") }),
             &["clip_id"],
         ),
         tool(
             "split_clip",
-            "Coupe un clip en deux. Renvoie l'identifiant de la moitié droite ; la gauche garde le sien.",
+            "Coupe un clip en deux, ainsi que les clips liés que le point de coupe traverse. Renvoie les \
+             identifiants des moitiés droites, celle du clip désigné en premier ; les gauches gardent les leurs. \
+             Les moitiés gauches restent liées entre elles, les droites aussi.",
             json!({ "clip_id": id("Clip"), "at": secs("Point de coupe sur la timeline") }),
             &["clip_id", "at"],
         ),
@@ -280,13 +293,33 @@ pub fn list() -> Vec<Value> {
              plus vite, négatif = à l'envers (-1 à l'envers à vitesse normale). Valeur absolue de 0.01 à 100. Par \
              défaut le clip montre le même contenu et sa durée change (refusé s'il mord alors sur le clip suivant) ; \
              avec keep_duration, il garde sa durée et c'est la portion de source utilisée qui change. Le rognage et \
-             la coupe tiennent compte de la vitesse. Sans effet possible sur une image fixe ou un générateur.",
+             la coupe tiennent compte de la vitesse. Sans effet possible sur une image fixe ou un générateur. \
+             S'applique aussi aux clips liés.",
             json!({
                 "clip_id": id("Clip"),
                 "speed": { "type": "number", "description": "Rapport de vitesse, ex. 0.5, 2, -1" },
                 "keep_duration": { "type": "boolean", "description": "Garder la durée du clip ; false par défaut" },
             }),
             &["clip_id", "speed"],
+        ),
+        tool(
+            "link_clips",
+            "Lie des clips d'une même séquence, par exemple l'image et le son d'une prise : déplacer, rogner, \
+             couper, supprimer ou changer la vitesse de l'un agit alors sur tous. Un clip déjà lié fait entrer \
+             tout son groupe. Le champ `link` d'un clip (dans get_project) donne son groupe.",
+            json!({
+                "clip_ids": { "type": "array", "items": { "type": "integer" }, "minItems": 2, "description": "Clips à lier" },
+            }),
+            &["clip_ids"],
+        ),
+        tool(
+            "unlink_clips",
+            "Détache des clips de leur groupe, pour agir sur l'un sans les autres (ex. rogner le son seul). \
+             Un groupe réduit à un clip disparaît. `link_clips` les relie ensuite.",
+            json!({
+                "clip_ids": { "type": "array", "items": { "type": "integer" }, "minItems": 1, "description": "Clips à détacher" },
+            }),
+            &["clip_ids"],
         ),
         tool(
             "set_clip_prop",

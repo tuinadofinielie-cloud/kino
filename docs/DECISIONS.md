@@ -113,3 +113,18 @@ Les plus récentes en bas.
 - **Écarté** : vitesse en `f64` (erreurs d'arrondi cumulées sur les temps) ; fraction num/den (plus lourde à écrire
   pour un agent, sans gain réel à cette précision). La vitesse variable avec courbe est prévue au jalon 6.
 - **Retour arrière** : `Speed` dans `model.rs`, `SetClipSpeed` dans `command.rs`.
+
+## 2026-11-13 : liaison de clips (2a.6)
+- **Choix** : `Clip.link` = numéro de groupe (`Option<Id>`, pris dans la même suite d'identifiants). Les clips qui
+  le partagent agissent ensemble : `move_clip` (même décalage, chacun sur sa piste ; seul le clip désigné change de
+  piste), `trim_clip` (mêmes déplacements de bords, donc un montage en J ou en L garde son écart), `split_clip`
+  (coupe ceux que le point traverse ; gauches et droites forment deux groupes), `remove_clip`, `set_clip_speed`.
+  Tout ou rien : si un clip du groupe ne peut pas suivre (chevauchement, piste verrouillée), rien ne bouge.
+- **`add_clip` + `audio_track_id`** : pose le son d'une vidéo ou d'une séquence au même endroit et lie les deux ;
+  renvoie [image, son]. `link_clips` fusionne les groupes des clips donnés ; `unlink_clips` détache.
+- **Invariant** : un groupe a au moins deux clips, dans une même séquence. Après chaque commande, les groupes
+  réduits à un clip sont dissous (`tidy_links`) : cela couvre suppression de piste et détachement.
+- **Écarté** : liste des partenaires dans chaque clip (à tenir à jour des deux côtés) ; groupes stockés à part dans
+  la séquence (une table de plus à garder cohérente). Agir sur un seul clip lié sans le détacher (Alt-clic des
+  logiciels de montage) : noté dans `IDEES.md`.
+- **Retour arrière** : champ `link` dans `model.rs`, `group`/`tidy_links` et les branches concernées dans `command.rs`.

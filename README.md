@@ -24,6 +24,8 @@ Ce que le modèle sait déjà faire :
   couleur, texte et taille du texte pour les générateurs.
 - **Vitesse** (`set_clip_speed`) : ralenti, accéléré ou à l'envers (`0.5`, `2`, `-1`) ; le rognage et la coupe
   en tiennent compte.
+- **Clips liés** (`link_clips`, `unlink_clips`, `audio_track_id` sur `add_clip`) : l'image et le son d'une prise
+  se déplacent, se rognent, se coupent, changent de vitesse et se suppriment ensemble.
 - **Paramètres typés** : un paramètre d'effet est un nombre, un booléen, un texte, un point
   `{"x": 960, "y": 540}` ou une couleur `{"r": 1, "g": 0.5, "b": 0, "a": 1}`.
 - **Images clés** sur les nombres, les points et les couleurs, avec quatre transitions : `hold`, `linear`,

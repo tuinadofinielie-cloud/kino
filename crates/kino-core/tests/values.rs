@@ -29,6 +29,7 @@ fn setup() -> (Editor, Id) {
             media_id: Some(media),
             source_sequence_id: None,
             generator: None,
+            audio_track_id: None,
             start: secs(0.0),
             source_in: None,
             duration: None,

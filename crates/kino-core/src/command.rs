@@ -89,7 +89,12 @@ pub enum Command {
         source_in: Option<Time>,
         #[serde(default)]
         duration: Option<Time>,
+        /// Pose aussi le son de la vidéo (ou de la séquence) sur cette piste audio,
+        /// au même endroit, et lie les deux clips. Renvoie alors [image, son].
+        #[serde(default)]
+        audio_track_id: Option<Id>,
     },
+    /// Supprime le clip et ceux qui lui sont liés.
     RemoveClip {
         clip_id: Id,
     },
@@ -172,6 +177,16 @@ pub enum Command {
         clip_id: Id,
         prop: String,
         time: Time,
+    },
+    /// Lie des clips d'une même séquence (ex. l'image et le son d'une prise) :
+    /// déplacer, rogner, couper, supprimer ou changer la vitesse de l'un agit
+    /// sur tous. Un clip déjà lié fait entrer tout son groupe.
+    LinkClips {
+        clip_ids: Vec<Id>,
+    },
+    /// Détache ces clips de leur groupe ; un groupe réduit à un clip disparaît.
+    UnlinkClips {
+        clip_ids: Vec<Id>,
     },
 }
 
@@ -406,10 +421,148 @@ impl Project {
         clips.insert(at, clip);
     }
 
+    /// Le clip et ceux qui lui sont liés, lui en premier.
+    fn group(&self, id: Id) -> Res<Vec<Id>> {
+        let clip = self.clip(id).ok_or_else(|| EditError(format!("clip {id} introuvable")))?;
+        let mut ids = vec![id];
+        if let Some(link) = clip.link {
+            ids.extend(self.clips().filter(|c| c.link == Some(link) && c.id != id).map(|c| c.id));
+        }
+        Ok(ids)
+    }
+
+    fn set_link(&mut self, ids: &[Id], link: Option<Id>) {
+        for clip in self.sequences.iter_mut().flat_map(|s| &mut s.tracks).flat_map(|t| &mut t.clips) {
+            if ids.contains(&clip.id) {
+                clip.link = link;
+            }
+        }
+    }
+
+    /// Un groupe réduit à un seul clip (les autres supprimés, détachés, ou
+    /// partis avec leur piste) n'a plus de sens : on le dissout.
+    fn tidy_links(&mut self) {
+        let mut count = BTreeMap::<Id, usize>::new();
+        for link in self.clips().filter_map(|c| c.link) {
+            *count.entry(link).or_default() += 1;
+        }
+        if count.values().all(|&n| n > 1) {
+            return;
+        }
+        for clip in self.sequences.iter_mut().flat_map(|s| &mut s.tracks).flat_map(|t| &mut t.clips) {
+            if clip.link.is_some_and(|link| count[&link] < 2) {
+                clip.link = None;
+            }
+        }
+    }
+
+    /// Rogne un clip : ses bords bougent de `ds` (gauche) et `de` (droit).
+    fn trim_one(&mut self, id: Id, ds: Option<Time>, de: Option<Time>) -> Res<()> {
+        let (pos, ci) = self.locate_clip(id)?;
+        let old = self.track(pos).clips[ci].clone();
+        let delta = ds.unwrap_or(Time::ZERO);
+        let new_start = old.start + delta;
+        let new_end = old.end() + de.unwrap_or(Time::ZERO);
+        let info = self.source_info(old.source)?;
+        let duration = new_end - new_start;
+        let speed = old.speed;
+        // Image fixe ou générateur : rien ne défile, le point d'entrée ne bouge pas.
+        // À l'envers, c'est le bord droit qui correspond au début de la plage de source.
+        let source_in = if !info.timed {
+            old.source_in
+        } else if speed.is_reversed() {
+            old.source_in + speed.scale(old.end() - new_end)
+        } else {
+            old.source_in + speed.scale(delta)
+        };
+        if duration <= Time::ZERO {
+            return err(format!("la durée du clip {id} doit rester positive"));
+        }
+        self.check_range(pos, info.limit, new_start, source_in, speed.scale(duration))?;
+        self.check_free(pos, new_start, duration, Some(old.id))?;
+        let clip = &mut self.track_mut(pos).clips[ci];
+        clip.start = new_start;
+        clip.duration = duration;
+        clip.source_in = source_in;
+        // Les animations restent accrochées au contenu, pas au bord du clip.
+        shift_keyframes(clip, delta);
+        Ok(())
+    }
+
+    /// Coupe un clip à `at` (déjà sur la grille) ; renvoie l'identifiant de la moitié droite.
+    fn split_one(&mut self, id: Id, at: Time) -> Res<Id> {
+        let (pos, ci) = self.locate_clip(id)?;
+        let (start, end) = (self.track(pos).clips[ci].start, self.track(pos).clips[ci].end());
+        if at <= start || at >= end {
+            return err(format!(
+                "le point de coupe doit être strictement entre {:.3}s et {:.3}s",
+                start.as_secs(),
+                end.as_secs()
+            ));
+        }
+        let offset = at - start;
+        let mut right = self.track(pos).clips[ci].clone();
+        let timed = self.source_info(right.source)?.timed;
+        let (speed, source_in) = (right.speed, right.source_in);
+        // Points d'entrée des deux moitiés. À l'envers, la moitié gauche
+        // montre le haut de la plage de source, la droite le bas.
+        let (left_in, right_in) = if !timed {
+            (source_in, source_in)
+        } else if speed.is_reversed() {
+            (source_in + speed.scale(end - at), source_in)
+        } else {
+            (source_in, source_in + speed.scale(offset))
+        };
+        right.id = self.alloc();
+        right.start = at;
+        right.duration = end - at;
+        right.source_in = right_in;
+        for effect in &mut right.effects {
+            effect.id = self.alloc();
+        }
+        shift_keyframes(&mut right, offset);
+        let new_id = right.id;
+        let clips = &mut self.track_mut(pos).clips;
+        clips[ci].duration = offset;
+        clips[ci].source_in = left_in;
+        clips.insert(ci + 1, right);
+        Ok(new_id)
+    }
+
+    fn speed_one(&mut self, id: Id, speed: Speed, keep_duration: bool) -> Res<()> {
+        let (pos, ci) = self.locate_clip(id)?;
+        let fps = self.fps(pos);
+        let mut clip = self.track(pos).clips[ci].clone();
+        let info = self.source_info(clip.source)?;
+        if !info.timed {
+            return err(format!(
+                "le clip {id} est une image fixe ou un générateur : il ne défile pas, pas de vitesse à régler"
+            ));
+        }
+        if !keep_duration {
+            // Même contenu, autre durée.
+            clip.duration = fps.snap(speed.duration_for(clip.span()));
+            if clip.duration <= Time::ZERO {
+                return err("le clip deviendrait plus court qu'une image");
+            }
+        }
+        clip.speed = speed;
+        self.check_range(pos, info.limit, clip.start, clip.source_in, clip.span())?;
+        self.check_free(pos, clip.start, clip.duration, Some(clip.id))?;
+        self.track_mut(pos).clips[ci] = clip;
+        Ok(())
+    }
+
     /// Applique une commande et renvoie les identifiants créés.
     /// Peut laisser le projet à moitié modifié en cas d'erreur : c'est
     /// `Editor` qui garantit l'atomicité en travaillant sur une copie.
     pub(crate) fn apply(&mut self, cmd: &Command) -> Res<Vec<Id>> {
+        let ids = self.apply_one(cmd)?;
+        self.tidy_links();
+        Ok(ids)
+    }
+
+    fn apply_one(&mut self, cmd: &Command) -> Res<Vec<Id>> {
         match cmd {
             Command::ImportMedia { path, kind, duration, width, height, fps, has_audio } => {
                 if path.trim().is_empty() {
@@ -549,7 +702,16 @@ impl Project {
                 Ok(vec![])
             }
 
-            Command::AddClip { track_id, media_id, source_sequence_id, generator, start, source_in, duration } => {
+            Command::AddClip {
+                track_id,
+                media_id,
+                source_sequence_id,
+                generator,
+                start,
+                source_in,
+                duration,
+                audio_track_id,
+            } => {
                 let pos = self.unlocked_track(*track_id)?;
                 let source = match (media_id, source_sequence_id, generator) {
                     (Some(id), None, None) => Source::Media(*id),
@@ -564,6 +726,24 @@ impl Project {
                 let fps = self.fps(pos);
                 let info = self.source_info(source)?;
                 self.check_accepts(pos, source)?;
+                if let Some(audio) = audio_track_id {
+                    let apos = self.unlocked_track(*audio)?;
+                    if self.track(pos).kind != TrackKind::Video {
+                        return err(format!(
+                            "`audio_track_id` pose le son d'une vidéo à côté de son image : la piste {track_id} \
+                             n'est pas une piste vidéo"
+                        ));
+                    }
+                    if self.track(apos).kind != TrackKind::Audio {
+                        return err(format!("la piste {audio} n'est pas une piste audio"));
+                    }
+                    if apos.0 != pos.0 {
+                        return err("la piste audio doit être dans la même séquence que la piste vidéo");
+                    }
+                    if matches!(source, Source::Generator(_)) {
+                        return err("un générateur n'a pas de son : retire `audio_track_id`");
+                    }
+                }
                 let start = fps.snap(*start);
                 let source_in = if info.timed { fps.snap(source_in.unwrap_or(Time::ZERO)) } else { Time::ZERO };
                 let duration = match (duration, info.length) {
@@ -592,14 +772,31 @@ impl Project {
                         effects: Vec::new(),
                         props: BTreeMap::new(),
                         speed: Speed::NORMAL,
+                        link: None,
                     },
                 );
-                Ok(vec![id])
+                let Some(audio) = audio_track_id else { return Ok(vec![id]) };
+                // Le son : même source, même plage, au même endroit.
+                let sound = self.apply_one(&Command::AddClip {
+                    track_id: *audio,
+                    media_id: *media_id,
+                    source_sequence_id: *source_sequence_id,
+                    generator: None,
+                    start,
+                    source_in: Some(source_in),
+                    duration: Some(duration),
+                    audio_track_id: None,
+                })?[0];
+                let link = self.alloc();
+                self.set_link(&[id, sound], Some(link));
+                Ok(vec![id, sound])
             }
 
             Command::RemoveClip { clip_id } => {
-                let (pos, ci) = self.locate_clip(*clip_id)?;
-                self.track_mut(pos).clips.remove(ci);
+                for id in self.group(*clip_id)? {
+                    let (pos, ci) = self.locate_clip(id)?;
+                    self.track_mut(pos).clips.remove(ci);
+                }
                 Ok(vec![])
             }
 
@@ -613,24 +810,38 @@ impl Project {
                     return err("la piste de destination est dans une autre séquence");
                 }
                 let fps = self.fps(pos);
-                let mut clip = self.track_mut(pos).clips.remove(ci);
-                let info = self.source_info(clip.source)?;
-                self.check_accepts(target, clip.source)?;
-                // Une vidéo passée d'une piste vidéo à une piste audio perdrait
-                // le sens de sa position ou de son volume : on demande de les retirer.
-                let kind = self.track(target).kind;
-                if let Some(name) =
-                    clip.props.keys().find(|n| !PropSpec::find(n).is_some_and(|p| p.applies(kind, clip.source)))
-                {
-                    return err(format!(
-                        "la propriété `{name}` du clip {} ne va pas sur la piste de destination : remets-la par défaut avant",
-                        clip.id
-                    ));
+                // Les clips liés suivent du même décalage, chacun sur sa piste.
+                let delta = fps.snap(*start) - self.track(pos).clips[ci].start;
+                // Tout le groupe est retiré avant d'être reposé : ses clips
+                // peuvent se suivre sur une même piste.
+                let mut moving = Vec::new();
+                for id in self.group(*clip_id)? {
+                    let (p, ci) = self.locate_clip(id)?;
+                    let dest = if id == *clip_id { target } else { p };
+                    moving.push((dest, self.track_mut(p).clips.remove(ci)));
                 }
-                clip.start = fps.snap(*start);
-                self.check_range(target, info.limit, clip.start, clip.source_in, clip.span())?;
-                self.check_free(target, clip.start, clip.duration, None)?;
-                self.insert_clip(target, clip);
+                for (dest, mut clip) in moving {
+                    let info = self.source_info(clip.source)?;
+                    self.check_accepts(dest, clip.source)?;
+                    // Une vidéo passée d'une piste vidéo à une piste audio perdrait
+                    // le sens de sa position ou de son volume : on demande de les retirer.
+                    let kind = self.track(dest).kind;
+                    if let Some(name) =
+                        clip.props.keys().find(|n| !PropSpec::find(n).is_some_and(|p| p.applies(kind, clip.source)))
+                    {
+                        return err(format!(
+                            "la propriété `{name}` du clip {} ne va pas sur la piste de destination : remets-la par défaut avant",
+                            clip.id
+                        ));
+                    }
+                    clip.start = fps.snap(clip.start + delta);
+                    if clip.start < Time::ZERO && clip.id != *clip_id {
+                        return err(format!("le clip lié {} passerait avant 0", clip.id));
+                    }
+                    self.check_range(dest, info.limit, clip.start, clip.source_in, clip.span())?;
+                    self.check_free(dest, clip.start, clip.duration, None)?;
+                    self.insert_clip(dest, clip);
+                }
                 Ok(vec![])
             }
 
@@ -640,74 +851,32 @@ impl Project {
                 }
                 let (pos, ci) = self.locate_clip(*clip_id)?;
                 let fps = self.fps(pos);
-                let old = self.track(pos).clips[ci].clone();
-                let new_start = start.map_or(old.start, |t| fps.snap(t));
-                let new_end = end.map_or(old.end(), |t| fps.snap(t));
-                let delta = new_start - old.start;
-                let info = self.source_info(old.source)?;
-                let duration = new_end - new_start;
-                let speed = old.speed;
-                // Image fixe ou générateur : rien ne défile, le point d'entrée ne bouge pas.
-                // À l'envers, c'est le bord droit qui correspond au début de la plage de source.
-                let source_in = if !info.timed {
-                    old.source_in
-                } else if speed.is_reversed() {
-                    old.source_in + speed.scale(old.end() - new_end)
-                } else {
-                    old.source_in + speed.scale(delta)
-                };
-                if duration <= Time::ZERO {
-                    return err("la durée du clip doit être positive");
+                let old = &self.track(pos).clips[ci];
+                // Le même déplacement de bord pour tout le groupe : un décalage
+                // voulu entre l'image et le son (montage en J ou en L) est gardé.
+                let ds = start.map(|t| fps.snap(t) - old.start);
+                let de = end.map(|t| fps.snap(t) - old.end());
+                for id in self.group(*clip_id)? {
+                    self.trim_one(id, ds, de)?;
                 }
-                self.check_range(pos, info.limit, new_start, source_in, speed.scale(duration))?;
-                self.check_free(pos, new_start, duration, Some(old.id))?;
-                let clip = &mut self.track_mut(pos).clips[ci];
-                clip.start = new_start;
-                clip.duration = duration;
-                clip.source_in = source_in;
-                // Les animations restent accrochées au contenu, pas au bord du clip.
-                shift_keyframes(clip, delta);
                 Ok(vec![])
             }
 
             Command::SplitClip { clip_id, at } => {
-                let (pos, ci) = self.locate_clip(*clip_id)?;
+                let (pos, _) = self.locate_clip(*clip_id)?;
                 let at = self.fps(pos).snap(*at);
-                let (start, end) = (self.track(pos).clips[ci].start, self.track(pos).clips[ci].end());
-                if at <= start || at >= end {
-                    return err(format!(
-                        "le point de coupe doit être strictement entre {:.3}s et {:.3}s",
-                        start.as_secs(),
-                        end.as_secs()
-                    ));
+                let mut rights = Vec::new();
+                for id in self.group(*clip_id)? {
+                    // Un clip lié que la coupe ne traverse pas reste entier.
+                    let crosses = self.clip(id).is_some_and(|c| c.start < at && at < c.end());
+                    if id == *clip_id || crosses {
+                        rights.push(self.split_one(id, at)?);
+                    }
                 }
-                let offset = at - start;
-                let mut right = self.track(pos).clips[ci].clone();
-                let timed = self.source_info(right.source)?.timed;
-                let (speed, source_in) = (right.speed, right.source_in);
-                // Points d'entrée des deux moitiés. À l'envers, la moitié gauche
-                // montre le haut de la plage de source, la droite le bas.
-                let (left_in, right_in) = if !timed {
-                    (source_in, source_in)
-                } else if speed.is_reversed() {
-                    (source_in + speed.scale(end - at), source_in)
-                } else {
-                    (source_in, source_in + speed.scale(offset))
-                };
-                right.id = self.alloc();
-                right.start = at;
-                right.duration = end - at;
-                right.source_in = right_in;
-                for effect in &mut right.effects {
-                    effect.id = self.alloc();
-                }
-                shift_keyframes(&mut right, offset);
-                let new_id = right.id;
-                let clips = &mut self.track_mut(pos).clips;
-                clips[ci].duration = offset;
-                clips[ci].source_in = left_in;
-                clips.insert(ci + 1, right);
-                Ok(vec![new_id])
+                // Les moitiés gauches gardent le groupe ; les droites en forment un nouveau.
+                let link = if rights.len() > 1 { Some(self.alloc()) } else { None };
+                self.set_link(&rights, link);
+                Ok(rights)
             }
 
             Command::AddEffect { clip_id, kind, params } => {
@@ -766,24 +935,45 @@ impl Project {
                 if abs < Speed::MIN.0 as u64 || abs > Speed::MAX.0 as u64 {
                     return err("la vitesse doit être entre 0.01 et 100, ou entre -100 et -0.01 pour lire à l'envers");
                 }
-                let (pos, ci) = self.locate_clip(*clip_id)?;
-                let fps = self.fps(pos);
-                let mut clip = self.track(pos).clips[ci].clone();
-                let info = self.source_info(clip.source)?;
-                if !info.timed {
-                    return err("une image fixe ou un générateur ne défile pas : pas de vitesse à régler");
+                for id in self.group(*clip_id)? {
+                    self.speed_one(id, *speed, *keep_duration)?;
                 }
-                if !keep_duration {
-                    // Même contenu, autre durée.
-                    clip.duration = fps.snap(speed.duration_for(clip.span()));
-                    if clip.duration <= Time::ZERO {
-                        return err("le clip deviendrait plus court qu'une image");
+                Ok(vec![])
+            }
+
+            Command::LinkClips { clip_ids } => {
+                let mut members = Vec::new();
+                let mut seq = None;
+                for id in clip_ids {
+                    let ((si, _), _) = self.locate_clip(*id)?;
+                    if *seq.get_or_insert(si) != si {
+                        return err("on ne lie que des clips d'une même séquence");
+                    }
+                    for m in self.group(*id)? {
+                        if !members.contains(&m) {
+                            self.locate_clip(m)?;
+                            members.push(m);
+                        }
                     }
                 }
-                clip.speed = *speed;
-                self.check_range(pos, info.limit, clip.start, clip.source_in, clip.span())?;
-                self.check_free(pos, clip.start, clip.duration, Some(clip.id))?;
-                self.track_mut(pos).clips[ci] = clip;
+                if members.len() < 2 {
+                    return err("indiquer au moins deux clips à lier");
+                }
+                let link = self.alloc();
+                self.set_link(&members, Some(link));
+                Ok(vec![])
+            }
+
+            Command::UnlinkClips { clip_ids } => {
+                if clip_ids.is_empty() {
+                    return err("indiquer au moins un clip à détacher");
+                }
+                for id in clip_ids {
+                    let (pos, ci) = self.locate_clip(*id)?;
+                    if self.track_mut(pos).clips[ci].link.take().is_none() {
+                        return err(format!("le clip {id} n'est lié à aucun autre"));
+                    }
+                }
                 Ok(vec![])
             }
 
