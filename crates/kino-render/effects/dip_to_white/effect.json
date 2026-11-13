@@ -1,0 +1,6 @@
+{
+  "kind": "transition",
+  "label": "Passage au blanc",
+  "description": "L'image du clip précédent s'efface vers le blanc, puis celle du suivant en sort.",
+  "params": []
+}

@@ -1,0 +1,8 @@
+{
+  "label": "Teinte",
+  "description": "Remplace la couleur par une autre, en gardant la transparence.",
+  "params": [
+    {"name": "color", "type": "color", "default": {"r": 1, "g": 1, "b": 1}, "description": "couleur posée"},
+    {"name": "amount", "type": "number", "default": 1, "min": 0, "max": 1, "description": "0 = image intacte, 1 = toute la couleur"}
+  ]
+}

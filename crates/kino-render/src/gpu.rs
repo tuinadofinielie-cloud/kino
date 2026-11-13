@@ -1,6 +1,8 @@
 //! Accès à la carte graphique, sans fenêtre.
 
+use std::collections::HashMap;
 use std::fmt;
+use std::sync::Mutex;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct RenderError(pub String);
@@ -28,9 +30,13 @@ pub struct Gpu {
     pub(crate) upload: Pass,
     pub(crate) download: Pass,
     pub(crate) composite: Pass,
-    pub(crate) mix: Pass,
     /// Lecture filtrée (bilinéaire), bords prolongés.
     pub(crate) sampler: wgpu::Sampler,
+    /// Branchements communs aux shaders d'effets.
+    pub(crate) effect_layout: wgpu::BindGroupLayout,
+    pub(crate) effect_pipeline_layout: wgpu::PipelineLayout,
+    /// Effets déjà compilés, par code source.
+    pub(crate) effects: Mutex<HashMap<String, wgpu::ComputePipeline>>,
 }
 
 impl Gpu {
@@ -58,15 +64,30 @@ impl Gpu {
         let upload = Pass::new(&device, "upload", include_str!("shaders/upload.wgsl"));
         let download = Pass::new(&device, "download", include_str!("shaders/download.wgsl"));
         let composite = Pass::new(&device, "composite", include_str!("shaders/composite.wgsl"));
-        let mix = Pass::new(&device, "mix", include_str!("shaders/mix.wgsl"));
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("bilinéaire"),
             mag_filter: wgpu::FilterMode::Linear,
             min_filter: wgpu::FilterMode::Linear,
             ..Default::default()
         });
-        let adapter = format!("{} ({:?})", info.name, info.backend);
-        Ok(Gpu { device, queue, adapter, upload, download, composite, mix, sampler })
+        let effect_layout = crate::effects::bind_group_layout(&device);
+        let effect_pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("effets"),
+            bind_group_layouts: &[Some(&effect_layout)],
+            immediate_size: 0,
+        });
+        Ok(Gpu {
+            device,
+            queue,
+            adapter: format!("{} ({:?})", info.name, info.backend),
+            upload,
+            download,
+            composite,
+            sampler,
+            effect_layout,
+            effect_pipeline_layout,
+            effects: Mutex::new(HashMap::new()),
+        })
     }
 
     /// Nom de la carte et de l'interface utilisée (ex. « Quadro P1000 (Dx12) »).

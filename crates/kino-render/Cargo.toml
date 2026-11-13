@@ -12,3 +12,8 @@ wgpu = "30.0.2"
 pollster = "1.0.1"
 # Écriture des images de sortie et de référence. MIT/Apache-2.0.
 png = "0.18.1"
+# Vérifie les shaders d'effets au chargement, avec des messages lisibles. Même version que celle de wgpu. MIT/Apache-2.0.
+naga = { version = "30.0.2", features = ["wgsl-in"] }
+# Lecture des manifestes d'effets (`effect.json`). MIT/Apache-2.0.
+serde.workspace = true
+serde_json.workspace = true

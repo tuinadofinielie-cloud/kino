@@ -1,0 +1,6 @@
+{
+  "kind": "transition",
+  "label": "Passage au noir",
+  "description": "L'image du clip précédent s'efface vers le noir, puis celle du suivant en sort.",
+  "params": []
+}

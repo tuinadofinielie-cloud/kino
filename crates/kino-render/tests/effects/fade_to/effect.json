@@ -1,0 +1,7 @@
+{
+  "kind": "transition",
+  "label": "Passage par une couleur",
+  "params": [
+    {"name": "color", "type": "color", "default": {"r": 0, "g": 0, "b": 0}}
+  ]
+}

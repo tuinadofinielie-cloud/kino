@@ -257,3 +257,31 @@ Les plus récentes en bas.
 - **Écarté** : passe de dessin avec quadrilatère transformé (le calcul garde un seul modèle pour tout) ; fusion faite
   par l'état de mélange de la carte (ne connaît pas overlay, difference…).
 - **Retour arrière** : `compose.rs`, `shaders/composite.wgsl`, `shaders/mix.wgsl` ; `Pass::dispatch` dans `gpu.rs`.
+
+## 2026-11-13 : registre d'effets (2b.4)
+- **Choix** : un effet = un dossier (`effect.json` + `shader.wgsl`), nom = nom du dossier. Les effets intégrés
+  (`crates/kino-render/effects/`) sont embarqués par `build.rs`, qui lit le dossier : en ajouter un ne touche aucun
+  code (règle 5). D'autres dossiers se chargent au lancement (`EffectRegistry::load`) ; un nom déjà pris est refusé.
+  Guide d'écriture : `docs/EFFETS.md`.
+- **Contrat du shader** : Kino préfixe un préambule qui déclare les images (`src`, `next`, `dst`), la structure
+  `params` générée depuis le manifeste (disposition des tampons uniformes du WGSL calculée par Kino), `info`
+  (taille, temps, avancement, échelle) et quelques fonctions. L'auteur n'écrit que `main` ; une disposition de
+  branchements fixe (pipeline explicite) sert à tous les effets, qui peuvent ne pas tout utiliser.
+- **Vérification au chargement** : manifeste strict (champ inconnu refusé, défaut typé et dans les bornes, options
+  d'un choix), puis naga (même version que wgpu) analyse et valide le code complet, et `main` doit être en groupes de
+  8 × 8. Les messages montrent la ligne fautive et disent combien de lignes compte le préambule. Un effet refusé est
+  signalé et écarté, les autres restent. À la compilation sur la carte, une portée d'erreurs wgpu attrape ce que
+  naga aurait laissé passer, au lieu de faire planter le programme. Les pipelines sont gardés, par code source.
+- **Transitions** : `cross_dissolve`, `dip_to_black`, `dip_to_white` deviennent des effets intégrés de type
+  `transition` (fin de `mix.wgsl`) ; une transition peut avoir des paramètres (`Transition.params`). Nom inconnu ou
+  effet employé comme transition : fondu enchaîné et avertissement.
+- **Rendu** : les effets d'un clip s'appliquent dans l'ordre à son image, avant sa transformation (une couleur unie
+  devient alors une image de la taille de la séquence). Le calque d'effets passe ce qui est dessous par ses
+  effets et pose le résultat sans transformation, avec son opacité et son mode de fusion. Un paramètre `pixels`
+  est mis à l'échelle de l'image traitée. Valeur hors bornes ou de mauvais type : défaut et avertissement (le cœur
+  ne connaît pas les manifestes ; `add_effect` et `set_param` seront vérifiés en 2b.6).
+- **Écarté** : un fichier unique (le WGSL n'a pas de place naturelle pour un manifeste typé) ; laisser l'auteur
+  déclarer ses branchements (erreurs de numéros, rien à vérifier côté Kino) ; tous les paramètres en `vec4`
+  (plus simple à remplir, mais `params.amount.x` partout) ; dossier intégré lu à l'exécution (dépendrait de
+  l'emplacement du programme).
+- **Retour arrière** : `effects.rs`, `build.rs`, `effects/` ; rétablir `mix.wgsl` et sa branche dans `compose.rs`.

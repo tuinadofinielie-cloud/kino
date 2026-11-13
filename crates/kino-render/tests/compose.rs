@@ -2,13 +2,22 @@
 
 use kino_core::*;
 use kino_media::Frame;
-use kino_render::{render_sequence, FrameSource, Gpu, Rendered};
+use kino_render::{render_sequence, EffectRegistry, FrameSource, Gpu, Rendered};
 use std::collections::HashMap;
 use std::sync::{Arc, OnceLock};
 
 fn gpu() -> &'static Gpu {
     static GPU: OnceLock<Gpu> = OnceLock::new();
     GPU.get_or_init(|| Gpu::new().expect("le rendu a besoin d'une carte graphique ou du rendu logiciel du système"))
+}
+
+fn registry() -> &'static EffectRegistry {
+    static REGISTRY: OnceLock<EffectRegistry> = OnceLock::new();
+    REGISTRY.get_or_init(|| {
+        let (registry, problems) = EffectRegistry::builtin();
+        assert!(problems.is_empty(), "{problems:?}");
+        registry
+    })
 }
 
 fn secs(s: f64) -> Time {
@@ -102,7 +111,7 @@ fn pt(x: f64, y: f64) -> Value {
 }
 
 fn render(ed: &Editor, at: f64, scale: f64, frames: &mut Fake) -> Rendered {
-    render_sequence(gpu(), ed.project(), ed.project().main().id, secs(at), scale, frames).unwrap()
+    render_sequence(gpu(), ed.project(), registry(), ed.project().main().id, secs(at), scale, frames).unwrap()
 }
 
 fn pixels(ed: &Editor, at: f64, frames: &mut Fake) -> Frame {
@@ -355,7 +364,7 @@ fn nested_sequences_and_previews() {
     assert_rect(&small, (2, 1, 6, 3), GREEN);
 
     let main = ed.project().main().id;
-    assert!(render_sequence(gpu(), ed.project(), main, secs(0.0), 0.0, &mut frames).is_err());
-    assert!(render_sequence(gpu(), ed.project(), main, secs(0.0), f64::NAN, &mut frames).is_err());
-    assert!(render_sequence(gpu(), ed.project(), 999, secs(0.0), 1.0, &mut frames).is_err());
+    assert!(render_sequence(gpu(), ed.project(), registry(), main, secs(0.0), 0.0, &mut frames).is_err());
+    assert!(render_sequence(gpu(), ed.project(), registry(), main, secs(0.0), f64::NAN, &mut frames).is_err());
+    assert!(render_sequence(gpu(), ed.project(), registry(), 999, secs(0.0), 1.0, &mut frames).is_err());
 }

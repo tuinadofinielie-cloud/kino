@@ -1,0 +1,7 @@
+{
+  "label": "Décalage",
+  "description": "Déplace l'image de quelques pixels ; ce qui sort est perdu.",
+  "params": [
+    {"name": "offset", "type": "point", "default": {"x": 0, "y": 0}, "pixels": true, "description": "décalage en pixels de la séquence"}
+  ]
+}

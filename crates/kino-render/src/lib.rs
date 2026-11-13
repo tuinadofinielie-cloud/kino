@@ -5,11 +5,13 @@
 //! décodée) et à la sortie (écran, fichier).
 
 mod compose;
+mod effects;
 mod gpu;
 mod image;
 mod png_io;
 
 pub use compose::{render_sequence, FrameSource, MediaFrames, Rendered};
+pub use effects::{EffectKind, EffectParam, EffectRegistry, EffectSpec, ParamKind, PRELUDE};
 pub use gpu::{Gpu, RenderError};
 pub use image::{Image, WORK_FORMAT};
 pub use png_io::{read_png, write_png};

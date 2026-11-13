@@ -1,0 +1,6 @@
+{
+  "kind": "transition",
+  "label": "Fondu enchaîné",
+  "description": "L'image du clip suivant apparaît pendant que celle du clip précédent s'efface.",
+  "params": []
+}

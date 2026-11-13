@@ -3,6 +3,7 @@
 //! non, mélangé à ce qui est dessous ; les transitions sur les coupes ; les
 //! séquences imbriquées rendues à leur tour.
 
+use crate::effects::{self, EffectKind, EffectRegistry};
 use crate::gpu::{view, Gpu, RenderError, Res};
 use crate::image::Image;
 use kino_core::{
@@ -62,10 +63,11 @@ pub struct Rendered {
 
 /// Compose la séquence `sequence_id` à l'instant `at`. `scale` réduit
 /// l'image (aperçu) : 0,5 donne une image deux fois plus petite de côté,
-/// avec la même mise en page.
+/// avec la même mise en page. Les effets et transitions viennent de `effects`.
 pub fn render_sequence(
     gpu: &Gpu,
     project: &Project,
+    effects: &EffectRegistry,
     sequence_id: Id,
     at: Time,
     scale: f64,
@@ -77,7 +79,7 @@ pub fn render_sequence(
         return Err(RenderError(format!("échelle de rendu {scale} impossible (de 0 à 4)")));
     }
     let size = scaled(seq.settings.width, seq.settings.height, scale);
-    let mut ctx = Ctx { gpu, project, frames, warnings: Vec::new(), depth: 0 };
+    let mut ctx = Ctx { gpu, project, effects, frames, warnings: Vec::new(), depth: 0 };
     let image = ctx.sequence(seq, at, size)?;
     Ok(Rendered { image, warnings: ctx.warnings })
 }
@@ -90,6 +92,7 @@ fn scaled(width: u32, height: u32, scale: f64) -> (u32, u32) {
 struct Ctx<'a> {
     gpu: &'a Gpu,
     project: &'a Project,
+    effects: &'a EffectRegistry,
     frames: &'a mut dyn FrameSource,
     warnings: Vec<String>,
     depth: usize,
@@ -101,6 +104,8 @@ enum Content {
     Picture(Image, f64, f64),
     /// Une couleur unie (linéaire, prémultipliée) sur toute la séquence.
     Solid([f32; 4]),
+    /// Image de la taille de la sortie, posée sans transformation (calque d'effets).
+    Overlay(Image),
 }
 
 /// Réglages d'un passage de composition.
@@ -143,18 +148,24 @@ impl Ctx<'_> {
                         sides.push(side);
                     }
                 }
-                let progress = ((t - from).0 as f64 / tr.duration.0.max(1) as f64).clamp(0.0, 1.0) as f32;
-                let (mode, via) = match tr.kind.as_str() {
-                    "cross_dissolve" => (0, [0.0; 4]),
-                    "dip_to_black" => (1, [0.0, 0.0, 0.0, 1.0]),
-                    "dip_to_white" => (1, [1.0; 4]),
-                    other => {
-                        self.warn(format!("transition « {other} » inconnue : fondu enchaîné à la place"));
-                        (0, [0.0; 4])
+                let progress = ((t - from).0 as f64 / tr.duration.0.max(1) as f64).clamp(0.0, 1.0);
+                let spec = match self.effects.get(&tr.kind) {
+                    Some(spec) if spec.kind == EffectKind::Transition => spec,
+                    found => {
+                        let what = if found.is_some() { "est un effet, pas une transition" } else { "inconnue" };
+                        self.warn(format!("transition « {} » {what} : fondu enchaîné à la place", tr.kind));
+                        self.effects.get("cross_dissolve").ok_or_else(|| {
+                            RenderError("le fondu enchaîné intégré (cross_dissolve) manque au registre".into())
+                        })?
                     }
                 };
+                let k = size.0 as f64 / seq.settings.width as f64;
+                let mut problems = Vec::new();
+                let params = spec.pack(|n| tr.params.get(n).cloned(), k, &mut problems);
+                problems.into_iter().for_each(|p| self.warn(p));
                 let mixed = Image::new(self.gpu, size.0, size.1)?;
-                mix(self.gpu, &sides[0], &sides[1], &mixed, progress, mode, via);
+                let elapsed = (t - from).as_secs();
+                effects::run(self.gpu, spec, &params, &sides[0], Some(&sides[1]), &mixed, elapsed, progress, k)?;
                 composite(self.gpu, &canvas, Some(&mixed), None, &spare, &Layer::plain(size));
                 true
             } else if let Some(clip) = track.clips.iter().find(|c| c.start <= t && t < c.end()) {
@@ -185,17 +196,34 @@ impl Ctx<'_> {
         let local = t - clip.start;
         let kx = size.0 as f64 / seq.settings.width as f64;
         let ky = size.1 as f64 / seq.settings.height as f64;
-        let Some(content) = self.content(clip, local, (kx, ky))? else {
+        let full = (seq.settings.width as f64, seq.settings.height as f64);
+        let Some(mut content) = self.content(clip, local, (kx, ky), base)? else {
             return Ok(false);
         };
+        // Les effets d'un clip s'appliquent à son image, avant la transformation.
+        if !clip.effects.is_empty() && !matches!(content, Content::Overlay(_)) {
+            if let Content::Solid(color) = content {
+                let image = Image::new(self.gpu, size.0, size.1)?;
+                let blank = Image::new(self.gpu, size.0, size.1)?;
+                composite(self.gpu, &blank, None, Some(color), &image, &Layer::plain(size));
+                content = Content::Picture(image, full.0, full.1);
+            }
+            if let Content::Picture(image, w, h) = content {
+                let scale = image.width as f64 / w;
+                let image = self.apply_effects(clip, local, &image, scale)?.unwrap_or(image);
+                content = Content::Picture(image, w, h);
+            }
+        }
         let (lw, lh) = match &content {
             Content::Picture(_, w, h) => (*w, *h),
-            Content::Solid(_) => (seq.settings.width as f64, seq.settings.height as f64),
+            Content::Solid(_) | Content::Overlay(_) => full,
         };
-        let Some(to_uv) =
-            to_uv(clip, local, (seq.settings.width as f64, seq.settings.height as f64), (lw, lh), (kx, ky))
-        else {
-            return Ok(false);
+        let to_uv = match content {
+            Content::Overlay(_) => Layer::plain(size).to_uv,
+            _ => match to_uv(clip, local, full, (lw, lh), (kx, ky)) {
+                Some(m) => m,
+                None => return Ok(false),
+            },
         };
         let opacity = number(clip.prop("opacity", local), 1.0).clamp(0.0, 1.0) as f32;
         let mode = match clip.prop("blend_mode", local) {
@@ -204,14 +232,17 @@ impl Ctx<'_> {
         };
         let layer = Layer { to_uv, opacity, blend: mode };
         match &content {
-            Content::Picture(image, _, _) => composite(self.gpu, base, Some(image), None, dst, &layer),
+            Content::Picture(image, _, _) | Content::Overlay(image) => {
+                composite(self.gpu, base, Some(image), None, dst, &layer)
+            }
             Content::Solid(color) => composite(self.gpu, base, None, Some(*color), dst, &layer),
         }
         Ok(true)
     }
 
-    /// Le contenu du clip à l'instant `local` (relatif à son début).
-    fn content(&mut self, clip: &Clip, local: Time, k: (f64, f64)) -> Res<Option<Content>> {
+    /// Le contenu du clip à l'instant `local` (relatif à son début). `base` :
+    /// ce qui est déjà composé dessous (pour un calque d'effets).
+    fn content(&mut self, clip: &Clip, local: Time, k: (f64, f64), base: &Image) -> Res<Option<Content>> {
         match clip.source {
             Source::Media(id) => {
                 let Some(media) = self.project.media(id) else {
@@ -267,10 +298,37 @@ impl Ctx<'_> {
                 let lin = |c: f64| (srgb_to_linear(c) * a) as f32;
                 Ok(Some(Content::Solid([lin(color.r), lin(color.g), lin(color.b), a as f32])))
             }
-            // Le texte arrive au jalon 6 ; le calque d'effets n'a rien à
-            // poser tant que les effets n'existent pas (2b.4).
-            Source::Generator(Generator::Text | Generator::Adjustment) => Ok(None),
+            // Ce qui est dessous, passé par les effets du calque.
+            Source::Generator(Generator::Adjustment) => {
+                Ok(self.apply_effects(clip, local, base, k.0)?.map(Content::Overlay))
+            }
+            // Le texte arrive au jalon 6.
+            Source::Generator(Generator::Text) => Ok(None),
         }
+    }
+
+    /// Passe `input` par les effets du clip, dans l'ordre. `None` si aucun
+    /// n'a pu s'appliquer. `scale` : pixels de l'image par pixel de la séquence.
+    fn apply_effects(&mut self, clip: &Clip, local: Time, input: &Image, scale: f64) -> Res<Option<Image>> {
+        let mut current: Option<Image> = None;
+        for effect in &clip.effects {
+            let spec = match self.effects.get(&effect.kind) {
+                Some(spec) if spec.kind == EffectKind::Effect => spec,
+                found => {
+                    let what = if found.is_some() { "est une transition, pas un effet" } else { "inconnu" };
+                    self.warn(format!("clip {} : effet « {} » {what}, ignoré", clip.id, effect.kind));
+                    continue;
+                }
+            };
+            let mut problems = Vec::new();
+            let params = spec.pack(|n| effects::sample(&effect.params, n, local), scale, &mut problems);
+            problems.into_iter().for_each(|p| self.warn(format!("clip {} : {p}", clip.id)));
+            let src = current.as_ref().unwrap_or(input);
+            let out = Image::new(self.gpu, src.width, src.height)?;
+            effects::run(self.gpu, spec, &params, src, None, &out, local.as_secs(), 0.0, scale)?;
+            current = Some(out);
+        }
+        Ok(current)
     }
 
     fn warn(&mut self, message: String) {
@@ -336,7 +394,7 @@ fn to_uv(clip: &Clip, local: Time, seq: (f64, f64), layer: (f64, f64), k: (f64, 
 
 /// sRGB (tel qu'on choisit une couleur) vers lumière linéaire ; au-delà de 1,
 /// la même courbe prolongée.
-fn srgb_to_linear(c: f64) -> f64 {
+pub(crate) fn srgb_to_linear(c: f64) -> f64 {
     let c = c.max(0.0);
     if c <= 0.04045 {
         c / 12.92
@@ -380,22 +438,6 @@ fn composite(gpu: &Gpu, base: &Image, layer: Option<&Image>, solid: Option<[f32;
             wgpu::BindingResource::TextureView(&base_view),
             wgpu::BindingResource::TextureView(&layer_view),
             wgpu::BindingResource::Sampler(&gpu.sampler),
-            wgpu::BindingResource::TextureView(&dst_view),
-            params.as_entire_binding(),
-        ],
-        (dst.width, dst.height),
-    );
-}
-
-/// `dst` = transition de `a` vers `b`, avancée à `progress` (0..1).
-fn mix(gpu: &Gpu, a: &Image, b: &Image, dst: &Image, progress: f32, mode: u32, via: [f32; 4]) {
-    let params = uniform(gpu, &[bits(via), [progress.to_bits(), mode, 0, 0]]);
-    let (a_view, b_view, dst_view) = (view(&a.texture), view(&b.texture), view(&dst.texture));
-    gpu.mix.dispatch(
-        gpu,
-        &[
-            wgpu::BindingResource::TextureView(&a_view),
-            wgpu::BindingResource::TextureView(&b_view),
             wgpu::BindingResource::TextureView(&dst_view),
             params.as_entire_binding(),
         ],

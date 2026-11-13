@@ -1,0 +1,1 @@
+{"label": "x", "params": [{"name": "amount", "type": "number", "default": 5, "max": 1}]}
