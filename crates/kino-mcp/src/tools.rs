@@ -13,7 +13,9 @@ const COMMANDS: &[&str] = &[
     "remove_track",
     "set_track_flags",
     "add_clip",
+    "insert_clip",
     "remove_clip",
+    "ripple_delete",
     "move_clip",
     "trim_clip",
     "split_clip",
@@ -111,6 +113,23 @@ pub fn list() -> Vec<Value> {
         "description": "Nom de la propriété",
     });
 
+    // Partagé par add_clip et insert_clip.
+    let add_clip_props = json!({
+        "track_id": id("Piste de destination"),
+        "media_id": id("Média à poser"),
+        "source_sequence_id": id("Séquence à poser comme un clip (précomposition)"),
+        "generator": {
+            "type": "string",
+            "enum": ["solid", "text", "adjustment"],
+            "description": "solid = couleur unie ; text = texte ; adjustment = calque d'effets, dont les \
+                            effets s'appliquent à tout ce qui est en dessous",
+        },
+        "start": secs("Position sur la timeline"),
+        "source_in": secs("Point d'entrée dans le média ou la séquence, 0 par défaut"),
+        "duration": secs("Durée ; par défaut tout le reste du média ou de la séquence, ou 5 s pour une image ou un générateur"),
+        "audio_track_id": id("Piste audio où poser aussi le son de la vidéo ou de la séquence, lié à l'image"),
+    });
+
     let command_tools = vec![
         tool(
             "import_media",
@@ -190,22 +209,37 @@ pub fn list() -> Vec<Value> {
              Pour une vidéo avec son, donne aussi `audio_track_id` : le son est posé au même endroit sur cette \
              piste audio et les deux clips sont liés (ils se déplacent, se rognent et se coupent ensemble). \
              Renvoie l'identifiant du clip, ou [image, son] avec `audio_track_id`.",
-            json!({
-                "track_id": id("Piste de destination"),
-                "media_id": id("Média à poser"),
-                "source_sequence_id": id("Séquence à poser comme un clip (précomposition)"),
-                "generator": {
-                    "type": "string",
-                    "enum": ["solid", "text", "adjustment"],
-                    "description": "solid = couleur unie ; text = texte ; adjustment = calque d'effets, dont les \
-                                    effets s'appliquent à tout ce qui est en dessous",
-                },
-                "start": secs("Position sur la timeline"),
-                "source_in": secs("Point d'entrée dans le média ou la séquence, 0 par défaut"),
-                "duration": secs("Durée ; par défaut tout le reste du média ou de la séquence, ou 5 s pour une image ou un générateur"),
-                "audio_track_id": id("Piste audio où poser aussi le son de la vidéo ou de la séquence, lié à l'image"),
-            }),
+            add_clip_props.clone(),
             &["track_id", "start"],
+        ),
+        tool(
+            "insert_clip",
+            "Comme add_clip, mais au lieu d'être refusé quand la place est prise, pousse vers la droite tout ce qui \
+             commence à `start` ou après, sur la piste (et sur la piste du son avec `audio_track_id`), ou sur toutes \
+             les pistes non verrouillées et les repères de la séquence avec `all_tracks`. Un clip à cheval sur \
+             `start` est coupé en deux et sa fin repart après le nouveau clip. Refusé si un clip poussé laisserait \
+             en place un clip qui lui est lié (ajoute alors `all_tracks`). Renvoie comme add_clip.",
+            {
+                let mut props = add_clip_props;
+                props["all_tracks"] = json!({
+                    "type": "boolean",
+                    "description": "Pousser toutes les pistes et les repères, pour garder tout synchronisé ; false par défaut",
+                });
+                props
+            },
+            &["track_id", "start"],
+        ),
+        tool(
+            "ripple_delete",
+            "Supprime un clip (et ses clips liés) et referme le trou : ce qui suit sur les mêmes pistes recule de la \
+             durée du clip. Avec `all_tracks`, toutes les pistes non verrouillées et les repères de la séquence \
+             reculent ensemble ; refusé alors si un clip d'une autre piste occupe l'espace à refermer. Refusé aussi \
+             si un clip qui recule laisserait en place un clip qui lui est lié.",
+            json!({
+                "clip_id": id("Clip à supprimer"),
+                "all_tracks": { "type": "boolean", "description": "Refermer sur toutes les pistes ; false par défaut" },
+            }),
+            &["clip_id"],
         ),
         tool(
             "remove_clip",

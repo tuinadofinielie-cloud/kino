@@ -155,3 +155,15 @@ Les plus récentes en bas.
 - **Écarté** : couleur libre (code hexadécimal) : sept couleurs suffisent pour trier et restent lisibles par un
   agent ; type de repère (chapitre, commentaire…) : le nom et la couleur suffisent tant que l'export ne s'en sert pas.
 - **Retour arrière** : `Marker`/`MarkerColor` dans `model.rs`, `AddMarker`/`RemoveMarker` dans `command.rs`.
+
+## 2026-11-13 : montage en décalage (2a.9, première partie)
+- **Choix** : `ripple_delete` supprime le clip et son groupe puis recule ce qui suit de la durée du clip désigné ;
+  `insert_clip` (mêmes champs qu'`add_clip`) coupe ce qui est à cheval sur le point d'insertion et pousse la suite.
+  Par défaut seules bougent les pistes concernées (celles du groupe supprimé ; celle du clip et de son son) ; avec
+  `all_tracks`, toutes les pistes non verrouillées et les repères de la séquence bougent ensemble.
+- **Sécurité** : refermer exige que l'espace soit libre sur chaque piste qui recule (sinon refus, rien n'est coupé
+  d'office) ; un clip lié ne bouge jamais sans les siens (refus, avec `all_tracks` ou `unlink_clips` proposés).
+  Les pistes verrouillées ne bougent pas, même avec `all_tracks`.
+- **Écarté** : décaler toutes les pistes par défaut (déplace sans prévenir musique et titres posés ailleurs) ;
+  raccourcir d'office un clip d'une autre piste pour refermer (perte de contenu silencieuse).
+- **Retour arrière** : `RippleDelete`/`InsertClip`, `shift_after`, `ripple_tracks`, `relink_halves` dans `command.rs`.

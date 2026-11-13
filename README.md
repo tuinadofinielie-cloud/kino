@@ -30,6 +30,8 @@ Ce que le modèle sait déjà faire :
   ou d'un seul côté ; Kino vérifie que les sources ont assez de contenu au-delà de la coupe.
 - **Repères** (`add_marker`, `remove_marker`) sur une séquence ou sur un clip, instant ou plage, avec nom,
   note et couleur ; ceux d'un clip suivent son contenu.
+- **Montage en décalage** : `ripple_delete` referme le trou, `insert_clip` pousse la suite (sur la piste ou,
+  avec `all_tracks`, sur toutes les pistes et les repères) ; un clip lié ne part jamais sans les siens.
 - **Paramètres typés** : un paramètre d'effet est un nombre, un booléen, un texte, un point
   `{"x": 960, "y": 540}` ou une couleur `{"r": 1, "g": 0.5, "b": 0, "a": 1}`.
 - **Images clés** sur les nombres, les points et les couleurs, avec quatre transitions : `hold`, `linear`,

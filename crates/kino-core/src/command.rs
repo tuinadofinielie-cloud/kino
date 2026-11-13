@@ -94,9 +94,37 @@ pub enum Command {
         #[serde(default)]
         audio_track_id: Option<Id>,
     },
+    /// Comme `AddClip`, mais pousse vers la droite ce qui se trouve à partir
+    /// de `start` sur la piste (et la piste du son), ou sur toutes les pistes
+    /// avec `all_tracks`. Un clip à cheval sur `start` est coupé en deux.
+    InsertClip {
+        track_id: Id,
+        #[serde(default)]
+        media_id: Option<Id>,
+        #[serde(default)]
+        source_sequence_id: Option<Id>,
+        #[serde(default)]
+        generator: Option<Generator>,
+        start: Time,
+        #[serde(default)]
+        source_in: Option<Time>,
+        #[serde(default)]
+        duration: Option<Time>,
+        #[serde(default)]
+        audio_track_id: Option<Id>,
+        #[serde(default)]
+        all_tracks: bool,
+    },
     /// Supprime le clip et ceux qui lui sont liés.
     RemoveClip {
         clip_id: Id,
+    },
+    /// Supprime le clip (et ses clips liés) et referme le trou : ce qui suit
+    /// sur les mêmes pistes, ou sur toutes avec `all_tracks`, recule d'autant.
+    RippleDelete {
+        clip_id: Id,
+        #[serde(default)]
+        all_tracks: bool,
     },
     MoveClip {
         clip_id: Id,
@@ -491,6 +519,109 @@ impl Project {
         }
     }
 
+    /// Source, début, point d'entrée et durée d'un nouveau clip, valeurs par
+    /// défaut comprises et alignés sur la grille.
+    fn resolve_new_clip(
+        &self,
+        pos: Pos,
+        (media_id, sequence_id, generator): (Option<Id>, Option<Id>, Option<Generator>),
+        start: Time,
+        source_in: Option<Time>,
+        duration: Option<Time>,
+    ) -> Res<(Source, Time, Time, Time)> {
+        let source = match (media_id, sequence_id, generator) {
+            (Some(id), None, None) => Source::Media(id),
+            (None, Some(id), None) => Source::Sequence(id),
+            (None, None, Some(generator)) => Source::Generator(generator),
+            _ => return err("indiquer une source, et une seule : `media_id`, `source_sequence_id` ou `generator`"),
+        };
+        let fps = self.fps(pos);
+        let info = self.source_info(source)?;
+        self.check_accepts(pos, source)?;
+        let source_in = if info.timed { fps.snap(source_in.unwrap_or(Time::ZERO)) } else { Time::ZERO };
+        let duration = match (duration, info.length) {
+            (Some(d), _) => fps.snap(d),
+            (None, Some(total)) => {
+                if let (Source::Sequence(id), true) = (source, total <= source_in) {
+                    return err(format!(
+                        "la séquence {id} est vide à partir de ce point d'entrée : indiquer `duration`"
+                    ));
+                }
+                fps.snap_down(total - source_in)
+            }
+            (None, None) => fps.snap(Time::from_secs(5.0)),
+        };
+        Ok((source, fps.snap(start), source_in, duration))
+    }
+
+    /// Pistes touchées par un montage en décalage : celles données ou, avec
+    /// `all_tracks`, toutes les pistes non verrouillées de la séquence.
+    fn ripple_tracks(&self, si: usize, mut tracks: Vec<Pos>, all_tracks: bool) -> Vec<Pos> {
+        if all_tracks {
+            let seq = &self.sequences[si];
+            tracks = (0..seq.tracks.len()).filter(|&ti| !seq.tracks[ti].locked).map(|ti| (si, ti)).collect();
+        }
+        tracks.sort();
+        tracks.dedup();
+        tracks
+    }
+
+    /// Décale de `by` (positif : vers la droite) tous les clips de ces pistes
+    /// qui commencent à `from` ou après, et les repères de la séquence si
+    /// `markers`. Pour refermer (`by` négatif), l'espace `[from + by, from)`
+    /// doit être libre. Un clip lié ne peut pas partir sans les siens.
+    fn shift_after(&mut self, si: usize, tracks: &[Pos], from: Time, by: Time, markers: bool) -> Res<()> {
+        let mut moved = Vec::new();
+        for &pos in tracks {
+            for c in &self.track(pos).clips {
+                if by < Time::ZERO && c.start < from && from + by < c.end() {
+                    return err(format!(
+                        "le clip {} (piste {}) occupe l'espace à refermer : rien ne peut glisser à sa place",
+                        c.id,
+                        self.track(pos).id
+                    ));
+                }
+                if c.start >= from {
+                    moved.push(c.id);
+                }
+            }
+        }
+        for &id in &moved {
+            if let Some(partner) = self.group(id)?.into_iter().find(|m| !moved.contains(m)) {
+                return err(format!(
+                    "le clip {id} bougerait sans le clip {partner} auquel il est lié : ajoute `all_tracks`, ou \
+                     détache-les avec `unlink_clips`"
+                ));
+            }
+        }
+        for &pos in tracks {
+            for c in self.track_mut(pos).clips.iter_mut().filter(|c| c.start >= from) {
+                c.start = c.start + by;
+            }
+        }
+        if markers {
+            for m in self.sequences[si].markers.iter_mut().filter(|m| m.time >= from) {
+                m.time = m.time + by;
+            }
+        }
+        Ok(())
+    }
+
+    /// Regroupe les moitiés droites issues d'un même groupe ; celles restées
+    /// seules ne sont plus liées.
+    fn relink_halves(&mut self, rights: &[Id]) {
+        let mut by_group: BTreeMap<Id, Vec<Id>> = BTreeMap::new();
+        for &id in rights {
+            if let Some(link) = self.clip(id).and_then(|c| c.link) {
+                by_group.entry(link).or_default().push(id);
+            }
+        }
+        for ids in by_group.into_values() {
+            let link = if ids.len() > 1 { Some(self.alloc()) } else { None };
+            self.set_link(&ids, link);
+        }
+    }
+
     /// Rogne un clip : ses bords bougent de `ds` (gauche) et `de` (droit).
     fn trim_one(&mut self, id: Id, ds: Option<Time>, de: Option<Time>) -> Res<()> {
         let (pos, ci) = self.locate_clip(id)?;
@@ -846,19 +977,14 @@ impl Project {
                 audio_track_id,
             } => {
                 let pos = self.unlocked_track(*track_id)?;
-                let source = match (media_id, source_sequence_id, generator) {
-                    (Some(id), None, None) => Source::Media(*id),
-                    (None, Some(id), None) => Source::Sequence(*id),
-                    (None, None, Some(generator)) => Source::Generator(*generator),
-                    _ => {
-                        return err(
-                            "indiquer une source, et une seule : `media_id`, `source_sequence_id` ou `generator`",
-                        )
-                    }
-                };
-                let fps = self.fps(pos);
+                let (source, start, source_in, duration) = self.resolve_new_clip(
+                    pos,
+                    (*media_id, *source_sequence_id, *generator),
+                    *start,
+                    *source_in,
+                    *duration,
+                )?;
                 let info = self.source_info(source)?;
-                self.check_accepts(pos, source)?;
                 if let Some(audio) = audio_track_id {
                     let apos = self.unlocked_track(*audio)?;
                     if self.track(pos).kind != TrackKind::Video {
@@ -877,20 +1003,6 @@ impl Project {
                         return err("un générateur n'a pas de son : retire `audio_track_id`");
                     }
                 }
-                let start = fps.snap(*start);
-                let source_in = if info.timed { fps.snap(source_in.unwrap_or(Time::ZERO)) } else { Time::ZERO };
-                let duration = match (duration, info.length) {
-                    (Some(d), _) => fps.snap(*d),
-                    (None, Some(total)) => {
-                        if let (Source::Sequence(id), true) = (source, total <= source_in) {
-                            return err(format!(
-                                "la séquence {id} est vide à partir de ce point d'entrée : indiquer `duration`"
-                            ));
-                        }
-                        fps.snap_down(total - source_in)
-                    }
-                    (None, None) => fps.snap(Time::from_secs(5.0)),
-                };
                 self.check_range(pos, info.limit, start, source_in, duration)?;
                 self.check_free(pos, start, duration, None)?;
                 let id = self.alloc();
@@ -926,11 +1038,70 @@ impl Project {
                 Ok(vec![id, sound])
             }
 
+            Command::InsertClip {
+                track_id,
+                media_id,
+                source_sequence_id,
+                generator,
+                start,
+                source_in,
+                duration,
+                audio_track_id,
+                all_tracks,
+            } => {
+                let pos = self.unlocked_track(*track_id)?;
+                let (_, start, source_in, duration) = self.resolve_new_clip(
+                    pos,
+                    (*media_id, *source_sequence_id, *generator),
+                    *start,
+                    *source_in,
+                    *duration,
+                )?;
+                let mut tracks = vec![pos];
+                if let Some(audio) = audio_track_id {
+                    tracks.push(self.unlocked_track(*audio)?);
+                }
+                let tracks = self.ripple_tracks(pos.0, tracks, *all_tracks);
+                // Ce qui est à cheval sur le point d'insertion est coupé, puis tout ce qui suit glisse.
+                let mut rights = Vec::new();
+                for &p in &tracks {
+                    if let Some(c) = self.track(p).clips.iter().find(|c| c.start < start && start < c.end()) {
+                        rights.push(self.split_one(c.id, start)?);
+                    }
+                }
+                self.relink_halves(&rights);
+                self.shift_after(pos.0, &tracks, start, duration, *all_tracks)?;
+                self.apply_one(&Command::AddClip {
+                    track_id: *track_id,
+                    media_id: *media_id,
+                    source_sequence_id: *source_sequence_id,
+                    generator: *generator,
+                    start,
+                    source_in: Some(source_in),
+                    duration: Some(duration),
+                    audio_track_id: *audio_track_id,
+                })
+            }
+
             Command::RemoveClip { clip_id } => {
                 for id in self.group(*clip_id)? {
                     let (pos, ci) = self.locate_clip(id)?;
                     self.track_mut(pos).clips.remove(ci);
                 }
+                Ok(vec![])
+            }
+
+            Command::RippleDelete { clip_id, all_tracks } => {
+                let (pos, ci) = self.locate_clip(*clip_id)?;
+                let (end, duration) = (self.track(pos).clips[ci].end(), self.track(pos).clips[ci].duration);
+                let mut tracks = Vec::new();
+                for id in self.group(*clip_id)? {
+                    let (p, ci) = self.locate_clip(id)?;
+                    self.track_mut(p).clips.remove(ci);
+                    tracks.push(p);
+                }
+                let tracks = self.ripple_tracks(pos.0, tracks, *all_tracks);
+                self.shift_after(pos.0, &tracks, end, Time::ZERO - duration, *all_tracks)?;
                 Ok(vec![])
             }
 
@@ -1008,8 +1179,7 @@ impl Project {
                     }
                 }
                 // Les moitiés gauches gardent le groupe ; les droites en forment un nouveau.
-                let link = if rights.len() > 1 { Some(self.alloc()) } else { None };
-                self.set_link(&rights, link);
+                self.relink_halves(&rights);
                 Ok(rights)
             }
 

@@ -7,10 +7,11 @@ _Mis à jour après chaque commit._
   2a.2 (`Value` typé, Bézier), 2a.3 (`Clip.source` : média, séquence sans boucle, générateur), 2a.4 (`Clip.props`),
   2a.5 (`Clip.speed`), 2a.6 (`Clip.link` : clips liés, `audio_track_id` sur `add_clip`),
   2a.7 (`Track.transitions`, poignées vérifiées),
-  2a.8 (repères de séquence et de clip).
+  2a.8 (repères de séquence et de clip),
+  2a.9 en partie (`ripple_delete`, `insert_clip`).
 - **Fait** : jalon 1 (`kino-media`), étiquette `jalon-1`. Mise en place du mode autonome (docs/, rustfmt, CI).
-- **Prochaine action** : étape 2a.9 de `docs/plans/jalon-2.md` (`ripple_delete`, `insert_clip`, `paste_clip`,
-  `duplicate_clip`).
+- **Prochaine action** : fin de l'étape 2a.9 (`duplicate_clip`, `paste_clip` : copie d'un clip, effets, propriétés
+  et repères compris, avec de nouveaux identifiants).
 - **Points ouverts** :
   - Le workflow `.github/workflows/ci.yml` n'a jamais tourné (pas de dépôt distant).
   - Le code du jalon 1 n'a pas été lancé sous Linux.
