@@ -290,7 +290,7 @@ pub fn list() -> Vec<Value> {
         tool(
             "set_clip_keyframe",
             "Pose une image clé pour animer une propriété d'un clip (voir `set_clip_prop` pour la liste). Seuls \
-             les nombres et les points s'animent (pas blend_mode ni text).",
+             les nombres, les points et les couleurs s'animent (pas blend_mode ni text).",
             json!({
                 "clip_id": id("Clip"),
                 "prop": prop_name.clone(),

@@ -19,6 +19,9 @@ Ce que le modèle sait déjà faire :
   `remove_sequence`, `set_sequence`), chacune avec sa taille d'image et sa cadence.
 - **Sources de clip** : un clip montre un média, une autre séquence (précomposition, les boucles sont
   refusées) ou un générateur (`solid` couleur unie, `text`, `adjustment` calque d'effets).
+- **Propriétés de clip animables** (`set_clip_prop`, `set_clip_keyframe`, `remove_clip_keyframe`) : position,
+  échelle, rotation, point d'ancrage, opacité et mode de fusion en vidéo ; volume (dB) et panoramique en audio ;
+  couleur, texte et taille du texte pour les générateurs.
 - **Paramètres typés** : un paramètre d'effet est un nombre, un booléen, un texte, un point
   `{"x": 960, "y": 540}` ou une couleur `{"r": 1, "g": 0.5, "b": 0, "a": 1}`.
 - **Images clés** sur les nombres, les points et les couleurs, avec quatre transitions : `hold`, `linear`,
