@@ -9,3 +9,4 @@
 - Transition sur un seul bord de clip (fondu depuis le noir) sans passer par des images clés d'opacité.
 - `set_transition` pour changer durée, place ou réglages sans retirer puis reposer.
 - `set_marker` (renommer, déplacer, recolorer) ; exporter les repères de séquence en chapitres (MP4, YouTube).
+- `paste_clips` : coller plusieurs clips (et leurs liaisons) en gardant leurs écarts et leurs pistes relatives.

@@ -16,6 +16,8 @@ const COMMANDS: &[&str] = &[
     "insert_clip",
     "remove_clip",
     "ripple_delete",
+    "duplicate_clip",
+    "paste_clip",
     "move_clip",
     "trim_clip",
     "split_clip",
@@ -240,6 +242,32 @@ pub fn list() -> Vec<Value> {
                 "all_tracks": { "type": "boolean", "description": "Refermer sur toutes les pistes ; false par défaut" },
             }),
             &["clip_id"],
+        ),
+        tool(
+            "duplicate_clip",
+            "Copie un clip, avec ses effets, propriétés, vitesse et repères, à `start` sur sa piste ou sur `track_id` \
+             (même séquence). Ses clips liés sont copiés avec lui, au même écart et sur leurs propres pistes, et les \
+             copies sont liées entre elles. Refusé si une copie chevauche un clip. Renvoie les identifiants des \
+             copies, celle du clip désigné en premier. Pour copier vers une autre séquence : paste_clip.",
+            json!({
+                "clip_id": id("Clip à copier"),
+                "track_id": id("Piste de la copie (optionnel, même séquence)"),
+                "start": secs("Position de la copie"),
+            }),
+            &["clip_id", "start"],
+        ),
+        tool(
+            "paste_clip",
+            "Pose une copie d'un clip donné en entier, tel qu'il apparaît dans get_project (objet avec source, \
+             source_in, duration, effects, props, speed, markers…), sur n'importe quelle piste, y compris d'une \
+             autre séquence. Ses identifiants, sa position et sa liaison sont ignorés ; tout le reste est \
+             revérifié comme pour un nouveau clip. Renvoie l'identifiant de la copie.",
+            json!({
+                "track_id": id("Piste de destination"),
+                "start": secs("Position de la copie"),
+                "clip": { "type": "object", "description": "Le clip à copier, tel que get_project le donne" },
+            }),
+            &["track_id", "start", "clip"],
         ),
         tool(
             "remove_clip",

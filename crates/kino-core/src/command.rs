@@ -115,6 +115,23 @@ pub enum Command {
         #[serde(default)]
         all_tracks: bool,
     },
+    /// Copie le clip (effets, propriétés, vitesse, repères) à `start`, sur sa
+    /// piste ou sur `track_id` de la même séquence. Ses clips liés sont copiés
+    /// avec lui, au même écart, et les copies sont liées entre elles.
+    DuplicateClip {
+        clip_id: Id,
+        #[serde(default)]
+        track_id: Option<Id>,
+        start: Time,
+    },
+    /// Pose une copie de `clip` (tel que le projet l'écrit, par exemple tiré de
+    /// get_project) : ses identifiants et sa liaison sont ignorés, tout le
+    /// reste est revérifié. Sert à copier d'une séquence à l'autre.
+    PasteClip {
+        track_id: Id,
+        start: Time,
+        clip: Box<Clip>,
+    },
     /// Supprime le clip et ceux qui lui sont liés.
     RemoveClip {
         clip_id: Id,
@@ -339,17 +356,83 @@ impl Project {
 
     /// (piste, index du clip), en refusant les pistes verrouillées.
     fn locate_clip(&self, id: Id) -> Res<(Pos, usize)> {
+        let (pos, ci) = self.find_clip(id)?;
+        if self.track(pos).locked {
+            return err(format!("piste {} verrouillée", self.track(pos).id));
+        }
+        Ok((pos, ci))
+    }
+
+    /// (piste, index du clip), même sur une piste verrouillée : pour lire, pas pour modifier.
+    fn find_clip(&self, id: Id) -> Res<(Pos, usize)> {
         for (si, seq) in self.sequences.iter().enumerate() {
             for (ti, track) in seq.tracks.iter().enumerate() {
                 if let Some(ci) = track.clips.iter().position(|c| c.id == id) {
-                    if track.locked {
-                        return err(format!("piste {} verrouillée", track.id));
-                    }
                     return Ok(((si, ti), ci));
                 }
             }
         }
         err(format!("clip {id} introuvable"))
+    }
+
+    /// Pose un clip déjà construit, après toutes les vérifications de place et de source.
+    fn place(&mut self, dest: Pos, clip: Clip) -> Res<()> {
+        let info = self.source_info(clip.source)?;
+        self.check_accepts(dest, clip.source)?;
+        // Une vidéo passée d'une piste vidéo à une piste audio perdrait
+        // le sens de sa position ou de son volume : on demande de les retirer.
+        let kind = self.track(dest).kind;
+        if let Some(name) = clip.props.keys().find(|n| !PropSpec::find(n).is_some_and(|p| p.applies(kind, clip.source)))
+        {
+            return err(format!(
+                "la propriété `{name}` du clip {} ne va pas sur la piste de destination : remets-la par défaut avant",
+                clip.id
+            ));
+        }
+        self.check_range(dest, info.limit, clip.start, clip.source_in, clip.span())?;
+        self.check_free(dest, clip.start, clip.duration, None)?;
+        self.insert_clip(dest, clip);
+        Ok(())
+    }
+
+    /// Copie vérifiée d'un clip (venu du projet ou d'un agent) pour la piste
+    /// `dest`, à `start` : nouveaux identifiants, aucune liaison, valeurs
+    /// contrôlées comme si elles avaient été posées une à une.
+    fn adopt_clip(&mut self, dest: Pos, clip: &Clip, start: Time) -> Res<Clip> {
+        let (fps, kind) = (self.fps(dest), self.track(dest).kind);
+        let info = self.source_info(clip.source)?;
+        check_speed(clip.speed)?;
+        if !info.timed && clip.speed != Speed::NORMAL {
+            return err("une image fixe ou un générateur ne défile pas : sa vitesse doit être 1");
+        }
+        let mut copy = clip.clone();
+        copy.id = self.alloc();
+        copy.start = fps.snap(start);
+        copy.duration = fps.snap(clip.duration);
+        copy.source_in = if info.timed { fps.snap(clip.source_in) } else { Time::ZERO };
+        copy.link = None;
+        for effect in &mut copy.effects {
+            if effect.kind.trim().is_empty() {
+                return err("nom d'effet vide");
+            }
+            effect.id = self.alloc();
+            for (name, param) in &mut effect.params {
+                *param = checked_param(name, param, fps, |v| v.check())?;
+            }
+        }
+        for (name, param) in &mut copy.props {
+            *param = checked_param(name, param, fps, |v| check_prop(name, kind, clip.source, v))?;
+        }
+        for marker in &mut copy.markers {
+            marker.id = self.alloc();
+            marker.time = fps.snap(marker.time);
+            marker.duration = fps.snap(marker.duration);
+            if marker.duration < Time::ZERO {
+                return err("la durée d'un repère ne peut pas être négative");
+            }
+        }
+        copy.markers.sort_by_key(|m| m.time);
+        Ok(copy)
     }
 
     /// L'effet, la durée de son clip et la cadence de sa séquence.
@@ -1126,28 +1209,56 @@ impl Project {
                     moving.push((dest, self.track_mut(p).clips.remove(ci)));
                 }
                 for (dest, mut clip) in moving {
-                    let info = self.source_info(clip.source)?;
-                    self.check_accepts(dest, clip.source)?;
-                    // Une vidéo passée d'une piste vidéo à une piste audio perdrait
-                    // le sens de sa position ou de son volume : on demande de les retirer.
-                    let kind = self.track(dest).kind;
-                    if let Some(name) =
-                        clip.props.keys().find(|n| !PropSpec::find(n).is_some_and(|p| p.applies(kind, clip.source)))
-                    {
-                        return err(format!(
-                            "la propriété `{name}` du clip {} ne va pas sur la piste de destination : remets-la par défaut avant",
-                            clip.id
-                        ));
-                    }
                     clip.start = fps.snap(clip.start + delta);
                     if clip.start < Time::ZERO && clip.id != *clip_id {
                         return err(format!("le clip lié {} passerait avant 0", clip.id));
                     }
-                    self.check_range(dest, info.limit, clip.start, clip.source_in, clip.span())?;
-                    self.check_free(dest, clip.start, clip.duration, None)?;
-                    self.insert_clip(dest, clip);
+                    self.place(dest, clip)?;
                 }
                 Ok(vec![])
+            }
+
+            Command::DuplicateClip { clip_id, track_id, start } => {
+                let (pos, ci) = self.find_clip(*clip_id)?;
+                let target = match track_id {
+                    Some(id) => self.unlocked_track(*id)?,
+                    None => pos,
+                };
+                if target.0 != pos.0 {
+                    return err(
+                        "la piste de destination est dans une autre séquence : utilise `paste_clip` avec le clip \
+                         tel que le donne get_project",
+                    );
+                }
+                let delta = self.fps(pos).snap(*start) - self.track(pos).clips[ci].start;
+                // Tout le groupe est copié, chaque copie à son écart du clip désigné.
+                let group = self.group(*clip_id)?;
+                let link = if group.len() > 1 { Some(self.alloc()) } else { None };
+                let mut ids = Vec::new();
+                for id in group {
+                    let (p, ci) = self.find_clip(id)?;
+                    let original = self.track(p).clips[ci].clone();
+                    let dest = if id == *clip_id { target } else { p };
+                    if self.track(dest).locked {
+                        return err(format!("piste {} verrouillée", self.track(dest).id));
+                    }
+                    let mut copy = self.adopt_clip(dest, &original, original.start + delta)?;
+                    if copy.start < Time::ZERO {
+                        return err(format!("la copie du clip lié {id} passerait avant 0"));
+                    }
+                    copy.link = link;
+                    ids.push(copy.id);
+                    self.place(dest, copy)?;
+                }
+                Ok(ids)
+            }
+
+            Command::PasteClip { track_id, start, clip } => {
+                let pos = self.unlocked_track(*track_id)?;
+                let copy = self.adopt_clip(pos, clip, *start)?;
+                let id = copy.id;
+                self.place(pos, copy)?;
+                Ok(vec![id])
             }
 
             Command::TrimClip { clip_id, start, end } => {
@@ -1235,10 +1346,7 @@ impl Project {
             }
 
             Command::SetClipSpeed { clip_id, speed, keep_duration } => {
-                let abs = speed.0.unsigned_abs();
-                if abs < Speed::MIN.0 as u64 || abs > Speed::MAX.0 as u64 {
-                    return err("la vitesse doit être entre 0.01 et 100, ou entre -100 et -0.01 pour lire à l'envers");
-                }
+                check_speed(*speed)?;
                 for id in self.group(*clip_id)? {
                     self.speed_one(id, *speed, *keep_duration)?;
                 }
@@ -1489,6 +1597,37 @@ fn shift_keyframes(clip: &mut Clip, by: Time) {
     }
     for marker in &mut clip.markers {
         marker.time = marker.time - by;
+    }
+}
+
+fn check_speed(speed: Speed) -> Res<()> {
+    let abs = speed.0.unsigned_abs();
+    if abs < Speed::MIN.0 as u64 || abs > Speed::MAX.0 as u64 {
+        return err("la vitesse doit être entre 0.01 et 100, ou entre -100 et -0.01 pour lire à l'envers");
+    }
+    Ok(())
+}
+
+/// Paramètre venu de l'extérieur, revérifié : chaque valeur passe `check`,
+/// les clés sont recalées sur la grille et reposées une à une (types
+/// homogènes, ordre, pas de doublon).
+fn checked_param(name: &str, param: &Param, fps: Fps, check: impl Fn(&Value) -> Result<(), String>) -> Res<Param> {
+    match param {
+        Param::Static(value) => {
+            check(value).map_err(EditError)?;
+            Ok(Param::Static(value.clone()))
+        }
+        Param::Animated(keys) if keys.is_empty() => err(format!("`{name}` est animé mais n'a aucune image clé")),
+        Param::Animated(keys) => {
+            let mut out = Param::Animated(Vec::new());
+            for key in keys {
+                check(&key.value).map_err(EditError)?;
+                key.interp.check().map_err(EditError)?;
+                let key = Keyframe { time: fps.snap(key.time), ..key.clone() };
+                out.set_key(name, key).map_err(EditError)?;
+            }
+            Ok(out)
+        }
     }
 }
 

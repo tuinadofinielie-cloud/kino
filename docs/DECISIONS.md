@@ -167,3 +167,16 @@ Les plus récentes en bas.
 - **Écarté** : décaler toutes les pistes par défaut (déplace sans prévenir musique et titres posés ailleurs) ;
   raccourcir d'office un clip d'une autre piste pour refermer (perte de contenu silencieuse).
 - **Retour arrière** : `RippleDelete`/`InsertClip`, `shift_after`, `ripple_tracks`, `relink_halves` dans `command.rs`.
+
+## 2026-11-13 : copier des clips (2a.9, seconde partie)
+- **Choix** : `duplicate_clip` copie le clip et tout son groupe (même écart, chacun sur sa piste, le clip désigné
+  pouvant changer de piste dans la séquence) ; les copies sont liées entre elles, pas aux originaux. `paste_clip`
+  reçoit un clip entier tel que `get_project` l'écrit et le pose n'importe où, autre séquence comprise ; sa liaison
+  est ignorée. Le presse-papiers reste hors du document : c'est l'interface (ou l'agent) qui garde le clip copié.
+- **Vérification** : les deux passent par `adopt_clip`, qui donne de nouveaux identifiants (clip, effets, repères),
+  recale tous les temps sur la grille de la séquence d'arrivée et revérifie tout : vitesse, source, propriétés et
+  paramètres d'effet (images clés reposées une à une, donc types homogènes). Un clip venu de l'extérieur ne peut pas
+  contourner les règles des commandes.
+- **Écarté** : un presse-papiers dans `Project` (état d'interface, pas de montage, et il partirait dans l'undo) ;
+  coller plusieurs clips d'un coup (à faire avec une liste quand l'interface en aura besoin, voir `IDEES.md`).
+- **Retour arrière** : `DuplicateClip`/`PasteClip`, `adopt_clip`, `place`, `checked_param` dans `command.rs`.
