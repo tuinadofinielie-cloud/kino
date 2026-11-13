@@ -1,0 +1,24 @@
+{
+  "kind": "effect",
+  "label": "Netteté",
+  "description": "Renforce les détails (masque flou).",
+  "params": [
+    {
+      "name": "amount",
+      "type": "number",
+      "default": 1,
+      "min": 0,
+      "max": 10,
+      "description": "force : 0 = inchangé"
+    },
+    {
+      "name": "radius",
+      "type": "number",
+      "default": 1,
+      "min": 0.5,
+      "max": 20,
+      "description": "taille des détails renforcés, en pixels de la séquence",
+      "pixels": true
+    }
+  ]
+}

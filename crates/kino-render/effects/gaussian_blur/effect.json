@@ -1,0 +1,17 @@
+{
+  "kind": "effect",
+  "label": "Flou gaussien",
+  "description": "Adoucit l'image ; les bords du clip prolongent leurs pixels.",
+  "passes": 2,
+  "params": [
+    {
+      "name": "radius",
+      "type": "number",
+      "default": 10,
+      "min": 0,
+      "max": 250,
+      "description": "rayon du flou en pixels de la séquence (trois écarts types)",
+      "pixels": true
+    }
+  ]
+}

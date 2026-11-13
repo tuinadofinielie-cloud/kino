@@ -1,0 +1,15 @@
+{
+  "kind": "effect",
+  "label": "Inversion",
+  "description": "Négatif de l'image, calculé en sRGB comme sur un écran.",
+  "params": [
+    {
+      "name": "amount",
+      "type": "number",
+      "default": 1,
+      "min": 0,
+      "max": 1,
+      "description": "0 = inchangé, 1 = négatif complet"
+    }
+  ]
+}

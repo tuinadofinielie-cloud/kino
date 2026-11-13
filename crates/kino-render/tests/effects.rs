@@ -115,7 +115,7 @@ fn builtin_transitions_are_there() {
 #[test]
 fn bad_effects_are_reported_and_skipped() {
     let (registry, problems) = loaded();
-    for good in ["invert", "tint", "shift", "fade_to"] {
+    for good in ["tint", "shift", "fade_to"] {
         let spec = registry.get(good).unwrap_or_else(|| panic!("{good} pas chargé : {problems:?}"));
         assert!(spec.origin.as_ref().unwrap().ends_with(good));
     }

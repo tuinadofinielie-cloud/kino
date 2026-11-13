@@ -31,6 +31,7 @@ autres se chargent normalement. Des exemples complets, bons et mauvais, sont dan
 | Champ | Sens |
 |---|---|
 | `kind` | `effect` (sur un clip ou un calque d'effets, par défaut) ou `transition` (sur une coupe) |
+| `passes` | Nombre de passages du shader, de 1 (défaut) à 8 ; chacun relit le résultat du précédent (`info.pass_index` dit lequel). Ex. : flou horizontal puis vertical |
 | `label` | Nom affiché, obligatoire |
 | `description` | Pour l'inspecteur et les agents |
 | `params[].type` | `number`, `point`, `color`, `bool`, `choice` |
@@ -57,8 +58,10 @@ d'un préambule (constante `PRELUDE` de `crates/kino-render/src/effects.rs`) qui
 | `info.time` | Secondes depuis le début du clip (ou de la transition) |
 | `info.progress` | Transition : avancement de 0 à 1 |
 | `info.scale` | Pixels de l'image par pixel de la séquence |
+| `info.pass_index` | Rang du passage en cours (0, 1…) |
 | `inside(id)`, `uv_of(id)` | Le pixel est-il dans l'image ; son centre en coordonnées 0..1 |
 | `premultiply`, `unpremultiply`, `luma` | Alpha, et luminance BT.709 |
+| `to_srgb`, `to_linear` | Courbe sRGB, pour les réglages qui se font « à l'œil » (ex. l'inversion) |
 
 Les images sont en lumière linéaire, alpha prémultiplié, 16 bits flottants : les valeurs peuvent dépasser 1. Dans les
 messages d'erreur, les numéros de ligne comptent les lignes du préambule (le message dit combien).
@@ -74,5 +77,9 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
     textureStore(dst, vec2<i32>(id.xy), mix(c, tinted, params.amount));
 }
 ```
+
+Chaque effet intégré a un test (calcul attendu sur une mire) et une image de référence dans
+`crates/kino-render/tests/reference/` ; `KINO_UPDATE_REFERENCES=1 cargo test -p kino-render` les régénère, à
+faire seulement après les avoir regardées.
 
 Attention aux mots réservés du WGSL (`from`, `type`, `loop`…) comme noms de variables ou de paramètres.

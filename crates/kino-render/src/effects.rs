@@ -33,6 +33,8 @@ struct Info {
     progress: f32,
     // Pixels de l'image par pixel de la séquence (moins de 1 en aperçu réduit).
     scale: f32,
+    // Rang du passage en cours (0, 1…) pour un effet en plusieurs passages.
+    pass_index: u32,
 }
 struct Params {
 {params}}
@@ -62,6 +64,16 @@ fn premultiply(c: vec4<f32>) -> vec4<f32> {
 // Luminance relative (BT.709), en lumière linéaire.
 fn luma(rgb: vec3<f32>) -> f32 {
     return dot(rgb, vec3<f32>(0.2126, 0.7152, 0.0722));
+}
+// sRGB (courbe de la norme) <-> lumière linéaire, pour les réglages qui se
+// font « à l'œil » ; les valeurs négatives sont ramenées à 0.
+fn to_srgb(rgb: vec3<f32>) -> vec3<f32> {
+    let c = max(rgb, vec3<f32>(0.0));
+    return select(1.055 * pow(c, vec3<f32>(1.0 / 2.4)) - 0.055, c * 12.92, c <= vec3<f32>(0.0031308));
+}
+fn to_linear(rgb: vec3<f32>) -> vec3<f32> {
+    let c = max(rgb, vec3<f32>(0.0));
+    return select(pow((c + 0.055) / 1.055, vec3<f32>(2.4)), c / 12.92, c <= vec3<f32>(0.04045));
 }
 // ---- Fin du préambule ----
 "#;
@@ -144,6 +156,13 @@ struct Manifest {
     description: String,
     #[serde(default)]
     params: Vec<EffectParam>,
+    /// Nombre de passages du shader (ex. un flou : horizontal puis vertical).
+    #[serde(default = "one")]
+    passes: u32,
+}
+
+fn one() -> u32 {
+    1
 }
 
 /// Un effet chargé et vérifié.
@@ -154,6 +173,8 @@ pub struct EffectSpec {
     pub label: String,
     pub description: String,
     pub params: Vec<EffectParam>,
+    /// Passages du shader, chacun relisant le résultat du précédent.
+    pub passes: u32,
     /// Dossier d'origine ; `None` pour un effet intégré.
     pub origin: Option<PathBuf>,
     /// Préambule + shader de l'auteur.
@@ -340,6 +361,9 @@ fn build(name: &str, manifest: &str, shader: &str, origin: Option<PathBuf>) -> R
     if m.label.trim().is_empty() {
         return Err("effect.json : `label` est vide".into());
     }
+    if !(1..=8).contains(&m.passes) {
+        return Err("effect.json : `passes` doit être entre 1 et 8".into());
+    }
     let mut fields = String::new();
     let (mut offsets, mut offset) = (Vec::new(), 0u32);
     for (i, p) in m.params.iter().enumerate() {
@@ -388,6 +412,7 @@ fn build(name: &str, manifest: &str, shader: &str, origin: Option<PathBuf>) -> R
         label: m.label,
         description: m.description,
         params: m.params,
+        passes: m.passes,
         origin,
         source,
         offsets,
@@ -493,7 +518,8 @@ fn pipeline(gpu: &Gpu, spec: &EffectSpec) -> Res<wgpu::ComputePipeline> {
     Ok(pipeline)
 }
 
-/// Lance un effet : `src` (et `next` pour une transition) → `dst`, de même taille.
+/// Lance un effet : `src` (et `next` pour une transition) → `dst`, de même
+/// taille. S'il a plusieurs passages, chacun relit le résultat du précédent.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn run(
     gpu: &Gpu,
@@ -507,11 +533,6 @@ pub(crate) fn run(
     scale: f64,
 ) -> Res<()> {
     let pipeline = pipeline(gpu, spec)?;
-    let info: Vec<u8> =
-        [dst.width as f32, dst.height as f32, time as f32, progress as f32, scale as f32, 0.0, 0.0, 0.0]
-            .iter()
-            .flat_map(|v| v.to_le_bytes())
-            .collect();
     let buffer = |contents: &[u8]| {
         gpu.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: None,
@@ -519,28 +540,45 @@ pub(crate) fn run(
             usage: wgpu::BufferUsages::UNIFORM,
         })
     };
-    let (params, info) = (buffer(params), buffer(&info));
-    let (src_view, next_view, dst_view) = (view(&src.texture), view(&next.unwrap_or(src).texture), view(&dst.texture));
-    let bind = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-        label: None,
-        layout: &gpu.effect_layout,
-        entries: &[
-            wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&src_view) },
-            wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&dst_view) },
-            wgpu::BindGroupEntry { binding: 2, resource: params.as_entire_binding() },
-            wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::Sampler(&gpu.sampler) },
-            wgpu::BindGroupEntry { binding: 4, resource: info.as_entire_binding() },
-            wgpu::BindGroupEntry { binding: 5, resource: wgpu::BindingResource::TextureView(&next_view) },
-        ],
-    });
-    let mut encoder = gpu.device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
-    {
-        let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor::default());
-        pass.set_pipeline(&pipeline);
-        pass.set_bind_group(0, &bind, &[]);
-        pass.dispatch_workgroups(dst.width.div_ceil(8), dst.height.div_ceil(8), 1);
+    let params = buffer(params);
+    // Passages intermédiaires : deux images qui alternent ; le dernier écrit dans `dst`.
+    let scratch = match spec.passes {
+        1 => Vec::new(),
+        2 => vec![Image::new(gpu, dst.width, dst.height)?],
+        _ => vec![Image::new(gpu, dst.width, dst.height)?, Image::new(gpu, dst.width, dst.height)?],
+    };
+    let mut input = src;
+    for pass in 0..spec.passes {
+        let output = if pass + 1 == spec.passes { dst } else { &scratch[pass as usize % 2] };
+        let words = [dst.width as f32, dst.height as f32, time as f32, progress as f32, scale as f32];
+        let mut info: Vec<u8> = words.iter().flat_map(|v| v.to_le_bytes()).collect();
+        info.extend(pass.to_le_bytes());
+        info.resize(32, 0);
+        let info = buffer(&info);
+        let (src_view, next_view, dst_view) =
+            (view(&input.texture), view(&next.unwrap_or(input).texture), view(&output.texture));
+        let bind = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: None,
+            layout: &gpu.effect_layout,
+            entries: &[
+                wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&src_view) },
+                wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&dst_view) },
+                wgpu::BindGroupEntry { binding: 2, resource: params.as_entire_binding() },
+                wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::Sampler(&gpu.sampler) },
+                wgpu::BindGroupEntry { binding: 4, resource: info.as_entire_binding() },
+                wgpu::BindGroupEntry { binding: 5, resource: wgpu::BindingResource::TextureView(&next_view) },
+            ],
+        });
+        let mut encoder = gpu.device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+        {
+            let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor::default());
+            pass.set_pipeline(&pipeline);
+            pass.set_bind_group(0, &bind, &[]);
+            pass.dispatch_workgroups(dst.width.div_ceil(8), dst.height.div_ceil(8), 1);
+        }
+        gpu.queue.submit([encoder.finish()]);
+        input = output;
     }
-    gpu.queue.submit([encoder.finish()]);
     Ok(())
 }
 

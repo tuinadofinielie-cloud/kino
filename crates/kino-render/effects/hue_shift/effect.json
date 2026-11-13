@@ -1,0 +1,15 @@
+{
+  "kind": "effect",
+  "label": "Teinte",
+  "description": "Fait tourner les couleurs sur le cercle chromatique.",
+  "params": [
+    {
+      "name": "angle",
+      "type": "number",
+      "default": 0,
+      "min": -180,
+      "max": 180,
+      "description": "rotation en degrés (120 : le rouge devient vert)"
+    }
+  ]
+}

@@ -285,3 +285,25 @@ Les plus récentes en bas.
   (plus simple à remplir, mais `params.amount.x` partout) ; dossier intégré lu à l'exécution (dépendrait de
   l'emplacement du programme).
 - **Retour arrière** : `effects.rs`, `build.rs`, `effects/` ; rétablir `mix.wgsl` et sa branche dans `compose.rs`.
+
+## 2026-11-13 : dix effets intégrés (2b.5)
+- **Choix** : `gaussian_blur`, `brightness_contrast`, `saturation`, `hue_shift`, `exposure`, `vignette`, `sharpen`,
+  `black_and_white`, `invert`, `crop`, un dossier chacun dans `crates/kino-render/effects/`. Tous calculent en
+  lumière linéaire, sauf l'inversion, faite en sRGB (en linéaire, le gris moyen 0,18 deviendrait 0,82 : bien trop
+  clair, et différent des autres logiciels). Contraste : autour du gris moyen 0,18. Teinte : rotation autour de
+  l'axe des gris (Rodrigues). Vignette : distance normalisée au centre (1 dans les coins), donc elliptique sur une
+  image large. Netteté : masque flou sur quatre voisins à `radius`. Recadrage : en parts de l'image, les bords
+  deviennent transparents.
+- **Plusieurs passages** : champ `passes` du manifeste et `info.pass_index` ; le flou gaussien fait horizontal puis
+  vertical (2 × (2r + 1) lectures au lieu de (2r + 1)²). Rayon = 3 écarts types ; les bords du clip prolongent leurs
+  pixels, et le flou ne déborde pas du cadre du clip (le calque garde sa taille).
+- **Tests** : chaque effet est vérifié par le calcul sur une mire 128×64 (teintes, rampe de gris, gris uni, damier),
+  sur les valeurs linéaires (tolérance des 16 bits flottants) ; le flou contre la gaussienne calculée à la main sur
+  un point blanc, lumière totale conservée. Plus une image de référence par effet (écart permis : 2 niveaux, pour
+  les différences entre cartes) ; mêmes résultats sur la Quadro et en rendu logiciel. Quatre mutations de shaders
+  essayées, toutes détectées.
+- **Mesure** (Quadro P1000, 1080p, envoi et relecture compris) : flou de rayon 10 : 17 ms ; 50 : 33 ms ; 200 : 96 ms.
+  Au-delà de ~50 px, un flou sur image réduite sera nécessaire pour la lecture en temps réel (noté dans `IDEES.md`).
+- **Écarté** : flou en une passe (coût au carré du rayon) ; flou en boîte répété (moins juste, artefacts) ;
+  inversion en linéaire.
+- **Retour arrière** : supprimer les dossiers d'effets ; `passes` est sans effet pour les autres.

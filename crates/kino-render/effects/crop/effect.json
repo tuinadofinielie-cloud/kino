@@ -1,0 +1,39 @@
+{
+  "kind": "effect",
+  "label": "Recadrage",
+  "description": "Rend transparents les bords de l'image ; la taille du clip ne change pas.",
+  "params": [
+    {
+      "name": "left",
+      "type": "number",
+      "default": 0,
+      "min": 0,
+      "max": 1,
+      "description": "part de la largeur retirée à gauche (0,1 = 10 %)"
+    },
+    {
+      "name": "right",
+      "type": "number",
+      "default": 0,
+      "min": 0,
+      "max": 1,
+      "description": "part de la largeur retirée à droite"
+    },
+    {
+      "name": "top",
+      "type": "number",
+      "default": 0,
+      "min": 0,
+      "max": 1,
+      "description": "part de la hauteur retirée en haut"
+    },
+    {
+      "name": "bottom",
+      "type": "number",
+      "default": 0,
+      "min": 0,
+      "max": 1,
+      "description": "part de la hauteur retirée en bas"
+    }
+  ]
+}

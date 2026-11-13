@@ -1,0 +1,15 @@
+{
+  "kind": "effect",
+  "label": "Noir et blanc",
+  "description": "Ne garde que la luminance (BT.709).",
+  "params": [
+    {
+      "name": "amount",
+      "type": "number",
+      "default": 1,
+      "min": 0,
+      "max": 1,
+      "description": "0 = couleurs intactes, 1 = noir et blanc"
+    }
+  ]
+}

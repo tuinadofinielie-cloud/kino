@@ -1,0 +1,15 @@
+{
+  "kind": "effect",
+  "label": "Saturation",
+  "description": "Ravive ou éteint les couleurs, sans changer la luminance.",
+  "params": [
+    {
+      "name": "amount",
+      "type": "number",
+      "default": 1,
+      "min": 0,
+      "max": 4,
+      "description": "0 = noir et blanc, 1 = inchangé, 2 = deux fois plus vif"
+    }
+  ]
+}

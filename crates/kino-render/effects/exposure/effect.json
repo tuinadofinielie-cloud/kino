@@ -1,0 +1,15 @@
+{
+  "kind": "effect",
+  "label": "Exposition",
+  "description": "Comme ouvrir ou fermer le diaphragme : multiplie la lumière.",
+  "params": [
+    {
+      "name": "stops",
+      "type": "number",
+      "default": 0,
+      "min": -10,
+      "max": 10,
+      "description": "en diaphragmes : +1 = deux fois plus de lumière, -1 = moitié"
+    }
+  ]
+}

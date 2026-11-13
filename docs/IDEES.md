@@ -12,3 +12,5 @@
 - `paste_clips` : coller plusieurs clips (et leurs liaisons) en gardant leurs écarts et leurs pistes relatives.
 - Undo par partage de structure (`Arc` sur les pistes ou les clips, copie à l'écriture) pour un historique sans plafond.
 - `relink_media` sur tout un dossier : retrouver d'un coup les médias manquants par leur nom de fichier.
+- Flou gaussien rapide pour les grands rayons : réduire l'image, flouter, agrandir (96 ms à rayon 200 en 1080p).
+- Option de flou qui déborde du cadre du clip (agrandir le calque d'un rayon avant l'effet).
