@@ -25,6 +25,7 @@ const COMMANDS: &[&str] = &[
     "set_clip_prop",
     "set_clip_keyframe",
     "remove_clip_keyframe",
+    "set_clip_speed",
 ];
 
 /// Une ligne par propriété de clip, tirée de la table du cœur.
@@ -272,6 +273,20 @@ pub fn list() -> Vec<Value> {
             "Supprime une image clé.",
             json!({ "effect_id": id("Effet"), "param": { "type": "string" }, "time": secs("Instant de la clé, relatif au début du clip") }),
             &["effect_id", "param", "time"],
+        ),
+        tool(
+            "set_clip_speed",
+            "Change la vitesse de lecture d'un clip vidéo ou audio : 1 normale, 0.5 ralenti de moitié, 2 deux fois \
+             plus vite, négatif = à l'envers (-1 à l'envers à vitesse normale). Valeur absolue de 0.01 à 100. Par \
+             défaut le clip montre le même contenu et sa durée change (refusé s'il mord alors sur le clip suivant) ; \
+             avec keep_duration, il garde sa durée et c'est la portion de source utilisée qui change. Le rognage et \
+             la coupe tiennent compte de la vitesse. Sans effet possible sur une image fixe ou un générateur.",
+            json!({
+                "clip_id": id("Clip"),
+                "speed": { "type": "number", "description": "Rapport de vitesse, ex. 0.5, 2, -1" },
+                "keep_duration": { "type": "boolean", "description": "Garder la durée du clip ; false par défaut" },
+            }),
+            &["clip_id", "speed"],
         ),
         tool(
             "set_clip_prop",

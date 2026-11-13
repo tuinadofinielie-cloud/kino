@@ -99,3 +99,17 @@ Les plus récentes en bas.
 - **Écarté** : champs fixes dans `Clip` (un par propriété) : plus de code dans les commandes, et chaque ajout
   toucherait le format ; position en coordonnées absolues avec défaut au centre (dépend de la taille de la séquence).
 - **Retour arrière** : `props.rs`, `SetClipProp`/`SetClipKeyframe`/`RemoveClipKeyframe` dans `command.rs`.
+
+## 2026-11-13 : vitesse d'un clip (2a.5)
+- **Choix** : `Clip.speed` = `Speed(i64)` en millionièmes, écrit en JSON comme un rapport (`0.5`, `-1`), comme `Time`
+  est stocké en ticks et écrit en secondes. Plage de source parcourue = `[source_in, source_in + duration × |vitesse|)` ;
+  à l'envers, la même plage est lue de la fin vers le début (`Clip::source_time`).
+- **`set_clip_speed`** : par défaut garde le contenu et change la durée (comme « vitesse/durée » des logiciels de
+  montage) ; `keep_duration` garde la durée et change la plage de source. |vitesse| de 0,01 à 100. Refusé sur une
+  image fixe ou un générateur.
+- **Rognage et coupe** : avancent la source à la vitesse du clip ; à l'envers, c'est le bord droit qui correspond
+  au début de la plage. Correction au passage : couper une image fixe ou un générateur laisse `source_in` à 0.
+- **Images clés** : restent en temps de timeline (relatives au clip), donc ne s'étirent pas quand la vitesse change.
+- **Écarté** : vitesse en `f64` (erreurs d'arrondi cumulées sur les temps) ; fraction num/den (plus lourde à écrire
+  pour un agent, sans gain réel à cette précision). La vitesse variable avec courbe est prévue au jalon 6.
+- **Retour arrière** : `Speed` dans `model.rs`, `SetClipSpeed` dans `command.rs`.

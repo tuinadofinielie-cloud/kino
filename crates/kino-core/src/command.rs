@@ -144,6 +144,15 @@ pub enum Command {
         param: String,
         time: Time,
     },
+    /// Vitesse de lecture : 1 normale, 0.5 ralenti, 2 accéléré, négatif à l'envers
+    /// (valeur absolue de 0.01 à 100). Par défaut le clip garde le même contenu
+    /// et sa durée change ; avec `keep_duration`, c'est la plage de source qui change.
+    SetClipSpeed {
+        clip_id: Id,
+        speed: Speed,
+        #[serde(default)]
+        keep_duration: bool,
+    },
     /// Fixe une propriété du clip (voir `CLIP_PROPS`) ; retire son animation.
     SetClipProp {
         clip_id: Id,
@@ -574,7 +583,16 @@ impl Project {
                 let id = self.alloc();
                 self.insert_clip(
                     pos,
-                    Clip { id, source, start, duration, source_in, effects: Vec::new(), props: BTreeMap::new() },
+                    Clip {
+                        id,
+                        source,
+                        start,
+                        duration,
+                        source_in,
+                        effects: Vec::new(),
+                        props: BTreeMap::new(),
+                        speed: Speed::NORMAL,
+                    },
                 );
                 Ok(vec![id])
             }
@@ -610,7 +628,7 @@ impl Project {
                     ));
                 }
                 clip.start = fps.snap(*start);
-                self.check_range(target, info.limit, clip.start, clip.source_in, clip.duration)?;
+                self.check_range(target, info.limit, clip.start, clip.source_in, clip.span())?;
                 self.check_free(target, clip.start, clip.duration, None)?;
                 self.insert_clip(target, clip);
                 Ok(vec![])
@@ -628,9 +646,20 @@ impl Project {
                 let delta = new_start - old.start;
                 let info = self.source_info(old.source)?;
                 let duration = new_end - new_start;
+                let speed = old.speed;
                 // Image fixe ou générateur : rien ne défile, le point d'entrée ne bouge pas.
-                let source_in = if info.timed { old.source_in + delta } else { old.source_in };
-                self.check_range(pos, info.limit, new_start, source_in, duration)?;
+                // À l'envers, c'est le bord droit qui correspond au début de la plage de source.
+                let source_in = if !info.timed {
+                    old.source_in
+                } else if speed.is_reversed() {
+                    old.source_in + speed.scale(old.end() - new_end)
+                } else {
+                    old.source_in + speed.scale(delta)
+                };
+                if duration <= Time::ZERO {
+                    return err("la durée du clip doit être positive");
+                }
+                self.check_range(pos, info.limit, new_start, source_in, speed.scale(duration))?;
                 self.check_free(pos, new_start, duration, Some(old.id))?;
                 let clip = &mut self.track_mut(pos).clips[ci];
                 clip.start = new_start;
@@ -654,10 +683,21 @@ impl Project {
                 }
                 let offset = at - start;
                 let mut right = self.track(pos).clips[ci].clone();
+                let timed = self.source_info(right.source)?.timed;
+                let (speed, source_in) = (right.speed, right.source_in);
+                // Points d'entrée des deux moitiés. À l'envers, la moitié gauche
+                // montre le haut de la plage de source, la droite le bas.
+                let (left_in, right_in) = if !timed {
+                    (source_in, source_in)
+                } else if speed.is_reversed() {
+                    (source_in + speed.scale(end - at), source_in)
+                } else {
+                    (source_in, source_in + speed.scale(offset))
+                };
                 right.id = self.alloc();
                 right.start = at;
                 right.duration = end - at;
-                right.source_in = right.source_in + offset;
+                right.source_in = right_in;
                 for effect in &mut right.effects {
                     effect.id = self.alloc();
                 }
@@ -665,6 +705,7 @@ impl Project {
                 let new_id = right.id;
                 let clips = &mut self.track_mut(pos).clips;
                 clips[ci].duration = offset;
+                clips[ci].source_in = left_in;
                 clips.insert(ci + 1, right);
                 Ok(vec![new_id])
             }
@@ -717,6 +758,32 @@ impl Project {
             Command::RemoveKeyframe { effect_id, param, time } => {
                 let (effect, _, fps) = self.effect_mut(*effect_id)?;
                 remove_key(&mut effect.params, "paramètre", param, fps.snap(*time))?;
+                Ok(vec![])
+            }
+
+            Command::SetClipSpeed { clip_id, speed, keep_duration } => {
+                let abs = speed.0.unsigned_abs();
+                if abs < Speed::MIN.0 as u64 || abs > Speed::MAX.0 as u64 {
+                    return err("la vitesse doit être entre 0.01 et 100, ou entre -100 et -0.01 pour lire à l'envers");
+                }
+                let (pos, ci) = self.locate_clip(*clip_id)?;
+                let fps = self.fps(pos);
+                let mut clip = self.track(pos).clips[ci].clone();
+                let info = self.source_info(clip.source)?;
+                if !info.timed {
+                    return err("une image fixe ou un générateur ne défile pas : pas de vitesse à régler");
+                }
+                if !keep_duration {
+                    // Même contenu, autre durée.
+                    clip.duration = fps.snap(speed.duration_for(clip.span()));
+                    if clip.duration <= Time::ZERO {
+                        return err("le clip deviendrait plus court qu'une image");
+                    }
+                }
+                clip.speed = *speed;
+                self.check_range(pos, info.limit, clip.start, clip.source_in, clip.span())?;
+                self.check_free(pos, clip.start, clip.duration, Some(clip.id))?;
+                self.track_mut(pos).clips[ci] = clip;
                 Ok(vec![])
             }
 

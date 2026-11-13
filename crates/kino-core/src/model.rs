@@ -159,11 +159,87 @@ pub struct Clip {
     /// Les absentes ont leur valeur par défaut : lire avec `Clip::prop`.
     #[serde(default)]
     pub props: BTreeMap<String, Param>,
+    /// Vitesse de lecture ; la source parcourue est `span()`, pas `duration`.
+    #[serde(default)]
+    pub speed: Speed,
 }
 
 impl Clip {
     pub fn end(&self) -> Time {
         self.start + self.duration
+    }
+
+    /// Longueur de source parcourue : `[source_in, source_in + span)`.
+    pub fn span(&self) -> Time {
+        self.speed.scale(self.duration)
+    }
+
+    /// Instant de la source montré à l'instant `t` du clip (relatif à son début).
+    /// À l'envers, `t = 0` tombe sur la fin (exclue) de la plage : le moteur de
+    /// rendu montre alors l'image qui s'achève à cet instant.
+    pub fn source_time(&self, t: Time) -> Time {
+        if self.speed.is_reversed() {
+            self.source_in + self.span() - self.speed.scale(t)
+        } else {
+            self.source_in + self.speed.scale(t)
+        }
+    }
+}
+
+/// Vitesse de lecture d'un clip, en millionièmes : un entier, pour que le
+/// calcul des temps reste exact. 1 000 000 = vitesse normale, 500 000 =
+/// ralenti de moitié, négatif = à l'envers. En JSON : le rapport (`0.5`, `-1`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Speed(pub i64);
+
+impl Speed {
+    pub const NORMAL: Speed = Speed(1_000_000);
+    /// Bornes de la valeur absolue : de 0,01 à 100.
+    pub const MIN: Speed = Speed(10_000);
+    pub const MAX: Speed = Speed(100_000_000);
+
+    pub fn from_ratio(ratio: f64) -> Speed {
+        Speed((ratio * 1e6).round() as i64)
+    }
+
+    pub fn ratio(self) -> f64 {
+        self.0 as f64 / 1e6
+    }
+
+    pub fn is_reversed(self) -> bool {
+        self.0 < 0
+    }
+
+    /// Durée de source parcourue pendant `t` de timeline (sens ignoré).
+    pub fn scale(self, t: Time) -> Time {
+        Time((t.0 as i128 * self.0.unsigned_abs() as i128 / 1_000_000) as i64)
+    }
+
+    /// Durée de timeline nécessaire pour parcourir `span` de source.
+    pub fn duration_for(self, span: Time) -> Time {
+        Time((span.0 as i128 * 1_000_000 / self.0.unsigned_abs().max(1) as i128) as i64)
+    }
+}
+
+impl Default for Speed {
+    fn default() -> Speed {
+        Speed::NORMAL
+    }
+}
+
+impl Serialize for Speed {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_f64(self.ratio())
+    }
+}
+
+impl<'de> Deserialize<'de> for Speed {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Speed, D::Error> {
+        let ratio = f64::deserialize(d)?;
+        if !ratio.is_finite() {
+            return Err(serde::de::Error::custom("vitesse invalide"));
+        }
+        Ok(Speed::from_ratio(ratio))
     }
 }
 
