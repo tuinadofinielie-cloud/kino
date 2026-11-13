@@ -6,3 +6,5 @@
 - Tests d'images plus rapides : un seul processus ffmpeg qui sort plusieurs images.
 - Option « ce clip seul » sur `move_clip`/`trim_clip` pour agir sur un clip lié sans le détacher (Alt-clic).
 - Signaler un groupe image/son désynchronisé (même média, `source_in` différents à un même instant).
+- Transition sur un seul bord de clip (fondu depuis le noir) sans passer par des images clés d'opacité.
+- `set_transition` pour changer durée, place ou réglages sans retirer puis reposer.

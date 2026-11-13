@@ -1,5 +1,5 @@
 use crate::time::{Fps, Time};
-use crate::value::Param;
+use crate::value::{Param, Value};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -106,6 +106,59 @@ pub struct Track {
     pub locked: bool,
     /// Toujours triés par `start`, sans chevauchement.
     pub clips: Vec<Clip>,
+    /// Transitions entre deux clips bord à bord de cette piste.
+    #[serde(default)]
+    pub transitions: Vec<Transition>,
+}
+
+/// Passage d'un clip au suivant (fondu enchaîné, volet…), posé sur la coupe
+/// entre deux clips bord à bord. Pendant la transition, chaque clip montre
+/// du contenu de sa source au-delà de son bord (les « poignées ») : il faut
+/// donc que la source en ait.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Transition {
+    pub id: Id,
+    /// Nom de la transition (ex. "cross_dissolve") ; comme pour un effet, le
+    /// moteur de rendu le reliera à un shader.
+    pub kind: String,
+    /// Le clip qui finit à la coupe et celui qui commence.
+    pub left: Id,
+    pub right: Id,
+    pub duration: Time,
+    #[serde(default)]
+    pub align: CutAlign,
+    #[serde(default)]
+    pub params: BTreeMap<String, Value>,
+}
+
+impl Transition {
+    /// Part de la transition avant la coupe.
+    pub fn before(&self) -> Time {
+        match self.align {
+            CutAlign::Center => Time(self.duration.0 / 2),
+            CutAlign::StartAtCut => Time::ZERO,
+            CutAlign::EndAtCut => self.duration,
+        }
+    }
+
+    /// Part de la transition après la coupe.
+    pub fn after(&self) -> Time {
+        self.duration - self.before()
+    }
+}
+
+/// Place d'une transition par rapport à la coupe.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CutAlign {
+    /// À cheval : demande du contenu après la fin du clip de gauche et avant
+    /// le début de celui de droite.
+    #[default]
+    Center,
+    /// Commence à la coupe : seul le clip de gauche doit se prolonger.
+    StartAtCut,
+    /// Finit à la coupe : seul le clip de droite doit commencer plus tôt.
+    EndAtCut,
 }
 
 /// D'où vient le contenu d'un clip. En JSON : `{"media": 3}`,
@@ -293,5 +346,9 @@ impl Project {
 
     pub fn effect(&self, id: Id) -> Option<&Effect> {
         self.clips().flat_map(|c| &c.effects).find(|e| e.id == id)
+    }
+
+    pub fn transition(&self, id: Id) -> Option<&Transition> {
+        self.sequences.iter().flat_map(|s| &s.tracks).flat_map(|t| &t.transitions).find(|t| t.id == id)
     }
 }

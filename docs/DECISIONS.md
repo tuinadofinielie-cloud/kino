@@ -128,3 +128,21 @@ Les plus récentes en bas.
   la séquence (une table de plus à garder cohérente). Agir sur un seul clip lié sans le détacher (Alt-clic des
   logiciels de montage) : noté dans `IDEES.md`.
 - **Retour arrière** : champ `link` dans `model.rs`, `group`/`tidy_links` et les branches concernées dans `command.rs`.
+
+## 2026-11-13 : transitions (2a.7)
+- **Choix** : `Track.transitions`, chacune nommée par ses deux clips (`left`, `right`), avec `kind` (texte libre comme
+  les effets, relié à un shader en 2b), `duration`, `align` (`center` par défaut, `start_at_cut`, `end_at_cut`) et
+  `params` (valeurs fixes ; le type `Param` les lira sans changement de format si on veut les animer).
+- **Poignées** : pendant la transition chaque clip montre sa source au-delà de son bord ; elle doit exister
+  (vitesse et sens de lecture compris). Les générateurs n'ont pas de limite. Chaque clip doit aussi contenir la part
+  de ses transitions à ses deux bords.
+- **Cohérence** : après chaque commande, les transitions dont les clips ne se touchent plus sont retirées d'office ;
+  les autres sont revérifiées, et une commande qui en rendrait une impossible (ex. vitesse qui épuise la poignée,
+  coupe dans la transition) est refusée avec un message qui dit quoi faire. Couper le clip de gauche reporte la
+  transition sur sa moitié droite.
+- **Écarté** : stocker les temps de la transition (il faudrait les recalculer à chaque déplacement) ; raccourcir
+  d'office une transition devenue trop longue (changement silencieux) ; liste fermée de noms avant d'avoir le
+  registre de shaders (2b). Fondu d'entrée ou de sortie sur un seul clip : faisable avec l'opacité et le volume animés ;
+  noté dans `IDEES.md`.
+- **Retour arrière** : `Transition`/`CutAlign` dans `model.rs`, `tidy_transitions`/`check_transitions`/`has_handles`
+  et les deux commandes dans `command.rs`.

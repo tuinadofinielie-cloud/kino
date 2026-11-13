@@ -188,6 +188,21 @@ pub enum Command {
     UnlinkClips {
         clip_ids: Vec<Id>,
     },
+    /// Transition sur la coupe entre `clip_id` et le clip qui le suit bord à
+    /// bord sur la même piste. Retirée d'office dès que les deux clips ne se
+    /// touchent plus.
+    AddTransition {
+        clip_id: Id,
+        kind: String,
+        duration: Time,
+        #[serde(default)]
+        align: CutAlign,
+        #[serde(default)]
+        params: BTreeMap<String, Value>,
+    },
+    RemoveTransition {
+        transition_id: Id,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -522,10 +537,14 @@ impl Project {
         }
         shift_keyframes(&mut right, offset);
         let new_id = right.id;
-        let clips = &mut self.track_mut(pos).clips;
-        clips[ci].duration = offset;
-        clips[ci].source_in = left_in;
-        clips.insert(ci + 1, right);
+        let track = self.track_mut(pos);
+        track.clips[ci].duration = offset;
+        track.clips[ci].source_in = left_in;
+        track.clips.insert(ci + 1, right);
+        // La transition de la fin du clip passe à sa moitié droite.
+        for t in track.transitions.iter_mut().filter(|t| t.left == id) {
+            t.left = new_id;
+        }
         Ok(new_id)
     }
 
@@ -559,7 +578,87 @@ impl Project {
     pub(crate) fn apply(&mut self, cmd: &Command) -> Res<Vec<Id>> {
         let ids = self.apply_one(cmd)?;
         self.tidy_links();
+        self.tidy_transitions()?;
         Ok(ids)
+    }
+
+    /// Retire les transitions dont les clips ne se touchent plus, puis vérifie
+    /// les autres : une commande qui en rendrait une impossible est refusée.
+    fn tidy_transitions(&mut self) -> Res<()> {
+        for si in 0..self.sequences.len() {
+            for ti in 0..self.sequences[si].tracks.len() {
+                let Track { clips, transitions, .. } = &mut self.sequences[si].tracks[ti];
+                if transitions.is_empty() {
+                    continue;
+                }
+                transitions.retain(|t| {
+                    let i = clips.iter().position(|c| c.id == t.left);
+                    i.is_some_and(|i| clips.get(i + 1).is_some_and(|r| r.id == t.right && r.start == clips[i].end()))
+                });
+                self.check_transitions((si, ti))?;
+            }
+        }
+        Ok(())
+    }
+
+    fn check_transitions(&self, pos: Pos) -> Res<()> {
+        let track = self.track(pos);
+        let clip = |id: Id| track.clips.iter().find(|c| c.id == id);
+        for t in &track.transitions {
+            let (Some(left), Some(right)) = (clip(t.left), clip(t.right)) else { continue };
+            // Chaque clip doit contenir la part de ses transitions, à ses deux bords.
+            for c in [left, right] {
+                let used = track.transitions.iter().fold(Time::ZERO, |sum, o| {
+                    sum + if o.left == c.id {
+                        o.before()
+                    } else if o.right == c.id {
+                        o.after()
+                    } else {
+                        Time::ZERO
+                    }
+                });
+                if used > c.duration {
+                    return err(format!(
+                        "le clip {} ({:.3}s) est trop court pour la transition {} ({:.3}s) : raccourcis-la",
+                        c.id,
+                        c.duration.as_secs(),
+                        t.id,
+                        t.duration.as_secs()
+                    ));
+                }
+            }
+            if !self.has_handles(pos, left, Time::ZERO, t.after())? {
+                return err(format!(
+                    "la source du clip {} n'a pas assez de contenu après sa fin pour la transition {} : \
+                     raccourcis-la, ou place-la avant la coupe (`align` = \"end_at_cut\")",
+                    left.id, t.id
+                ));
+            }
+            if !self.has_handles(pos, right, t.before(), Time::ZERO)? {
+                return err(format!(
+                    "la source du clip {} n'a pas assez de contenu avant son début pour la transition {} : \
+                     raccourcis-la, ou place-la après la coupe (`align` = \"start_at_cut\")",
+                    right.id, t.id
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    /// La source du clip a-t-elle du contenu `before` avant son début et
+    /// `after` après sa fin (en temps de timeline) ?
+    fn has_handles(&self, pos: Pos, clip: &Clip, before: Time, after: Time) -> Res<bool> {
+        let info = self.source_info(clip.source)?;
+        if !info.timed {
+            return Ok(true);
+        }
+        let s = clip.speed;
+        // Source demandée avant `source_in` et après la fin de la plage ; à l'envers,
+        // le début du clip correspond à la fin de la plage.
+        let (pre, post) =
+            if s.is_reversed() { (s.scale(after), s.scale(before)) } else { (s.scale(before), s.scale(after)) };
+        let past_end = |total: Time| clip.source_in + clip.span() + post > total + self.fps(pos).frame();
+        Ok(clip.source_in - pre >= Time::ZERO && !info.limit.is_some_and(past_end))
     }
 
     fn apply_one(&mut self, cmd: &Command) -> Res<Vec<Id>> {
@@ -684,7 +783,15 @@ impl Project {
                     let n = tracks.iter().filter(|t| t.kind == *kind).count() + 1;
                     format!("{}{n}", if *kind == TrackKind::Video { "V" } else { "A" })
                 });
-                tracks.push(Track { id, name, kind: *kind, muted: false, locked: false, clips: Vec::new() });
+                tracks.push(Track {
+                    id,
+                    name,
+                    kind: *kind,
+                    muted: false,
+                    locked: false,
+                    clips: Vec::new(),
+                    transitions: Vec::new(),
+                });
                 Ok(vec![id])
             }
 
@@ -975,6 +1082,59 @@ impl Project {
                     }
                 }
                 Ok(vec![])
+            }
+
+            Command::AddTransition { clip_id, kind, duration, align, params } => {
+                if kind.trim().is_empty() {
+                    return err("nom de transition vide");
+                }
+                for value in params.values() {
+                    value.check().map_err(EditError)?;
+                }
+                let (pos, ci) = self.locate_clip(*clip_id)?;
+                let duration = self.fps(pos).snap(*duration);
+                if duration <= Time::ZERO {
+                    return err("une transition dure au moins une image");
+                }
+                let track = self.track(pos);
+                let end = track.clips[ci].end();
+                let Some(right) = track.clips.get(ci + 1).filter(|c| c.start == end).map(|c| c.id) else {
+                    return err(format!(
+                        "aucun clip ne suit le clip {clip_id} bord à bord : une transition se pose sur la coupe \
+                         entre deux clips qui se touchent"
+                    ));
+                };
+                if let Some(t) = track.transitions.iter().find(|t| t.left == *clip_id) {
+                    return err(format!(
+                        "la coupe après le clip {clip_id} a déjà la transition {} : retire-la d'abord",
+                        t.id
+                    ));
+                }
+                // Poignées et place dans les clips : vérifiées par `check_transitions`.
+                let id = self.alloc();
+                self.track_mut(pos).transitions.push(Transition {
+                    id,
+                    kind: kind.clone(),
+                    left: *clip_id,
+                    right,
+                    duration,
+                    align: *align,
+                    params: params.clone(),
+                });
+                Ok(vec![id])
+            }
+
+            Command::RemoveTransition { transition_id } => {
+                for track in self.sequences.iter_mut().flat_map(|s| &mut s.tracks) {
+                    if let Some(i) = track.transitions.iter().position(|t| t.id == *transition_id) {
+                        if track.locked {
+                            return err(format!("piste {} verrouillée", track.id));
+                        }
+                        track.transitions.remove(i);
+                        return Ok(vec![]);
+                    }
+                }
+                err(format!("transition {transition_id} introuvable"))
             }
 
             Command::SetClipProp { clip_id, name, value } => {

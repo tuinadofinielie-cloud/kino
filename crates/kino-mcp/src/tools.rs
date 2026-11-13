@@ -28,6 +28,8 @@ const COMMANDS: &[&str] = &[
     "set_clip_speed",
     "link_clips",
     "unlink_clips",
+    "add_transition",
+    "remove_transition",
 ];
 
 /// Une ligne par propriété de clip, tirée de la table du cœur.
@@ -367,13 +369,45 @@ pub fn list() -> Vec<Value> {
             json!({ "clip_id": id("Clip"), "prop": prop_name, "time": secs("Instant de la clé, relatif au début du clip") }),
             &["clip_id", "prop", "time"],
         ),
+        tool(
+            "add_transition",
+            "Pose une transition sur la coupe entre `clip_id` et le clip qui le suit bord à bord sur la même piste. \
+             Noms usuels : cross_dissolve (fondu enchaîné), dip_to_black, dip_to_white, wipe, slide en vidéo ; \
+             crossfade en audio. Pendant la transition, chaque clip montre du contenu de sa source au-delà de son \
+             bord : à cheval sur la coupe (`center`, par défaut), il en faut après la fin du clip de gauche et \
+             avant le début de celui de droite ; `start_at_cut` ne demande que le premier, `end_at_cut` que le \
+             second. La transition disparaît d'elle-même si les deux clips ne se touchent plus ; une coupe dans \
+             le clip de gauche la reporte sur sa moitié droite. Renvoie l'identifiant de la transition.",
+            json!({
+                "clip_id": id("Clip à gauche de la coupe"),
+                "kind": { "type": "string", "description": "Nom de la transition, ex. cross_dissolve" },
+                "duration": secs("Durée totale"),
+                "align": {
+                    "type": "string",
+                    "enum": ["center", "start_at_cut", "end_at_cut"],
+                    "description": "Place par rapport à la coupe ; center par défaut",
+                },
+                "params": {
+                    "type": "object",
+                    "additionalProperties": value("Valeur du paramètre"),
+                    "description": "Réglages propres à la transition, ex. {\"angle\": 45} pour un volet",
+                },
+            }),
+            &["clip_id", "kind", "duration"],
+        ),
+        tool(
+            "remove_transition",
+            "Retire une transition (les clips restent en coupe franche).",
+            json!({ "transition_id": id("Transition") }),
+            &["transition_id"],
+        ),
     ];
     debug_assert!(command_tools.iter().all(|t| is_command(t["name"].as_str().unwrap())));
     debug_assert_eq!(command_tools.len(), COMMANDS.len());
 
     let mut tools = vec![tool(
         "get_project",
-        "Renvoie tout le projet : médias, séquences (réglages, pistes, clips, effets) avec leurs identifiants, \
+        "Renvoie tout le projet : médias, séquences (réglages, pistes, clips, effets, transitions) avec leurs identifiants, \
          et la durée de chaque séquence.",
         none.clone(),
         &[],
