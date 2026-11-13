@@ -38,6 +38,11 @@ Ce que le modèle sait déjà faire :
   (autre séquence comprise) un clip tel que `get_project` le donne, entièrement revérifié.
 - **Projet portable** : les médias rangés sous le dossier du projet sont enregistrés en chemin relatif ;
   `relink_media` reconnecte un fichier déplacé, et `get_project` signale les médias introuvables.
+- **Effets** (`list_effects`, `add_effect`) : dix effets intégrés et trois transitions, chacun décrit par son
+  manifeste (paramètres, types, bornes) ; un nom inconnu ou une valeur hors bornes est refusé. D'autres effets
+  se chargent depuis un dossier (`--effects`), voir `docs/EFFETS.md`.
+- **Rendu d'une image** (`render_frame`) : compose une séquence à un instant sur la carte graphique et l'écrit
+  en PNG, pour que l'agent (ou l'humain) vérifie le résultat ; `scale` pour un aperçu réduit.
 - **Paramètres typés** : un paramètre d'effet est un nombre, un booléen, un texte, un point
   `{"x": 960, "y": 540}` ou une couleur `{"r": 1, "g": 0.5, "b": 0, "a": 1}`.
 - **Images clés** sur les nombres, les points et les couleurs, avec quatre transitions : `hold`, `linear`,
@@ -77,6 +82,8 @@ Puis demande par exemple : « importe intro.mp4, pose-le sur une piste vidéo et
 donner le chemin. Une vidéo sans son est refusée sur une piste audio.
 
 Tout autre client MCP fonctionne pareil : la commande à lancer est `kino-mcp.exe --project ... --skills ...`.
+`--effects dossier` (répétable) ajoute des effets écrits à la main ; ceux qui sont invalides sont signalés au
+lancement et dans `list_effects`.
 
 ## Skills
 

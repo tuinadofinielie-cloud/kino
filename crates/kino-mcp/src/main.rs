@@ -4,35 +4,46 @@
 //! agent compatible MCP (Claude Code, Codex, Gemini CLI...) peut donc monter
 //! un projet. Le nom d'un outil est le `type` de la commande correspondante.
 
-use kino_core::{Command, Editor, MediaKind, Project};
+use kino_core::{Command, Editor, MediaKind, Project, Time};
+use kino_render::{EffectRegistry, Gpu, MediaFrames};
 use serde_json::{json, Value};
 use std::io::{self, BufRead, Write};
 use std::path::{Path, PathBuf};
 
+mod effects;
 mod tools;
 
 const INSTRUCTIONS: &str = "Kino est un logiciel de montage vidéo. Appelle `get_project` pour voir l'état \
 (séquences, pistes, clips, identifiants) avant de modifier. Un projet contient une ou plusieurs \
 séquences (des timelines) ; la première est la séquence principale. Tous les temps sont en secondes et alignés sur la grille \
 d'images. Pour plusieurs modifications liées, utilise `batch` (tout ou rien, un seul undo). \
-`list_skills` donne les guides .md du projet : lis ceux qui concernent la tâche avant de monter.";
+`list_skills` donne les guides .md du projet : lis ceux qui concernent la tâche avant de monter. \
+`list_effects` donne les effets et transitions avec leurs paramètres ; `render_frame` écrit une image \
+PNG de la séquence à un instant, pour vérifier le résultat.";
 
 struct Server {
     editor: Editor,
     project_path: PathBuf,
     skills_dir: PathBuf,
+    effects: EffectRegistry,
+    effect_problems: Vec<String>,
+    /// Ouverte au premier rendu seulement : la plupart des sessions n'en ont pas besoin.
+    gpu: Option<Gpu>,
+    frames: MediaFrames,
 }
 
 fn main() {
     let mut project_path = PathBuf::from("project.kino");
     let mut skills_dir = PathBuf::from("skills");
+    let mut effect_dirs = Vec::new();
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         match (arg.as_str(), args.next()) {
             ("--project", Some(v)) => project_path = PathBuf::from(v),
             ("--skills", Some(v)) => skills_dir = PathBuf::from(v),
+            ("--effects", Some(v)) => effect_dirs.push(PathBuf::from(v)),
             _ => {
-                eprintln!("usage : kino-mcp [--project fichier.kino] [--skills dossier]");
+                eprintln!("usage : kino-mcp [--project fichier.kino] [--skills dossier] [--effects dossier]…");
                 std::process::exit(2);
             }
         }
@@ -51,7 +62,13 @@ fn main() {
         Editor::new(Project::new(name))
     };
 
-    let mut server = Server { editor, project_path, skills_dir };
+    let dirs: Vec<&Path> = effect_dirs.iter().map(PathBuf::as_path).collect();
+    let (effects, effect_problems) = EffectRegistry::load(&dirs);
+    for problem in &effect_problems {
+        eprintln!("{problem}");
+    }
+    let frames = MediaFrames::new(512 << 20);
+    let mut server = Server { editor, project_path, skills_dir, effects, effect_problems, gpu: None, frames };
     let stdin = io::stdin();
     let mut stdout = io::stdout();
     // stdout est réservé au protocole ; les messages humains vont sur stderr.
@@ -127,11 +144,16 @@ impl Server {
                 for (i, item) in items.iter().enumerate() {
                     let cmd = serde_json::from_value::<Command>(item.clone())
                         .map_err(|e| format!("commande n°{} invalide : {e}", i + 1))?;
-                    commands.push(analyse(cmd, self.editor.project())?);
+                    let cmd = analyse(cmd, self.editor.project())?;
+                    effects::check(&cmd, self.editor.project(), &self.effects)
+                        .map_err(|e| format!("commande n°{} : {e}", i + 1))?;
+                    commands.push(cmd);
                 }
                 self.run(&commands)
             }
             "list_skills" => Ok(json!({ "skills": self.list_skills() })),
+            "list_effects" => Ok(effects::describe(&self.effects, &self.effect_problems)),
+            "render_frame" => self.render_frame(&args),
             "read_skill" => {
                 let skill = args.get("name").and_then(Value::as_str).ok_or("`name` requis")?;
                 self.read_skill(skill).map(|text| json!({ "name": skill, "content": text }))
@@ -142,6 +164,7 @@ impl Server {
                 map.insert("type".into(), json!(name));
                 let cmd = serde_json::from_value::<Command>(args).map_err(|e| format!("arguments invalides : {e}"))?;
                 let cmd = analyse(cmd, self.editor.project())?;
+                effects::check(&cmd, self.editor.project(), &self.effects)?;
                 self.run(&[cmd])
             }
             _ => Err(format!("outil inconnu : {name}")),
@@ -168,6 +191,59 @@ impl Server {
 
     fn save(&self) -> Result<(), String> {
         self.editor.save(&self.project_path).map_err(|e| format!("modification faite mais sauvegarde impossible : {e}"))
+    }
+
+    /// Compose la séquence à un instant et l'écrit en PNG.
+    fn render_frame(&mut self, args: &Value) -> Result<Value, String> {
+        let project = self.editor.project();
+        let sequence = match args.get("sequence_id") {
+            None | Some(Value::Null) => project.main(),
+            Some(id) => {
+                let id = id.as_u64().ok_or("`sequence_id` doit être un entier")?;
+                project.sequence(id).ok_or(format!("séquence {id} introuvable"))?
+            }
+        };
+        let secs = args.get("time").and_then(Value::as_f64).ok_or("`time` (secondes) requis")?;
+        if !(secs.is_finite() && secs >= 0.0) {
+            return Err("`time` doit être un nombre de secondes positif".into());
+        }
+        let at = sequence.settings.fps.snap(Time::from_secs(secs));
+        let scale = match args.get("scale") {
+            None | Some(Value::Null) => 1.0,
+            Some(v) => v.as_f64().ok_or("`scale` doit être un nombre")?,
+        };
+        let path = match args.get("path").and_then(Value::as_str) {
+            Some(p) => PathBuf::from(absolute(p.to_string())),
+            None => std::env::temp_dir().join("kino-rendus").join(format!(
+                "sequence-{}-{:.3}s.png",
+                sequence.id,
+                at.as_secs()
+            )),
+        };
+        if path.extension().and_then(|e| e.to_str()).map(str::to_lowercase).as_deref() != Some("png") {
+            return Err("`path` doit finir par .png".into());
+        }
+        if self.gpu.is_none() {
+            self.gpu = Some(Gpu::new().map_err(|e| e.to_string())?);
+        }
+        let gpu = self.gpu.as_ref().expect("ouverte juste avant");
+        let id = sequence.id;
+        let rendered = kino_render::render_sequence(gpu, project, &self.effects, id, at, scale, &mut self.frames)
+            .map_err(|e| e.to_string())?;
+        let frame = rendered.image.download(gpu).map_err(|e| e.to_string())?;
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir).map_err(|e| format!("dossier {} impossible à créer : {e}", dir.display()))?;
+        }
+        kino_render::write_png(&path, &frame).map_err(|e| e.to_string())?;
+        Ok(json!({
+            "path": path.to_string_lossy(),
+            "sequence_id": id,
+            "time": at,
+            "width": frame.width,
+            "height": frame.height,
+            "warnings": rendered.warnings,
+            "adapter": gpu.adapter(),
+        }))
     }
 
     fn list_skills(&self) -> Vec<Value> {

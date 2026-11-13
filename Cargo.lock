@@ -386,6 +386,7 @@ version = "0.1.0"
 dependencies = [
  "kino-core",
  "kino-media",
+ "kino-render",
  "serde",
  "serde_json",
 ]

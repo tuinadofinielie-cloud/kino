@@ -307,3 +307,21 @@ Les plus récentes en bas.
 - **Écarté** : flou en une passe (coût au carré du rayon) ; flou en boîte répété (moins juste, artefacts) ;
   inversion en linéaire.
 - **Retour arrière** : supprimer les dossiers d'effets ; `passes` est sans effet pour les autres.
+
+## 2026-11-13 : effets et rendu côté agents (2b.6)
+- **Choix** : outils MCP `list_effects` (effets et transitions, paramètres avec type, défaut, bornes, choix,
+  `pixels` ; et les effets refusés au chargement) et `render_frame` (`time`, `sequence_id`, `scale`, `path` ;
+  écrit un PNG, renvoie chemin, taille, avertissements et carte utilisée). Par défaut le PNG va dans le dossier
+  temporaire (`kino-rendus/`) : rien n'est écrit à côté du projet sans qu'on le demande. L'instant est aligné sur
+  la grille d'images. La carte n'est ouverte qu'au premier rendu ; un cache d'images de 512 Mo sert entre deux rendus.
+- **Vérification contre les manifestes** dans `kino-mcp` (le cœur ne connaît pas les manifestes, règle 3) :
+  `add_effect` (nom d'effet, paramètres), `add_transition` (nom de transition, paramètres), `set_param` et
+  `set_keyframe` (paramètre de l'effet visé). Les messages donnent la liste des noms possibles, ou l'outil à
+  utiliser quand on confond effet et transition. Seules les pistes vidéo sont vérifiées : les effets et la
+  transition `crossfade` audio viendront avec le moteur audio. Un effet du projet absent du registre (dossier
+  d'effets manquant) reste modifiable sans vérification ; une commande visant un effet créé dans le même lot passe
+  aussi (il n'existe pas encore) : le rendu remplacera une valeur fausse par le défaut, avec un avertissement.
+- **Option** `--effects dossier` (répétable) ; les problèmes de chargement vont sur stderr et dans `list_effects`.
+- **Écarté** : renvoyer l'image en base64 dans la réponse (lourd pour le contexte des agents ; un chemin suffit
+  aux clients qui savent lire un fichier) ; ouvrir la carte au lancement (lent et inutile sans rendu).
+- **Retour arrière** : `crates/kino-mcp/src/effects.rs`, les deux outils dans `main.rs` et `tools.rs`.

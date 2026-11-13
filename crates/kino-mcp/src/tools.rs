@@ -314,7 +314,9 @@ pub fn list() -> Vec<Value> {
         ),
         tool(
             "add_effect",
-            "Ajoute un effet à un clip. Renvoie l'identifiant de l'effet.",
+            "Ajoute un effet à un clip d'une piste vidéo (ou à un calque d'effets, qui l'applique à tout ce qui est \
+             dessous). Les effets d'un clip s'enchaînent dans l'ordre d'ajout. Noms, paramètres, types et bornes : \
+             `list_effects` ; un nom inconnu ou une valeur hors bornes est refusé. Renvoie l'identifiant de l'effet.",
             json!({
                 "clip_id": id("Clip"),
                 "kind": { "type": "string", "description": "Nom de l'effet, ex. gaussian_blur" },
@@ -450,8 +452,8 @@ pub fn list() -> Vec<Value> {
         tool(
             "add_transition",
             "Pose une transition sur la coupe entre `clip_id` et le clip qui le suit bord à bord sur la même piste. \
-             Noms usuels : cross_dissolve (fondu enchaîné), dip_to_black, dip_to_white, wipe, slide en vidéo ; \
-             crossfade en audio. Pendant la transition, chaque clip montre du contenu de sa source au-delà de son \
+             En vidéo, le nom doit être une transition de `list_effects` (ex. cross_dissolve, dip_to_black, \
+             dip_to_white) ; en audio : crossfade. Pendant la transition, chaque clip montre du contenu de sa source au-delà de son \
              bord : à cheval sur la coupe (`center`, par défaut), il en faut après la fin du clip de gauche et \
              avant le début de celui de droite ; `start_at_cut` ne demande que le premier, `end_at_cut` que le \
              second. La transition disparaît d'elle-même si les deux clips ne se touchent plus ; une coupe dans \
@@ -529,8 +531,29 @@ pub fn list() -> Vec<Value> {
         ),
         tool("undo", "Annule la dernière modification.", none.clone(), &[]),
         tool("redo", "Rétablit la dernière modification annulée.", none.clone(), &[]),
-        tool("list_skills", "Liste les guides .md du projet (styles de montage, recettes d'effets).", none, &[]),
+        tool("list_skills", "Liste les guides .md du projet (styles de montage, recettes d'effets).", none.clone(), &[]),
         tool("read_skill", "Lit un guide .md.", json!({ "name": { "type": "string" } }), &["name"]),
+        tool(
+            "list_effects",
+            "Liste les effets (pour add_effect) et les transitions (pour add_transition) : nom, description, \
+             paramètres avec type, défaut, bornes et choix possibles. `pixels: true` = valeur en pixels de la \
+             séquence. `problems` : effets refusés au chargement, et pourquoi.",
+            none,
+            &[],
+        ),
+        tool(
+            "render_frame",
+            "Compose l'image d'une séquence à un instant (pistes, effets, transitions) et l'écrit en PNG ; \
+             renvoie son chemin, sa taille et les avertissements (média illisible, effet inconnu…). Sert à \
+             vérifier le résultat d'un montage en regardant l'image.",
+            json!({
+                "time": secs("Instant sur la timeline, aligné sur la grille d'images"),
+                "sequence_id": id("Séquence ; par défaut la séquence principale"),
+                "scale": { "type": "number", "description": "Réduction de l'image (0,5 = moitié de côté) ; 1 par défaut, de 0 à 4" },
+                "path": { "type": "string", "description": "Fichier .png à écrire ; par défaut dans le dossier temporaire" },
+            }),
+            &["time"],
+        ),
     ]);
     tools
 }

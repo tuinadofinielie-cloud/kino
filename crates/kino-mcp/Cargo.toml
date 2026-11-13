@@ -6,5 +6,6 @@ edition.workspace = true
 [dependencies]
 kino-core = { path = "../kino-core" }
 kino-media = { path = "../kino-media" }
+kino-render = { path = "../kino-render" }
 serde.workspace = true
 serde_json.workspace = true
