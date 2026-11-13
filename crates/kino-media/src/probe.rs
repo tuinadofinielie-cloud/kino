@@ -19,6 +19,39 @@ pub struct MediaInfo {
     pub fps: Option<Fps>,
     /// Canaux du premier flux son ; `None` s'il n'y a pas de son.
     pub audio_channels: Option<u16>,
+    /// Codage des couleurs de l'image ; `None` pour un son.
+    pub color: Option<ColorInfo>,
+}
+
+/// Formule qui relie le YUV stocké au RGB affiché.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ColorMatrix {
+    /// Définition standard, et photos JPEG.
+    Bt601,
+    /// HD et la plupart des vidéos actuelles.
+    Bt709,
+    /// UHD, HDR.
+    Bt2020,
+}
+
+impl ColorMatrix {
+    /// Nom attendu par le filtre `scale` de ffmpeg.
+    pub fn ffmpeg_name(self) -> &'static str {
+        match self {
+            ColorMatrix::Bt601 => "bt601",
+            ColorMatrix::Bt709 => "bt709",
+            ColorMatrix::Bt2020 => "bt2020",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ColorInfo {
+    pub matrix: ColorMatrix,
+    /// Plage pleine (0–255) ; sinon limitée (16–235), le cas des vidéos.
+    pub full_range: bool,
+    /// Le fichier l'indique ; sinon c'est une déduction (taille, format).
+    pub tagged: bool,
 }
 
 impl MediaInfo {
@@ -98,7 +131,45 @@ fn parse(json: &Value) -> Result<MediaInfo, String> {
         _ => None,
     };
 
-    Ok(MediaInfo { kind, duration, width, height, fps, audio_channels })
+    let color = video.map(|v| color_info(v, kind));
+    Ok(MediaInfo { kind, duration, width, height, fps, audio_channels, color })
+}
+
+/// Codage des couleurs annoncé par le flux, ou déduit comme le font les
+/// lecteurs courants : sans étiquette, ffmpeg suppose BT.601, ce qui fausse
+/// les couleurs d'une vidéo HD (presque toujours en BT.709).
+fn color_info(stream: &Value, kind: MediaKind) -> ColorInfo {
+    let text = |key: &str| stream.get(key).and_then(Value::as_str).unwrap_or("");
+    let pix_fmt = text("pix_fmt");
+    let announced = match text("color_space") {
+        "bt709" => Some(ColorMatrix::Bt709),
+        "bt470bg" | "smpte170m" | "bt601" | "fcc" => Some(ColorMatrix::Bt601),
+        "bt2020nc" | "bt2020c" => Some(ColorMatrix::Bt2020),
+        _ => None,
+    };
+    let range = match text("color_range") {
+        "pc" => Some(true),
+        "tv" => Some(false),
+        _ => None,
+    };
+    let width = dimension(stream.get("width")).unwrap_or(0);
+    let height = dimension(stream.get("height")).unwrap_or(0);
+    // Même règle que mpv : au-delà de la définition standard, c'est de la HD.
+    let guessed = if kind == MediaKind::Video && (width >= 1280 || height > 576) {
+        ColorMatrix::Bt709
+    } else {
+        ColorMatrix::Bt601
+    };
+    // Formats RGB ou JPEG (« yuvj… ») : plage pleine.
+    let rgb = ["rgb", "bgr", "gbr", "argb", "abgr", "rgba", "bgra", "gray", "pal8", "ya"]
+        .iter()
+        .any(|p| pix_fmt.starts_with(p));
+    let full_by_format = rgb || pix_fmt.starts_with("yuvj") || kind == MediaKind::Image;
+    ColorInfo {
+        matrix: announced.unwrap_or(guessed),
+        full_range: range.unwrap_or(full_by_format),
+        tagged: announced.is_some(),
+    }
 }
 
 /// ffprobe écrit les nombres sous forme de texte (« 2.000000 »).
@@ -160,6 +231,39 @@ mod tests {
         .unwrap();
         assert_eq!((info.width, info.height), (Some(1080), Some(1920)));
         assert_eq!(info.fps, Some(Fps::new(30000, 1001)));
+    }
+
+    #[test]
+    fn color_is_read_or_guessed() {
+        let video = |extra: serde_json::Value| {
+            let mut s = json!({ "codec_type": "video", "width": 1920, "height": 1080, "avg_frame_rate": "25/1",
+                                "pix_fmt": "yuv420p" });
+            s.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+            parse(&json!({ "format": { "format_name": "mov,mp4", "duration": "1" }, "streams": [s] }))
+                .unwrap()
+                .color
+                .unwrap()
+        };
+        let c = video(json!({}));
+        assert_eq!((c.matrix, c.full_range, c.tagged), (ColorMatrix::Bt709, false, false));
+        let c = video(json!({ "width": 720, "height": 576 }));
+        assert_eq!(c.matrix, ColorMatrix::Bt601);
+        let c = video(json!({ "color_space": "bt470bg", "color_range": "pc" }));
+        assert_eq!((c.matrix, c.full_range, c.tagged), (ColorMatrix::Bt601, true, true));
+        let c = video(json!({ "color_space": "bt2020nc" }));
+        assert_eq!(c.matrix, ColorMatrix::Bt2020);
+        assert!(video(json!({ "pix_fmt": "yuvj420p" })).full_range);
+        // Une grande photo JPEG sans étiquette reste en BT.601, plage pleine.
+        let photo = parse(&json!({ "format": { "format_name": "image2" },
+            "streams": [{ "codec_type": "video", "width": 4000, "height": 3000, "pix_fmt": "yuvj444p" }] }))
+        .unwrap();
+        let c = photo.color.unwrap();
+        assert_eq!((c.matrix, c.full_range), (ColorMatrix::Bt601, true));
+        // Un son n'a pas de couleurs.
+        let tone = parse(&json!({ "format": { "format_name": "wav", "duration": "1" },
+            "streams": [{ "codec_type": "audio", "channels": 1 }] }))
+        .unwrap();
+        assert_eq!(tone.color, None);
     }
 
     #[test]

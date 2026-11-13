@@ -30,13 +30,22 @@ Risque principal : la réécriture de `command.rs`. Parade : les 17 tests exista
 
 ## 2b. Rendu (`kino-render`)
 
-À détailler au début de 2b, après vérification des crates (wgpu, bytemuck, pollster, png) et de la
-carte graphique disponible. Grandes étapes prévues :
+Vérifié le 2026-11-13 : carte NVIDIA Quadro P1000 (4 Go, DX12 et Vulkan) ; FFmpeg 9.0.2 (Gyan « full ») ;
+crates wgpu 30.0.2, naga 30.0.2, bytemuck 1.25, pollster 1.0, png 0.18 (licences MIT/Apache/Zlib).
+Chaque étape = un commit, barrière verte.
 
-1. `kino-media` : espace de couleur lu par ffprobe, BT.709 par défaut en HD, test.
-2. Socle wgpu hors écran : textures RGBA16F, lumière linéaire, alpha prémultiplié, sortie PNG, comparaison avec tolérance.
-3. Composition d'une séquence : calques, propriétés de clip, modes de fusion, générateurs, séquences imbriquées, transitions, résolution d'aperçu.
-4. Registre d'effets : manifeste JSON + shader WGSL, dossiers intégré et utilisateur, validation naga.
-5. Les dix premiers effets, chacun avec son image de référence.
-6. Outils MCP `list_effects` et `render_frame` ; validation des paramètres d'effet contre le manifeste.
-7. Relecture du diff complet, README, étiquette `jalon-2`.
+| Étape | Contenu |
+|---|---|
+| 2b.1 | `kino-media` : espace de couleur lu par ffprobe (`MediaInfo.color` : matrice BT.601/709/2020, plage limitée ou pleine). Fichier non étiqueté : BT.709 en HD (largeur ≥ 1280 ou hauteur > 576), BT.601 sinon et pour les photos. Le décodage l'impose à ffmpeg au lieu de son défaut BT.601. Test : vidéo HD non étiquetée codée en BT.709, couleur retrouvée à ±4. |
+| 2b.2 | Crate `kino-render`, socle wgpu hors écran : appareil sans fenêtre (adaptateur logiciel en secours), envoi d'une `Frame` en texture RGBA16F linéaire prémultipliée, relecture en RGBA8 sRGB, écriture PNG. Tests : aller-retour à ±1, conversion sRGB ↔ linéaire. |
+| 2b.3 | Composition d'une séquence à un instant : pistes vidéo de bas en haut, propriétés de clip (position, échelle, rotation, ancrage, opacité), huit modes de fusion, générateur couleur unie, calque d'effets, séquences imbriquées, transitions (fondu enchaîné, passage par le noir ou le blanc), résolution d'aperçu. Tests sur images de synthèse, valeurs de pixels calculées à la main. |
+| 2b.4 | Registre d'effets : un dossier par effet (`effect.json` + `shader.wgsl`), dossier intégré et dossier utilisateur, validation naga au chargement, paramètres typés (type, défaut, bornes) ; un effet invalide est signalé, pas fatal. |
+| 2b.5 | Dix premiers effets (flou gaussien, luminosité/contraste, saturation, teinte, exposition, vignette, netteté, noir et blanc, inversion, recadrage), chacun avec son image de référence et son test. |
+| 2b.6 | Outils MCP `list_effects` et `render_frame` (écrit un PNG, renvoie son chemin) ; `add_effect` et `set_param` vérifiés contre le manifeste de l'effet ; noms de transition vérifiés. |
+| 2b.7 | Relecture du diff complet du jalon, README, format 2 figé, étiquette `jalon-2`. |
+
+Choix structurants prévus (détail dans `DECISIONS.md` à chaque étape) :
+- Calcul en lumière linéaire, alpha prémultiplié, textures RGBA16F ; conversion sRGB à l'entrée et à la sortie.
+- Gamut : BT.709 = sRGB ; une source BT.2020 est décodée sans conversion de gamut (couleurs ternes, signalé), la
+  vraie gestion HDR est hors jalon.
+- Pas de texte dessiné avant le jalon 6 : un générateur texte rend une image transparente.

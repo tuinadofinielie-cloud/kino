@@ -199,3 +199,17 @@ Les plus récentes en bas.
 - **Historique plafonné** : `UNDO_LIMIT` = 200 étapes. Chaque étape est une copie entière du projet ; sans
   plafond, un agent qui enchaîne des milliers de commandes fait grossir la mémoire sans limite. Retour arrière :
   changer la constante dans `editor.rs`.
+
+## 2026-11-13 : espace de couleur des médias (2b.1)
+- **Constat** : sans étiquette de couleur dans le fichier, ffmpeg convertit le YUV en RGB avec la formule BT.601 ;
+  une vidéo HD (presque toujours BT.709) sortait faussée de 14 niveaux sur le rouge (mesuré : 194/49/32 au lieu
+  de 208/64/32).
+- **Choix** : `MediaInfo.color` (matrice BT.601/709/2020, plage pleine ou limitée, étiquetée ou déduite). Sans
+  étiquette : BT.709 si largeur ≥ 1280 ou hauteur > 576 (règle de mpv), BT.601 sinon et pour les photos (norme JFIF) ;
+  plage pleine pour les formats RGB, `yuvj…` et les images, limitée sinon. Le décodage impose la conversion à
+  ffmpeg, à la taille d'origine, puis redimensionne en RGB : faire les deux dans le même `scale` décale encore les
+  couleurs de quelques niveaux (mesuré : 202/59/24).
+- **Pas dans `kino-core`** : la couleur est un fait de décodage, relu par ffprobe par celui qui décode ; le modèle
+  de montage n'en a pas besoin. À reconsidérer si l'utilisateur doit pouvoir forcer l'espace d'un fichier mal étiqueté.
+- **Écarté** : laisser le défaut de ffmpeg ; déduire de la cadence ou du codec (moins fiable que la taille).
+- **Retour arrière** : `color_info` dans `probe.rs`, construction du filtre dans `frame.rs`.

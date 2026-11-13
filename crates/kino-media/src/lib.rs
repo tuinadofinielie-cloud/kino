@@ -15,5 +15,5 @@ mod tool;
 pub use audio::{audio, AudioBuffer};
 pub use cache::{CacheStats, FrameCache};
 pub use frame::{frame_at, Frame};
-pub use probe::{probe, MediaInfo};
+pub use probe::{probe, ColorInfo, ColorMatrix, MediaInfo};
 pub use tool::{ffmpeg, ffprobe, MediaError};

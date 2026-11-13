@@ -7,7 +7,7 @@ Logiciel de montage vidéo pensé pour les agents IA, en Rust.
 | Crate | Rôle |
 |---|---|
 | `kino-core` | Document de projet (séquences, pistes, clips, effets, images clés), commandes validées, undo/redo, sauvegarde `.kino` (JSON versionné : les anciens fichiers s'ouvrent toujours) |
-| `kino-media` | Lecture des médias via FFmpeg : infos d'un fichier, image à un instant donné (RGBA), son (f32), cache d'images |
+| `kino-media` | Lecture des médias via FFmpeg : infos d'un fichier, image à un instant donné (RGBA, couleurs converties selon l'espace BT.601/709/2020 du fichier, deviné s'il n'est pas indiqué), son (f32), cache d'images |
 | `kino-mcp` | Serveur MCP (stdio) qui expose ces commandes à n'importe quel agent |
 
 Pas encore là : aperçu/lecture/export, rendu des effets (wgpu), interface (egui), terminal intégré.

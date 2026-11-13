@@ -2,7 +2,7 @@ mod common;
 
 use common::{fixtures, H, W};
 use kino_core::{Fps, Time};
-use kino_media::{frame_at, probe, Frame, MediaError};
+use kino_media::{frame_at, probe, ColorMatrix, Frame, MediaError};
 
 fn at_frame(n: i64, fraction: f64) -> Time {
     Time(Fps::new(25, 1).frames_to_time(n).0 + Time::from_secs(fraction / 25.0).0)
@@ -102,4 +102,19 @@ fn bad_requests_are_refused() {
     assert!(invalid(frame_at(&f.lossless, &video, Time::ZERO, Some((0, 10)))));
     let sound = probe(&f.tone).unwrap();
     assert!(invalid(frame_at(&f.tone, &sound, Time::ZERO, None)));
+}
+
+#[test]
+fn untagged_hd_video_is_decoded_as_bt709() {
+    let path = &fixtures().hd_untagged;
+    let info = probe(path).unwrap();
+    let color = info.color.unwrap();
+    assert_eq!((color.matrix, color.full_range, color.tagged), (ColorMatrix::Bt709, false, false));
+    let frame = frame_at(path, &info, Time::ZERO, Some((64, 36))).unwrap();
+    let [r, g, b, a] = frame.pixel(32, 18);
+    // En BT.601 (le défaut de ffmpeg), on lirait environ (194, 49, 32).
+    for (got, want) in [(r, 208), (g, 64), (b, 32)] {
+        assert!(got.abs_diff(want) <= 4, "lu ({r}, {g}, {b}), attendu (208, 64, 32)");
+    }
+    assert_eq!(a, 255);
 }

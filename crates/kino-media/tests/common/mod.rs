@@ -23,6 +23,9 @@ pub struct Fixtures {
     pub still: PathBuf,
     /// WAV mono 44,1 kHz, 1 s, sinus à 440 Hz.
     pub tone: PathBuf,
+    /// H.264 1280×720, 5 images, codé en BT.709 mais sans le dire (comme
+    /// beaucoup de fichiers réels) : couleur unie (208, 64, 32).
+    pub hd_untagged: PathBuf,
 }
 
 pub fn fixtures() -> &'static Fixtures {
@@ -39,6 +42,7 @@ fn build() -> Fixtures {
         rotated: dir.join("rotated.mp4"),
         still: dir.join("still.png"),
         tone: dir.join("tone.wav"),
+        hd_untagged: dir.join("hd-untagged.mp4"),
     };
     let size = format!("{W}x{H}");
     ffmpeg(
@@ -83,6 +87,27 @@ fn build() -> Fixtures {
         &f.still,
     );
     ffmpeg(&["-f", "lavfi", "-i", "sine=frequency=440:sample_rate=44100:duration=1"], &f.tone);
+    let tagged = dir.join("hd-709.mp4");
+    ffmpeg(
+        &[
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=0xD04020:s=1280x720:r=25,format=rgb24",
+            "-frames:v",
+            "5",
+            "-vf",
+            "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p",
+            "-c:v",
+            "libx264",
+            "-crf",
+            "1",
+        ],
+        &tagged,
+    );
+    // On efface l'étiquette de couleur du flux, sans réencoder.
+    let strip = "h264_metadata=matrix_coefficients=2:colour_primaries=2:transfer_characteristics=2";
+    ffmpeg(&["-i", tagged.to_str().unwrap(), "-c", "copy", "-bsf:v", strip], &f.hd_untagged);
     f
 }
 

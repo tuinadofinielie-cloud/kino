@@ -110,9 +110,19 @@ fn decode(path: &Path, info: &MediaInfo, index: i64, size: Option<(u32, u32)>, w
     args.extend(["-i".into(), path.as_os_str().to_owned()]);
     // `V` majuscule : flux vidéo hors pochettes d'album.
     args.extend(["-map", "0:V:0", "-frames:v", "1"].map(OsString::from));
-    if size.is_some() {
-        args.extend(["-vf".into(), format!("scale={w}:{h}:flags=bicubic").into()]);
+    // Conversion en RGB avec la bonne formule de couleur (sans étiquette,
+    // ffmpeg supposerait BT.601), à la taille d'origine ; puis seulement le
+    // redimensionnement, en RGB. Faire les deux d'un coup décale les couleurs
+    // de quelques niveaux.
+    let mut filter = String::from("format=rgba");
+    if let Some(c) = info.color {
+        let range = if c.full_range { "pc" } else { "tv" };
+        filter = format!("scale=in_color_matrix={}:in_range={range}:out_range=pc,{filter}", c.matrix.ffmpeg_name());
     }
+    if size.is_some() {
+        filter += &format!(",scale={w}:{h}:flags=bicubic");
+    }
+    args.extend(["-vf".into(), filter.into()]);
     args.extend(["-f", "rawvideo", "-pix_fmt", "rgba", "pipe:1"].map(OsString::from));
 
     let pixels = tool::run("ffmpeg", &tool::ffmpeg(), &args, path)?;
