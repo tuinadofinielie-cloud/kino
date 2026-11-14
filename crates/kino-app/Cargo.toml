@@ -9,6 +9,7 @@ path = "src/main.rs"
 
 [dependencies]
 kino-core = { path = "../kino-core" }
+kino-media = { path = "../kino-media" }
 kino-render = { path = "../kino-render" }
 kino-session = { path = "../kino-session" }
 # Fenêtre et interface, dessinées par wgpu sur la carte déjà ouverte par kino-render. MIT/Apache-2.0.

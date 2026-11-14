@@ -3,7 +3,10 @@
 
 pub mod app;
 pub mod i18n;
+pub mod icons;
 pub mod log;
 pub mod theme;
+pub mod viewer;
+pub mod viewer_ui;
 
 pub use app::KinoApp;

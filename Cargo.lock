@@ -1614,6 +1614,7 @@ dependencies = [
  "egui-wgpu",
  "egui_kittest",
  "kino-core",
+ "kino-media",
  "kino-render",
  "kino-session",
  "tracing",

@@ -31,6 +31,7 @@ pub struct Gpu {
     name: String,
     pub(crate) upload: Pass,
     pub(crate) download: Pass,
+    pub(crate) display: Pass,
     pub(crate) composite: Pass,
     /// Lecture filtrée (bilinéaire), bords prolongés.
     pub(crate) sampler: wgpu::Sampler,
@@ -71,6 +72,7 @@ impl Gpu {
         let upload = Pass::new(&device, "upload", include_str!("shaders/upload.wgsl"));
         let download = Pass::new(&device, "download", include_str!("shaders/download.wgsl"));
         let composite = Pass::new(&device, "composite", include_str!("shaders/composite.wgsl"));
+        let display = Pass::new(&device, "display", include_str!("shaders/display.wgsl"));
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("bilinéaire"),
             mag_filter: wgpu::FilterMode::Linear,
@@ -91,6 +93,7 @@ impl Gpu {
             name: format!("{} ({:?})", info.name, info.backend),
             upload,
             download,
+            display,
             composite,
             sampler,
             effect_layout,

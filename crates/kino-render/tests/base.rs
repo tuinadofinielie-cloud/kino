@@ -97,3 +97,18 @@ fn png_roundtrip() {
     assert_eq!(back, src);
     assert!(read_png(std::path::Path::new("introuvable.png")).is_err());
 }
+
+#[test]
+fn display_image_is_opaque_over_black() {
+    // Rouge à moitié transparent, blanc opaque, rien.
+    let src = frame(3, 1, |x, _| [[255, 0, 0, 128], [255, 255, 255, 255], [90, 90, 90, 0]][x as usize]);
+    let display = Image::upload(gpu(), &src).unwrap().to_display(gpu());
+    let back = display.download(gpu()).unwrap();
+    // Moitié de rouge en lumière linéaire sur du noir : 0,5 → 188 en sRGB.
+    let red = &back.pixels[0..4];
+    assert!((red[0] as i32 - 188).abs() <= 1 && red[1] == 0 && red[2] == 0 && red[3] == 255, "{red:?}");
+    assert_eq!(&back.pixels[4..8], &[255, 255, 255, 255]);
+    assert_eq!(&back.pixels[8..12], &[0, 0, 0, 255]);
+    // Le format qu'egui attend de ses textures.
+    assert_eq!(display.view().texture().format(), kino_render::wgpu::TextureFormat::Rgba8Unorm);
+}

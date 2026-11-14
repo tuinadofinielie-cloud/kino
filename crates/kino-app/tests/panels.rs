@@ -9,15 +9,18 @@ use kino_app::{theme, KinoApp};
 use kino_core::*;
 use kino_session::{Options, Session};
 use std::collections::BTreeSet;
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
-fn gpu() -> &'static kino_render::Gpu {
-    static GPU: OnceLock<kino_render::Gpu> = OnceLock::new();
-    GPU.get_or_init(|| kino_render::Gpu::new().expect("le rendu a besoin d'une carte graphique ou du rendu logiciel"))
+fn gpu() -> Arc<kino_render::Gpu> {
+    static GPU: OnceLock<Arc<kino_render::Gpu>> = OnceLock::new();
+    Arc::clone(GPU.get_or_init(|| {
+        Arc::new(kino_render::Gpu::new().expect("le rendu a besoin d'une carte graphique ou du rendu logiciel"))
+    }))
 }
 
-/// Un projet de démonstration : deux médias, trois pistes, un clip.
+/// Un projet de démonstration : deux médias (absents du disque), trois
+/// pistes ; sur V2 une couleur unie de 0 à 4 s, sur V1 un clip vidéo de 4 à 8 s.
 fn project() -> Project {
     let mut editor = Editor::new(Project::new("Démo"));
     let video = |path: &str| Command::ImportMedia {
@@ -44,18 +47,32 @@ fn project() -> Project {
             media_id: Some(created[0]),
             source_sequence_id: None,
             generator: None,
-            start: Time::ZERO,
+            start: Time::from_secs(4.0),
             source_in: None,
             duration: Some(Time::from_secs(4.0)),
             audio_track_id: None,
         })
         .unwrap();
+    let solid = editor
+        .apply(Command::AddClip {
+            track_id: created[3],
+            media_id: None,
+            source_sequence_id: None,
+            generator: Some(Generator::Solid),
+            start: Time::ZERO,
+            source_in: None,
+            duration: Some(Time::from_secs(4.0)),
+            audio_track_id: None,
+        })
+        .unwrap()[0];
+    let color = Value::Color(Color { r: 0.9, g: 0.35, b: 0.1, a: 1.0 });
+    editor.apply(Command::SetClipProp { clip_id: solid, name: "color".into(), value: color }).unwrap();
     editor.project().clone()
 }
 
 fn harness(project: Project, lang: Lang) -> Harness<'static, KinoApp> {
     let (session, snapshot) = Session::new(project, None, Options::default());
-    let app = KinoApp::new(session, snapshot, "carte de test".into(), lang);
+    let app = KinoApp::new(session, snapshot, gpu(), None, lang).with_gpu_label("carte de test");
     let (instance, adapter, device, queue) = gpu().handles();
     Harness::builder()
         .with_size([1280.0, 800.0])
@@ -67,9 +84,9 @@ fn harness(project: Project, lang: Lang) -> Harness<'static, KinoApp> {
 /// Fait tourner l'interface jusqu'à ce que `done` soit vrai (la session répond
 /// depuis son propre fil).
 fn until(harness: &mut Harness<'_, KinoApp>, done: impl Fn(&KinoApp) -> bool) {
-    let deadline = Instant::now() + Duration::from_secs(5);
+    let deadline = Instant::now() + Duration::from_secs(10);
     while !done(harness.state()) {
-        assert!(Instant::now() < deadline, "la session n'a pas répondu");
+        assert!(Instant::now() < deadline, "pas de réponse du fil de la session ou de la visionneuse");
         std::thread::sleep(Duration::from_millis(10));
         harness.step();
     }
@@ -90,8 +107,14 @@ fn every_key_used_in_the_code_exists() {
     let mut used = 0;
     for entry in std::fs::read_dir(src).unwrap() {
         let code = std::fs::read_to_string(entry.unwrap().path()).unwrap();
-        for piece in code.split(".t(\"").skip(1) {
-            let key = &piece[..piece.find('"').unwrap()];
+        // `self.t("clé")` ou `t("clé")`, pas `fmt("…")` ni `set("…")`.
+        for (at, _) in code.match_indices("t(\"") {
+            let before = code[..at].chars().next_back().unwrap_or(' ');
+            if before.is_alphanumeric() || before == '_' {
+                continue;
+            }
+            let rest = &code[at + 3..];
+            let key = &rest[..rest.find('"').unwrap()];
             assert!(TEXTS.iter().any(|(k, _, _)| *k == key), "texte manquant dans i18n.rs : {key}");
             used += 1;
         }
@@ -104,11 +127,15 @@ fn every_key_used_in_the_code_exists() {
 #[test]
 fn the_panels_show_the_project() {
     let mut harness = harness(project(), Lang::Fr);
+    // L'image de la visionneuse arrive de son fil.
+    until(&mut harness, |app| app.viewer().shown().is_some());
     harness.run();
     for label in ["Bibliothèque", "Inspecteur", "Timeline", "plage.mp4", "foret.mp4", "V1", "V2", "A1"] {
         harness.get_by_label(label);
     }
-    harness.get_by_label("1 clips");
+    assert_eq!(harness.get_all_by_label("1 clips").count(), 2);
+    harness.get_by_label("00:00:00:00");
+    harness.get_by_label("/ 00:00:08:00");
     harness.snapshot_options("fenetre", &SnapshotOptions::new().threshold(1.0).max_failed_pixels(400));
 }
 

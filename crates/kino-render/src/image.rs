@@ -58,12 +58,57 @@ impl Image {
         Ok(Frame { width: self.width, height: self.height, pixels })
     }
 
+    /// L'image pour l'écran : sur fond noir, opaque, en sRGB 8 bits, sans
+    /// quitter la carte (voir [`DisplayImage`]).
+    pub fn to_display(&self, gpu: &Gpu) -> DisplayImage {
+        let usage =
+            wgpu::TextureUsages::STORAGE_BINDING | wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_SRC;
+        let texture = gpu.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("affichage"),
+            size: wgpu::Extent3d { width: self.width, height: self.height, depth_or_array_layers: 1 },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba8Unorm,
+            usage,
+            view_formats: &[],
+        });
+        gpu.display.run(gpu, &self.texture, &texture);
+        DisplayImage { texture, width: self.width, height: self.height }
+    }
+
     /// Les valeurs de travail telles quelles (linéaires, prémultipliées), ligne
     /// par ligne : pour les tests et les mesures.
     pub fn read_linear(&self, gpu: &Gpu) -> Res<Vec<[f32; 4]>> {
         let bytes = read_texture(gpu, &self.texture, 8)?;
         let half = |i: usize| f16_to_f32(u16::from_le_bytes([bytes[i], bytes[i + 1]]));
         Ok((0..bytes.len() / 8).map(|p| [half(p * 8), half(p * 8 + 2), half(p * 8 + 4), half(p * 8 + 6)]).collect())
+    }
+}
+
+/// Une image prête à afficher : texture `Rgba8Unorm` dont les octets sont en
+/// sRGB, opaque. C'est le format qu'egui attend de ses textures : il
+/// l'affiche telle quelle ([`DisplayImage::view`]), sans copie.
+pub struct DisplayImage {
+    pub texture: wgpu::Texture,
+    pub width: u32,
+    pub height: u32,
+}
+
+impl DisplayImage {
+    /// Vue en lecture seule, à échantillonner.
+    pub fn view(&self) -> wgpu::TextureView {
+        self.texture.create_view(&wgpu::TextureViewDescriptor {
+            usage: Some(wgpu::TextureUsages::TEXTURE_BINDING),
+            ..Default::default()
+        })
+    }
+
+    /// Les pixels en mémoire (sRGB, opaques) : pour un affichage sans carte
+    /// partagée, et pour les tests.
+    pub fn download(&self, gpu: &Gpu) -> Res<Frame> {
+        let pixels = read_texture(gpu, &self.texture, 4)?;
+        Ok(Frame { width: self.width, height: self.height, pixels })
     }
 }
 

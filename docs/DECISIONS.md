@@ -401,3 +401,22 @@ Les plus récentes en bas.
   reproduit dans la tolérance (seuil 1.0, 400 pixels). `UPDATE_SNAPSHOTS=1` le régénère.
 - **Écarté** : laisser eframe ouvrir sa propre carte (deux appareils, copies d'images entre eux).
 - **Retour arrière** : supprimer `crates/kino-app` et `Gpu::handles`.
+
+## 2026-11-14 : visionneuse (3.3)
+- **Choix** : un fil `kino-visionneuse` (`viewer::Viewer`) possède le cache d'images décodées (`MediaFrames`, 512 Mo)
+  et rend à la demande : `Job` (instantané `Arc<Project>`, révision, séquence, instant, aperçu). Il vide le canal
+  avant chaque rendu et ne garde que la dernière demande ; l'interface n'envoie rien si la demande est identique à
+  la précédente (même révision, même instant, même aperçu). Après chaque image, il demande un nouvel affichage.
+- **Affichage sans copie** : nouvelle passe `display.wgsl` dans `kino-render` (`Image::to_display` →
+  `DisplayImage`) : image de travail posée sur du noir, opaque, encodée en sRGB dans une texture `Rgba8Unorm`, le
+  format qu'egui attend de ses textures. eframe la reçoit par `register_native_texture`, puis
+  `update_egui_texture_from_wgpu_texture` à chaque nouvelle image. Sans carte partagée (tests), le fil ramène
+  aussi les pixels et l'interface les charge comme une texture egui ordinaire.
+- **Icônes** : egui 0.37 ne livre plus de police d'emoji par défaut (⏮ ▶ provoquent une erreur) : les icônes
+  de lecture sont dessinées (`icons.rs`), avec un nom accessible. egui_kittest vérifie que chaque widget a un nom.
+- **Temps de rendu** : affiché au survol de l'image, pas en permanence (il change à chaque rendu et rendrait les
+  images de référence instables).
+- **Timecode** : `hh:mm:ss:ii`, à la cadence entière la plus proche pour 29,97 (sans saut d'images).
+- **Vérifié dans la vraie fenêtre** (Quadro P1000, Vulkan) : projet de deux couleurs unies, l'image suit la tête
+  de lecture.
+- **Retour arrière** : retirer `viewer.rs`, `viewer_ui.rs`, `icons.rs` et la passe `display`.

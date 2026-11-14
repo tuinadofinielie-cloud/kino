@@ -13,7 +13,7 @@ mod png_io;
 pub use compose::{render_sequence, FrameSource, MediaFrames, Rendered};
 pub use effects::{EffectKind, EffectParam, EffectRegistry, EffectSpec, ParamKind, PRELUDE};
 pub use gpu::{Gpu, RenderError};
-pub use image::{Image, WORK_FORMAT};
+pub use image::{DisplayImage, Image, WORK_FORMAT};
 pub use png_io::{read_png, write_png};
 /// La version de wgpu utilisée, pour les crates qui partagent la carte.
 pub use wgpu;

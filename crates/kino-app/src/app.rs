@@ -5,9 +5,12 @@
 
 use crate::i18n::{self, Lang};
 use crate::theme;
-use eframe::egui::{self, Align2, Color32, FontId, Key, KeyboardShortcut, Modifiers, Stroke, ViewportCommand};
+use crate::viewer_ui::ViewerPanel;
+use eframe::egui::{self, Key, KeyboardShortcut, Modifiers, ViewportCommand};
 use kino_core::{Project, TrackKind};
+use kino_render::Gpu;
 use kino_session::{Event, Request, Session, Snapshot};
+use std::sync::Arc;
 
 pub struct KinoApp {
     session: Session,
@@ -15,6 +18,7 @@ pub struct KinoApp {
     lang: Lang,
     /// Nom de la carte graphique, pour la barre d'état.
     gpu: String,
+    viewer: ViewerPanel,
     /// Dernier refus ou échec, affiché dans la barre d'état jusqu'au suivant.
     message: Option<String>,
     /// Fermeture demandée alors que le projet est modifié : on demande quoi faire.
@@ -27,12 +31,21 @@ pub struct KinoApp {
 }
 
 impl KinoApp {
-    pub fn new(session: Session, snapshot: Snapshot, gpu: String, lang: Lang) -> KinoApp {
+    /// `render_state` : celui d'eframe quand l'interface dessine sur la carte
+    /// `gpu` (les images de la visionneuse s'affichent alors sans copie).
+    pub fn new(
+        session: Session,
+        snapshot: Snapshot,
+        gpu: Arc<Gpu>,
+        render_state: Option<egui_wgpu::RenderState>,
+        lang: Lang,
+    ) -> KinoApp {
         KinoApp {
             session,
             snapshot,
             lang,
-            gpu,
+            gpu: gpu.adapter().to_owned(),
+            viewer: ViewerPanel::new(gpu, render_state),
             message: None,
             asking_to_quit: false,
             quit_after_save: false,
@@ -53,6 +66,21 @@ impl KinoApp {
         self.lang
     }
 
+    pub fn viewer(&self) -> &ViewerPanel {
+        &self.viewer
+    }
+
+    pub fn viewer_mut(&mut self) -> &mut ViewerPanel {
+        &mut self.viewer
+    }
+
+    /// Remplace le nom de la carte dans la barre d'état (images de référence
+    /// identiques d'une machine à l'autre).
+    pub fn with_gpu_label(mut self, label: &str) -> KinoApp {
+        self.gpu = label.to_owned();
+        self
+    }
+
     /// Envoie des commandes à la session (tout ou rien, un seul undo) ; le
     /// nouvel instantané arrive à une image suivante.
     pub fn apply(&mut self, commands: Vec<kino_core::Command>) -> u64 {
@@ -64,6 +92,8 @@ impl KinoApp {
         self.receive(ui.ctx());
         self.shortcuts(ui.ctx());
         self.handle_close(ui.ctx());
+        self.viewer.shortcuts(ui.ctx(), &self.snapshot);
+        self.viewer.update(ui.ctx(), &self.snapshot);
 
         egui::Panel::top("menus").show(ui, |ui| self.menus(ui));
         egui::Panel::bottom("etat").show(ui, |ui| self.status(ui));
@@ -84,7 +114,7 @@ impl KinoApp {
             .show(ui, |ui| self.inspector(ui));
         egui::CentralPanel::default()
             .frame(egui::Frame::new().fill(theme::VIEWER_BACKGROUND))
-            .show(ui, |ui| self.viewer(ui));
+            .show(ui, |ui| self.viewer.show(ui, self.lang, &self.snapshot));
 
         if self.asking_to_quit {
             self.quit_dialog(ui.ctx());
@@ -287,29 +317,6 @@ impl KinoApp {
                 });
             }
         });
-    }
-
-    /// La visionneuse : pour l'instant le cadre de l'image, aux proportions de la séquence.
-    fn viewer(&self, ui: &mut egui::Ui) {
-        let settings = &self.snapshot.project.main().settings;
-        let area = ui.available_rect_before_wrap().shrink(16.0);
-        let ratio = settings.width.max(1) as f32 / settings.height.max(1) as f32;
-        let size = if area.width() / area.height().max(1.0) > ratio {
-            egui::vec2(area.height() * ratio, area.height())
-        } else {
-            egui::vec2(area.width(), area.width() / ratio)
-        };
-        let frame = egui::Rect::from_center_size(area.center(), size);
-        let painter = ui.painter();
-        painter.rect_filled(frame, 0.0, Color32::BLACK);
-        painter.rect_stroke(frame, 0.0, Stroke::new(1.0, Color32::from_gray(60)), egui::StrokeKind::Outside);
-        painter.text(
-            frame.center(),
-            Align2::CENTER_CENTER,
-            format!("{} × {}", settings.width, settings.height),
-            FontId::proportional(14.0),
-            Color32::from_gray(90),
-        );
     }
 }
 

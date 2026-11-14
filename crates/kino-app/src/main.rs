@@ -20,7 +20,7 @@ fn main() -> eframe::Result {
         }
     };
     tracing::info!("carte : {}", gpu.adapter());
-    let gpu_name = gpu.adapter().to_owned();
+    let gpu = std::sync::Arc::new(gpu);
     let (instance, adapter, device, queue) = gpu.handles();
     let project_path = std::env::args_os().nth(1).map(PathBuf::from);
 
@@ -52,9 +52,8 @@ fn main() -> eframe::Result {
                 ..Options::default()
             };
             let (session, snapshot) = open(project_path, session_options)?;
-            // La carte reste ouverte pour la visionneuse (étape 3.3).
-            let _ = gpu;
-            Ok(Box::new(KinoApp::new(session, snapshot, gpu_name, Lang::from_env())))
+            let render_state = cc.wgpu_render_state.clone();
+            Ok(Box::new(KinoApp::new(session, snapshot, gpu, render_state, Lang::from_env())))
         }),
     )
 }
