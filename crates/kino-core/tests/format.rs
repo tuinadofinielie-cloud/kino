@@ -94,3 +94,44 @@ fn load_reports_bad_file_as_io_error() {
     std::fs::remove_file(&path).unwrap();
     assert!(e.to_string().contains("plus récente"), "{e}");
 }
+
+/// Format 2 figé à la fin du jalon 2 : ce fichier contient tout ce que le
+/// jalon a ajouté. Il doit s'ouvrir tel quel, et se réécrire à l'identique.
+#[test]
+fn v2_project_from_milestone_2_is_frozen() {
+    let text = old_project("v2-jalon2.kino");
+    let p = Project::from_json(&text).unwrap();
+    assert_eq!(p.to_json(), text, "réenregistrer un fichier au format 2 ne doit rien changer");
+
+    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/projets");
+    let ed = Editor::load(&dir.join("v2-jalon2.kino")).unwrap();
+    let p = ed.project();
+    // Média rangé sous le dossier du projet : chemin relatif, rendu absolu à l'ouverture.
+    assert_eq!(PathBuf::from(&p.media[0].path), dir.join("media").join("prise.mp4"));
+    assert_eq!(p.sequences.len(), 2);
+    let titre = &p.sequences[1];
+    assert_eq!((titre.name.as_str(), titre.settings.fps), ("Titre", Fps::new(25, 1)));
+
+    let take = p.clip(9).unwrap();
+    assert_eq!(take.source, Source::Media(7));
+    assert_eq!(take.link, p.clip(10).unwrap().link, "image et son liés");
+    assert!(take.link.is_some());
+    assert_eq!(take.effects[0].kind, "chroma_key");
+    assert_eq!((take.markers[0].name.as_str(), take.markers[0].color), ("rire", MarkerColor::Orange));
+    assert_eq!(p.clip(12).unwrap().speed, Speed::from_ratio(-0.5));
+
+    let title = p.clip(14).unwrap();
+    assert_eq!(title.source, Source::Sequence(titre.id));
+    assert_eq!(title.prop("blend_mode", Time::ZERO), Some(Value::Text("screen".into())));
+    assert_eq!(title.prop("position", Time::ZERO), Some(Value::Point(Point { x: 0.0, y: 300.0 })));
+    let adjust = p.clip(15).unwrap();
+    assert_eq!(adjust.source, Source::Generator(Generator::Adjustment));
+    let shadows = &adjust.effects[0].params["shadows"];
+    assert_eq!(shadows.sample(secs(3.0)), Value::Number(0.15));
+
+    let main = p.main();
+    let tr = &main.tracks[0].transitions[0];
+    assert_eq!((tr.kind.as_str(), tr.left, tr.right, tr.align), ("dip_to_white", 9, 12, CutAlign::EndAtCut));
+    assert_eq!(main.markers[0].name, "Chapitre 2");
+    assert!(main.tracks[2].muted && main.tracks[2].locked);
+}
