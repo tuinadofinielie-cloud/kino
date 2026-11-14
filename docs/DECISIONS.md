@@ -357,3 +357,29 @@ Les plus récentes en bas.
 - **Leçon** : un commit (`135dffa`) est parti alors que le passage en rendu logiciel échouait, parce que la commande
   enchaînait le commit sans s'arrêter sur l'échec. Corrigé au commit suivant (tolérance du test, pas un défaut du
   rendu) ; désormais, compter les échecs et ne committer qu'après avoir lu zéro.
+
+## 2026-11-14 : jalon 3, architecture de l'application (plan)
+- **Choix** : eframe/egui 0.37, dont le moteur egui-wgpu utilise wgpu 30 comme `kino-render` : l'application ouvre
+  la carte une fois (`Gpu`) et la confie à eframe (`WgpuSetup::Existing`) ; les images rendues s'affichent par
+  `register_native_texture`, sans copie en mémoire centrale. Tests d'instantané : egui_kittest 0.37. Dialogues :
+  rfd 0.18. Journal : tracing. Détail des étapes : `docs/plans/jalon-3.md`.
+- **Écarté** : deux cartes ouvertes (une pour egui, une pour le rendu) et copie des images par la mémoire centrale
+  (plusieurs ms par image 1080p) ; une autre bibliothèque d'interface (la règle du projet impose egui).
+
+## 2026-11-14 : `kino-session`, propriétaire unique du projet (3.1)
+- **Choix** : nouvelle crate (ne dépend que de `kino-core`). Un fil possède l'`Editor` ; on lui envoie des
+  `Request` (appliquer, annuler, rétablir, enregistrer, enregistrer sous) sans attendre, il répond par des `Event` :
+  `Changed(Snapshot)` (projet en `Arc`, révision, annuler/rétablir possibles, modifié ou non, chemin), `Applied`
+  (identifiants créés, avec l'étiquette de la demande), `Refused`, `Saved`, `SaveFailed`. Une fonction `notify`
+  est appelée après chaque envoi (l'interface s'en sert pour se redessiner) ; les événements sont déjà dans le
+  canal quand elle est appelée.
+- **Récupération** : tant que des modifications ne sont pas enregistrées, le fil écrit `nom.kino.recovery` à côté
+  du projet (ou un fichier choisi pour un projet sans nom) toutes les 30 s. Enregistrer ou fermer la session le
+  retire ; s'il reste, c'est un plantage : `recovery_for` le signale, `Session::recover` le rouvre, marqué
+  modifié, avec le chemin du vrai projet. Le fichier de récupération est à côté du projet pour que les chemins
+  relatifs des médias restent justes.
+- **Pourquoi une crate à part** : le serveur MCP devra passer par la même porte pour modifier la timeline ouverte
+  en direct (principe 4) ; l'interface n'en est qu'un client.
+- **Écarté** : un `Mutex<Editor>` partagé (l'interface pourrait bloquer derrière une tâche, et rien ne dirait aux
+  autres que le projet a changé) ; copier le projet dans chaque événement sans `Arc`.
+- **Retour arrière** : supprimer la crate ; rien d'autre n'en dépend encore.

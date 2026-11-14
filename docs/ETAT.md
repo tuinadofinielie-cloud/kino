@@ -2,16 +2,22 @@
 
 _Mis à jour après chaque commit._
 
-- **Jalon en cours** : 3 (application `kino-app`, egui/eframe). Plan à écrire : `docs/plans/jalon-3.md`.
+- **Jalon en cours** : 3 (application `kino-app`, egui/eframe), plan dans `docs/plans/jalon-3.md`.
+  Fait : 3.1 (`kino-session` : propriétaire unique du projet, sauvegarde automatique, récupération).
 - **Fait** : jalon 1 (`kino-media`), étiquette `jalon-1`. Jalon 2 (modèle élargi, rendu GPU, effets), étiquette
   `jalon-2` : 2a.1 à 2a.10 (format 2, séquences, sources, paramètres typés, propriétés, vitesse, liaisons,
   transitions, repères, montage en décalage, copier-coller, chemins relatifs) ; 2b.1 à 2b.7 (espace de couleur,
   `kino-render`, composition, registre d'effets, quatorze effets, `list_effects` et `render_frame`, relecture,
   format 2 figé). Détails et mesures dans `DECISIONS.md`.
-- **Prochaine action** : écrire `docs/plans/jalon-3.md` (vérifier eframe/egui, wgpu partagé avec `kino-render`,
-  dialogues de fichiers), puis l'étape 3.1.
+- **Prochaine action** : étape 3.2 : `kino-app` (fenêtre eframe sur la carte partagée, thème sombre, table de
+  traductions, disposition des panneaux, journal), premier test d'instantané.
 - **Points ouverts** :
   - Le workflow `.github/workflows/ci.yml` n'a jamais tourné (pas de dépôt distant).
   - Le code du jalon 1 n'a pas été lancé sous Linux.
   - Les tests de `kino-render` n'ont tourné que sous Windows (Quadro en Vulkan, et WARP) ; le workflow prévoit
     lavapipe sous Linux.
+  - Échecs GPU intermittents vus le 2026-11-14 pendant des `cargo test` complets (lecture `[0,0,0,0]` dans
+    `transparency_survives_premultiplication` et `adjustment_layers_change_what_is_below`), à un moment où
+    d'autres essais GPU tournaient en parallèle. Non reproduits ensuite : 14 suites complètes, 6 suites
+    `kino-render` (dont 8 sous charge ffmpeg), 3 200 allers-retours sur 8 fils avec cartes neuves, tous justes.
+    Si ça revient : sérialiser envoi et relecture dans `Gpu` (verrou, attente sur l'index de l'envoi).
