@@ -11,8 +11,9 @@ Logiciel de montage vidéo pensé pour les agents IA, en Rust.
 | `kino-render` | Rendu sur la carte graphique (wgpu) : images de travail en lumière linéaire 16 bits, sortie PNG ; rendu logiciel de secours sans carte ; composition d'une séquence à un instant (pistes superposées, position, échelle, rotation, opacité, huit modes de fusion, couleur unie, séquences imbriquées, fondu enchaîné et passage par le noir ou le blanc, aperçu réduit) ; registre d'effets et de transitions (un dossier par effet : `effect.json` + `shader.wgsl`, vérifiés au chargement, voir `docs/EFFETS.md`), effets appliqués aux clips et aux calques d'effets ; quatorze effets intégrés (flou gaussien, flou directionnel, luminosité/contraste, saturation, teinte, courbes, exposition, incrustation fond vert, vignette, netteté, noir et blanc, inversion, recadrage, miroir) |
 | `kino-mcp` | Serveur MCP (stdio) qui expose ces commandes à n'importe quel agent |
 | `kino-session` | Le propriétaire unique du projet : un fil qui applique les commandes reçues par canal, publie un instantané à chaque modification, enregistre, sauvegarde automatiquement et laisse un fichier de récupération en cas de plantage |
+| `kino-app` | L'application (`kino.exe`, egui) : fenêtre sur la même carte graphique que le rendu, thème sombre, textes en français et en anglais, panneaux bibliothèque, visionneuse, inspecteur et timeline (redimensionnables), annuler / rétablir / enregistrer (Ctrl+Z, Ctrl+Maj+Z ou Ctrl+Y, Ctrl+S), confirmation avant de fermer un projet modifié, journal dans `%LOCALAPPDATA%\Kino\logs`. En construction (jalon 3) : les panneaux montrent le projet mais ne permettent pas encore de monter |
 
-Pas encore là : lecture en temps réel, export vidéo, son mixé, texte, interface (egui), terminal intégré.
+Pas encore là : lecture en temps réel, export vidéo, son mixé, texte, terminal intégré ; dans l'application : visionneuse, import, montage à la souris (jalon 3 en cours).
 Une image de la séquence se rend déjà (`render_frame`) : c'est ce que l'agent regarde pour vérifier son montage.
 
 Ce que le modèle sait déjà faire :
@@ -67,7 +68,8 @@ cargo test
 cargo build --release
 ```
 
-Le serveur est dans `target\release\kino-mcp.exe`.
+Le serveur est dans `target\release\kino-mcp.exe`, l'application dans `target\release\kino.exe`
+(`kino.exe projet.kino` ouvre un projet ; `KINO_LANG=en` passe l'interface en anglais).
 
 ## Brancher un agent
 

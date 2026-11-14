@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/kino-core", "crates/kino-media", "crates/kino-render", "crates/kino-mcp", "crates/kino-session"]
+members = ["crates/kino-core", "crates/kino-media", "crates/kino-render", "crates/kino-mcp", "crates/kino-session", "crates/kino-app"]
 
 [workspace.package]
 version = "0.1.0"

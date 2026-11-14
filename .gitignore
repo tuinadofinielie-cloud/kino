@@ -1,2 +1,7 @@
 /target
 .claude/settings.local.json
+
+# Images produites par egui_kittest quand un instantané diffère
+crates/kino-app/tests/snapshots/*.new.png
+crates/kino-app/tests/snapshots/*.diff.png
+crates/kino-app/tests/snapshots/*.old.png

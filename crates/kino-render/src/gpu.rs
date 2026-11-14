@@ -26,7 +26,9 @@ pub(crate) struct Pass {
 pub struct Gpu {
     pub(crate) device: wgpu::Device,
     pub(crate) queue: wgpu::Queue,
-    adapter: String,
+    instance: wgpu::Instance,
+    adapter: wgpu::Adapter,
+    name: String,
     pub(crate) upload: Pass,
     pub(crate) download: Pass,
     pub(crate) composite: Pass,
@@ -84,7 +86,9 @@ impl Gpu {
         Ok(Gpu {
             device,
             queue,
-            adapter: format!("{} ({:?})", info.name, info.backend),
+            instance,
+            adapter,
+            name: format!("{} ({:?})", info.name, info.backend),
             upload,
             download,
             composite,
@@ -97,7 +101,14 @@ impl Gpu {
 
     /// Nom de la carte et de l'interface utilisée (ex. « Quadro P1000 (Dx12) »).
     pub fn adapter(&self) -> &str {
-        &self.adapter
+        &self.name
+    }
+
+    /// Les objets wgpu de la carte ouverte (instance, carte, appareil, file),
+    /// pour que l'interface dessine sur la même carte et affiche les images
+    /// rendues sans les recopier.
+    pub fn handles(&self) -> (wgpu::Instance, wgpu::Adapter, wgpu::Device, wgpu::Queue) {
+        (self.instance.clone(), self.adapter.clone(), self.device.clone(), self.queue.clone())
     }
 
     /// Plus grand côté d'image que la carte accepte.

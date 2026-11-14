@@ -383,3 +383,21 @@ Les plus récentes en bas.
 - **Écarté** : un `Mutex<Editor>` partagé (l'interface pourrait bloquer derrière une tâche, et rien ne dirait aux
   autres que le projet a changé) ; copier le projet dans chaque événement sans `Arc`.
 - **Retour arrière** : supprimer la crate ; rien d'autre n'en dépend encore.
+
+## 2026-11-14 : `kino-app`, la fenêtre (3.2)
+- **Choix** : binaire `kino` (crate `kino-app`, bibliothèque + `main.rs`). `Gpu` garde l'instance et la carte wgpu
+  et les donne (`Gpu::handles`) à eframe par `WgpuSetup::Existing` : une seule carte ouverte, celle qui respecte
+  `KINO_RENDER_SOFTWARE`. `kino-render` réexporte `wgpu` pour que les versions ne divergent pas.
+  `KinoApp::show(ui)` dessine tout ; eframe et les tests l'appellent de la même façon.
+- **Textes** : table `i18n::TEXTS` (clé, français, anglais). Un test vérifie que chaque clé employée par
+  `self.t("…")` dans `src/` existe et que les deux langues sont remplies ; une clé inconnue s'affiche telle quelle.
+  Langue : `KINO_LANG=en` ou le menu Affichage, en attendant le fichier de réglages (3.8/3.9).
+- **Fermeture** : fermer un projet modifié affiche une question (enregistrer et quitter, quitter sans enregistrer,
+  continuer) ; la fermeture voulue retire le fichier de récupération (comportement de `kino-session`).
+- **Journal** : `tracing` vers `%LOCALAPPDATA%\Kino\logs\kino.log.AAAA-MM-JJ`, paniques comprises. Les messages
+  de `wgpu_hal` sont écartés : le chargeur Vulkan y signale des couches absentes du registre au niveau ERROR à
+  chaque démarrage, sans rapport avec Kino.
+- **Instantané** : `tests/snapshots/fenetre.png` (1280×800), produit sur la Quadro ; le rendu logiciel (WARP) le
+  reproduit dans la tolérance (seuil 1.0, 400 pixels). `UPDATE_SNAPSHOTS=1` le régénère.
+- **Écarté** : laisser eframe ouvrir sa propre carte (deux appareils, copies d'images entre eux).
+- **Retour arrière** : supprimer `crates/kino-app` et `Gpu::handles`.
