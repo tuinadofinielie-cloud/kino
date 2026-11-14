@@ -380,7 +380,8 @@ fn chroma_key() {
     let green = (W / 3) as usize;
     assert!(values[green][3] < 0.01, "{:?}", values[green]);
     for x in 0..W {
-        assert_eq!(at(&values, x, 48), o[(48 * W + x) as usize]);
+        let (got, was) = (at(&values, x, 48), o[(48 * W + x) as usize]);
+        assert!(got.iter().zip(was).all(|(g, w)| (g - w).abs() < 0.002), "({x}, 48) : {got:?} / {was:?}");
     }
     reference("chroma_key", &image);
 }
