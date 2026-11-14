@@ -2,7 +2,7 @@
 
 Logiciel de montage vidéo pensé pour les agents IA, en Rust.
 
-## État actuel : v0.1, le cœur et les médias
+## État actuel : jalon 2, le modèle et le rendu sur la carte graphique
 
 | Crate | Rôle |
 |---|---|
@@ -11,9 +11,8 @@ Logiciel de montage vidéo pensé pour les agents IA, en Rust.
 | `kino-render` | Rendu sur la carte graphique (wgpu) : images de travail en lumière linéaire 16 bits, sortie PNG ; rendu logiciel de secours sans carte ; composition d'une séquence à un instant (pistes superposées, position, échelle, rotation, opacité, huit modes de fusion, couleur unie, séquences imbriquées, fondu enchaîné et passage par le noir ou le blanc, aperçu réduit) ; registre d'effets et de transitions (un dossier par effet : `effect.json` + `shader.wgsl`, vérifiés au chargement, voir `docs/EFFETS.md`), effets appliqués aux clips et aux calques d'effets ; quatorze effets intégrés (flou gaussien, flou directionnel, luminosité/contraste, saturation, teinte, courbes, exposition, incrustation fond vert, vignette, netteté, noir et blanc, inversion, recadrage, miroir) |
 | `kino-mcp` | Serveur MCP (stdio) qui expose ces commandes à n'importe quel agent |
 
-Pas encore là : composition d'une séquence et rendu des effets (en cours), aperçu/lecture/export, interface (egui),
-terminal intégré.
-Les effets sont stockés et animables, mais rien ne les dessine encore.
+Pas encore là : lecture en temps réel, export vidéo, son mixé, texte, interface (egui), terminal intégré.
+Une image de la séquence se rend déjà (`render_frame`) : c'est ce que l'agent regarde pour vérifier son montage.
 
 Ce que le modèle sait déjà faire :
 

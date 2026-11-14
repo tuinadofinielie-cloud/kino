@@ -108,9 +108,9 @@ Ces points coûtent peu aujourd'hui et très cher s'ils arrivent tard.
 ## 3. Jalons
 
 Chaque jalon liste ses critères de réussite. Un jalon est fini quand tous ses critères sont vérifiés
-et la barrière verte. Jalon 1 (`kino-media`) : fait.
+et la barrière verte. Jalon 1 (`kino-media`) : fait. Jalon 2 (modèle et rendu GPU) : fait, étiquette `jalon-2`.
 
-### Jalon 2 : fondations du modèle et rendu GPU
+### Jalon 2 : fondations du modèle et rendu GPU (fait)
 
 Le modèle actuel est trop étroit pour la suite. On l'élargit maintenant, avant que l'interface
 n'en dépende.

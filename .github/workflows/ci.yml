@@ -16,7 +16,12 @@ jobs:
       # Les tests de kino-media génèrent leurs médias avec ffmpeg.
       - name: FFmpeg (Linux)
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg mesa-vulkan-drivers
+      # Les tests de kino-render demandent une carte : sur le serveur, le rendu logiciel
+      # (lavapipe sous Linux, WARP sous Windows).
+      - name: Rendu logiciel
+        shell: bash
+        run: echo "KINO_RENDER_SOFTWARE=1" >> "$GITHUB_ENV"
       - name: FFmpeg (Windows)
         if: runner.os == 'Windows'
         run: choco install ffmpeg -y

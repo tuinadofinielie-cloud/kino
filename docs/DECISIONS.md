@@ -341,3 +341,19 @@ Les plus récentes en bas.
   négative.
 - **Critère du jalon** « un fondu du blanc au noir donne le gris attendu » : test dédié (0,5 linéaire, 188 en sRGB).
 - **Retour arrière** : supprimer les quatre dossiers et leurs tests.
+
+## 2026-11-14 : relecture et clôture du jalon 2 (2b.7)
+- **Relecture** du diff depuis `jalon-1` (11 500 lignes) : recherche des panics possibles hors tests (les indices
+  du cœur viennent tous de `locate_clip` ou de `position` juste avant : invariants tenus), puis lecture du rendu et
+  du serveur avec les cas limites en tête. Trouvé et corrigé : une image plus grande que la limite de la carte
+  faisait échouer toute l'image. La carte est maintenant ouverte avec ses vraies limites (`adapter.limits()`), le
+  décodage est demandé à une taille qui tient, et un envoi impossible ne saute que le clip.
+- **Écart avec la feuille de route** corrigé : quatre effets manquaient (voir l'entrée précédente).
+- **Format 2 figé** : `crates/kino-core/tests/projets/v2-jalon2.kino` contient tout ce que le jalon a ajouté ; il
+  doit s'ouvrir et se réécrire octet pour octet (`.gitattributes` impose LF, donc stable d'une machine à l'autre).
+  Tout changement de format passe désormais par un format 3 et une migration.
+- **Intégration continue** : le workflow installe lavapipe sous Linux et impose `KINO_RENDER_SOFTWARE=1` (les
+  serveurs n'ont pas de carte). Toujours pas lancé : pas de dépôt distant.
+- **Leçon** : un commit (`135dffa`) est parti alors que le passage en rendu logiciel échouait, parce que la commande
+  enchaînait le commit sans s'arrêter sur l'échec. Corrigé au commit suivant (tolérance du test, pas un défaut du
+  rendu) ; désormais, compter les échecs et ne committer qu'après avoir lu zéro.
