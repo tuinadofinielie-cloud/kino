@@ -255,9 +255,18 @@ impl Ctx<'_> {
                     MediaKind::Audio => return Ok(None),
                 };
                 // Pour un aperçu réduit, inutile de décoder en pleine taille.
+                // Pour un aperçu réduit, inutile de décoder en pleine taille ; et une
+                // image plus grande que ce que la carte accepte est décodée réduite.
                 let hint = match (media.width, media.height) {
-                    (Some(w), Some(h)) if k.0 < 1.0 || k.1 < 1.0 => {
-                        Some((((w as f64 * k.0).ceil() as u32).max(1), ((h as f64 * k.1).ceil() as u32).max(1)))
+                    (Some(w), Some(h)) => {
+                        let (mut kx, mut ky) = (k.0.min(1.0), k.1.min(1.0));
+                        let max = self.gpu.max_side() as f64;
+                        let over = (w as f64 * kx / max).max(h as f64 * ky / max);
+                        if over > 1.0 {
+                            (kx, ky) = (kx / over, ky / over);
+                        }
+                        let side = |v: u32, k: f64| ((v as f64 * k).floor() as u32).max(1);
+                        (kx < 1.0 || ky < 1.0).then(|| (side(w, kx), side(h, ky)))
                     }
                     _ => None,
                 };
@@ -268,7 +277,13 @@ impl Ctx<'_> {
                         return Ok(None);
                     }
                 };
-                let image = Image::upload(self.gpu, &frame)?;
+                let image = match Image::upload(self.gpu, &frame) {
+                    Ok(image) => image,
+                    Err(e) => {
+                        self.warn(format!("clip {} : {e}", clip.id));
+                        return Ok(None);
+                    }
+                };
                 let w = media.width.unwrap_or(frame.width) as f64;
                 let h = media.height.unwrap_or(frame.height) as f64;
                 Ok(Some(Content::Picture(image, w, h)))

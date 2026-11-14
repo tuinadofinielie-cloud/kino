@@ -31,11 +31,13 @@ type Maker = Box<dyn Fn(Time) -> Frame>;
 struct Fake {
     media: HashMap<String, Maker>,
     asked: Vec<(String, Time)>,
+    sizes: Vec<Option<(u32, u32)>>,
 }
 
 impl FrameSource for Fake {
-    fn frame(&mut self, media: &Media, t: Time, _size: Option<(u32, u32)>) -> Result<Arc<Frame>, String> {
+    fn frame(&mut self, media: &Media, t: Time, size: Option<(u32, u32)>) -> Result<Arc<Frame>, String> {
         self.asked.push((media.path.clone(), t));
+        self.sizes.push(size);
         match self.media.get(&media.path) {
             Some(make) => Ok(Arc::new(make(t))),
             None => Err(format!("{} illisible", media.path)),
@@ -390,4 +392,31 @@ fn a_dissolve_from_white_to_black_is_half_light_halfway() {
     let linear = out.image.read_linear(gpu()).unwrap()[0];
     assert!(linear[..3].iter().all(|v| (v - 0.5).abs() < 0.002) && linear[3] == 1.0, "{linear:?}");
     assert!(close(out.image.download(gpu()).unwrap().pixel(0, 0), [188, 188, 188, 255]));
+}
+
+/// Une photo plus grande que ce que la carte accepte : décodée réduite ; et si
+/// la source ne réduit pas, le clip est sauté avec un avertissement.
+#[test]
+fn oversized_pictures_are_decoded_smaller_or_skipped() {
+    let max = gpu().max_side();
+    let mut ed = editor();
+    let v = track(&mut ed, None);
+    let media = import(&mut ed, "geante.png", MediaKind::Image, (max * 2, 4));
+    add(&mut ed, v, Source::Media(media), 0.0, 0.0, 1.0);
+    let mut frames = Fake::default();
+    frames.media.insert("geante.png".into(), Box::new(|_| plain(1, 1, |_, _| GREEN)));
+    render(&ed, 0.0, 1.0, &mut frames);
+    // Deux fois trop large : décodée à la moitié, dans les limites de la carte.
+    assert_eq!(frames.sizes.last().unwrap(), &Some((max, 2)));
+
+    // Source qui rend la taille d'origine malgré la demande : avertissement, pas d'échec.
+    struct Stubborn(u32);
+    impl FrameSource for Stubborn {
+        fn frame(&mut self, _: &Media, _: Time, _: Option<(u32, u32)>) -> Result<Arc<Frame>, String> {
+            Ok(Arc::new(plain(self.0, 1, |_, _| GREEN)))
+        }
+    }
+    let main = ed.project().main().id;
+    let out = render_sequence(gpu(), ed.project(), registry(), main, secs(0.0), 1.0, &mut Stubborn(max + 1)).unwrap();
+    assert!(out.warnings.iter().any(|w| w.contains("impossible")), "{:?}", out.warnings);
 }

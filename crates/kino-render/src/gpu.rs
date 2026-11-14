@@ -58,7 +58,12 @@ impl Gpu {
             .map_err(|e| RenderError(format!("aucune carte graphique utilisable : {e}")))?;
         let info = adapter.get_info();
         let (device, queue) = pollster::block_on(
-            adapter.request_device(&wgpu::DeviceDescriptor { label: Some("kino"), ..Default::default() }),
+            // Les limites réelles de la carte : souvent 16 384 px de côté au lieu des 8 192 par défaut.
+            adapter.request_device(&wgpu::DeviceDescriptor {
+                label: Some("kino"),
+                required_limits: adapter.limits(),
+                ..Default::default()
+            }),
         )
         .map_err(|e| RenderError(format!("carte graphique {} inutilisable : {e}", info.name)))?;
         let upload = Pass::new(&device, "upload", include_str!("shaders/upload.wgsl"));
@@ -93,6 +98,11 @@ impl Gpu {
     /// Nom de la carte et de l'interface utilisée (ex. « Quadro P1000 (Dx12) »).
     pub fn adapter(&self) -> &str {
         &self.adapter
+    }
+
+    /// Plus grand côté d'image que la carte accepte.
+    pub fn max_side(&self) -> u32 {
+        self.device.limits().max_texture_dimension_2d
     }
 
     /// Attend que la carte ait fini tout ce qu'on lui a envoyé.
