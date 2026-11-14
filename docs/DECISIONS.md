@@ -325,3 +325,19 @@ Les plus récentes en bas.
 - **Écarté** : renvoyer l'image en base64 dans la réponse (lourd pour le contexte des agents ; un chemin suffit
   aux clients qui savent lire un fichier) ; ouvrir la carte au lancement (lent et inutile sans rendu).
 - **Retour arrière** : `crates/kino-mcp/src/effects.rs`, les deux outils dans `main.rs` et `tools.rs`.
+
+## 2026-11-14 : quatre effets de plus, pour suivre la feuille de route (2b.7)
+- **Constat** : à la relecture, la liste du plan (2b.5) s'écartait de celle de `ROADMAP.md`, qui fait foi. Ajoutés :
+  `directional_blur`, `curves`, `chroma_key`, `mirror`. Les six autres effets faits en 2b.5 (exposition, noir et
+  blanc, inversion…) restent : ils ne coûtent rien et servent.
+- **Flou directionnel** : moyenne de `length + 1` lectures bilinéaires sur un segment centré (au plus 513).
+- **Courbes** : cinq points à entrées fixes (0, ¼, ½, ¾, 1), Catmull-Rom, en sRGB, sur toutes les composantes ou
+  une seule. Aux bouts, le point manquant est prolongé en ligne droite : sans cela, même la diagonale se courbait
+  près du noir (trouvé par le test d'identité). Des points libres demanderont un type de paramètre « liste de
+  points » (noté dans `IDEES.md`).
+- **Incrustation** : distance dans le plan de chrominance (Cb, Cr BT.709, en sRGB), bord adouci par `softness`,
+  reflet retiré en ôtant la part de chrominance dirigée vers la couleur du fond, luminance gardée.
+- **Miroir** : symétrie (une moitié reflétée sur l'autre) ; retourner toute l'image se fait déjà par une échelle
+  négative.
+- **Critère du jalon** « un fondu du blanc au noir donne le gris attendu » : test dédié (0,5 linéaire, 188 en sRGB).
+- **Retour arrière** : supprimer les quatre dossiers et leurs tests.

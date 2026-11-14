@@ -14,3 +14,5 @@
 - `relink_media` sur tout un dossier : retrouver d'un coup les médias manquants par leur nom de fichier.
 - Flou gaussien rapide pour les grands rayons : réduire l'image, flouter, agrandir (96 ms à rayon 200 en 1080p).
 - Option de flou qui déborde du cadre du clip (agrandir le calque d'un rayon avant l'effet).
+- Courbes à points libres (et par composante à la fois) : type de paramètre « liste de points » dans les manifestes.
+- Incrustation : choix de la couleur à la pipette dans la visionneuse, nettoyage du masque (érosion, flou du bord).

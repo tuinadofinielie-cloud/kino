@@ -65,6 +65,12 @@ impl FrameSource for Card {
 
 /// La mire passée par l'effet `kind` : valeurs linéaires et image sRGB.
 fn apply(source: &Frame, kind: Option<&str>, params: &[(&str, f64)]) -> (Vec<[f32; 4]>, Frame) {
+    let params: Vec<_> = params.iter().map(|(k, v)| (*k, Value::Number(*v))).collect();
+    apply_values(source, kind, &params)
+}
+
+/// Comme `apply`, avec des valeurs de tout type.
+fn apply_values(source: &Frame, kind: Option<&str>, params: &[(&str, Value)]) -> (Vec<[f32; 4]>, Frame) {
     let mut ed = Editor::new(Project::new("effets"));
     let main = ed.project().main().id;
     let (w, h) = (source.width, source.height);
@@ -95,7 +101,7 @@ fn apply(source: &Frame, kind: Option<&str>, params: &[(&str, f64)]) -> (Vec<[f3
         })
         .unwrap()[0];
     if let Some(kind) = kind {
-        let params = params.iter().map(|(k, v)| (k.to_string(), Value::Number(*v))).collect();
+        let params = params.iter().map(|(k, v)| (k.to_string(), v.clone())).collect();
         ed.apply(Command::AddEffect { clip_id: clip, kind: kind.into(), params }).unwrap();
     }
     let out =
@@ -286,4 +292,105 @@ fn gaussian_blur() {
     let (values, _) = apply(&card(), Some("gaussian_blur"), &[("radius", 0.0)]);
     assert_map(&values, |c| c);
     reference("gaussian_blur", &apply(&card(), Some("gaussian_blur"), &[("radius", 3.0)]).1);
+}
+
+/// Pixel d'origine, coordonnées ramenées dans l'image (bords prolongés).
+fn orig(o: &[[f32; 4]], x: i32, y: i32) -> [f32; 4] {
+    o[(y.clamp(0, H as i32 - 1) as u32 * W + x.clamp(0, W as i32 - 1) as u32) as usize]
+}
+
+fn assert_close_all(got: &[[f32; 4]], want: impl Fn(u32, u32) -> [f32; 4]) {
+    for y in 0..H {
+        for x in 0..W {
+            let (g, w) = (at(got, x, y), want(x, y));
+            let ok = g.iter().zip(w).all(|(a, b)| (a - b).abs() <= 0.003 + 0.003 * b.abs());
+            assert!(ok, "({x}, {y}) : {g:?} au lieu de {w:?}");
+        }
+    }
+}
+
+#[test]
+fn directional_blur() {
+    // Longueur 8 : moyenne de 9 pixels, de -4 à +4, le long de la direction.
+    let o = original();
+    let mean = |x: u32, y: u32, dx: i32, dy: i32| {
+        let mut sum = [0.0; 4];
+        for i in -4..=4 {
+            let c = orig(&o, x as i32 + i * dx, y as i32 + i * dy);
+            (0..4).for_each(|k| sum[k] += c[k] / 9.0);
+        }
+        sum
+    };
+    let (values, image) = apply(&card(), Some("directional_blur"), &[("length", 8.0), ("angle", 0.0)]);
+    assert_close_all(&values, |x, y| mean(x, y, 1, 0));
+    reference("directional_blur", &image);
+    let (values, _) = apply(&card(), Some("directional_blur"), &[("length", 8.0), ("angle", 90.0)]);
+    assert_close_all(&values, |x, y| mean(x, y, 0, 1));
+    let (values, _) = apply(&card(), Some("directional_blur"), &[("length", 0.0)]);
+    assert_map(&values, |c| c);
+}
+
+#[test]
+fn curves() {
+    // Points par défaut : la diagonale, rien ne change.
+    let (values, _) = apply(&card(), Some("curves"), &[]);
+    assert_map(&values, |c| c);
+    // Points alignés à l'envers : le négatif, comme l'effet d'inversion.
+    let reversed = [("black", 1.0), ("shadows", 0.75), ("midtones", 0.5), ("highlights", 0.25), ("white", 0.0)];
+    let (_, image) = apply(&card(), Some("curves"), &reversed);
+    for (got, was) in image.pixels.chunks(4).zip(card().pixels.chunks(4)) {
+        assert!((0..3).all(|i| got[i].abs_diff(255 - was[i]) <= 1), "{got:?} / {was:?}");
+    }
+    // Sur le rouge seul : vert et bleu intacts.
+    let mut params: Vec<_> = reversed.iter().map(|(k, v)| (*k, Value::Number(*v))).collect();
+    params.push(("channel", Value::Text("red".into())));
+    let (_, image) = apply_values(&card(), Some("curves"), &params);
+    for (got, was) in image.pixels.chunks(4).zip(card().pixels.chunks(4)) {
+        assert!(got[0].abs_diff(255 - was[0]) <= 1 && got[1].abs_diff(was[1]) <= 1 && got[2].abs_diff(was[2]) <= 1);
+    }
+    // Une courbe en S, pour l'œil.
+    let s_curve = [("shadows", 0.18), ("highlights", 0.82)];
+    reference("curves", &apply(&card(), Some("curves"), &s_curve).1);
+}
+
+#[test]
+fn chroma_key() {
+    // Trois bandes : vert pur (le fond), rouge, gris.
+    let pixels = (0..W * H)
+        .flat_map(|i| match i % W {
+            0..43 => [0, 255, 0, 255],
+            43..86 => [255, 0, 0, 255],
+            _ => [128, 128, 128, 255],
+        })
+        .collect();
+    let bands = Frame { width: W, height: H, pixels };
+    let (_, image) = apply(&bands, Some("chroma_key"), &[]);
+    for x in 0..W {
+        let got = image.pixel(x, 10);
+        let want = match x {
+            0..43 => [0, 0, 0, 0],
+            43..86 => [255, 0, 0, 255],
+            _ => [128, 128, 128, 255],
+        };
+        assert!(got.iter().zip(want).all(|(a, b)| a.abs_diff(b) <= 1), "({x}) : {got:?} au lieu de {want:?}");
+    }
+    // Sur la mire : le vert part, les gris restent entiers.
+    let (values, image) = apply(&card(), Some("chroma_key"), &[]);
+    let o = original();
+    let green = (W / 3) as usize;
+    assert!(values[green][3] < 0.01, "{:?}", values[green]);
+    for x in 0..W {
+        assert_eq!(at(&values, x, 48), o[(48 * W + x) as usize]);
+    }
+    reference("chroma_key", &image);
+}
+
+#[test]
+fn mirror() {
+    let o = original();
+    let (values, image) = apply(&card(), Some("mirror"), &[]);
+    assert_close_all(&values, |x, y| orig(&o, if x < W / 2 { x } else { W - 1 - x } as i32, y as i32));
+    reference("mirror", &image);
+    let (values, _) = apply_values(&card(), Some("mirror"), &[("keep", Value::Text("bottom".into()))]);
+    assert_close_all(&values, |x, y| orig(&o, x as i32, if y >= H / 2 { y } else { H - 1 - y } as i32));
 }

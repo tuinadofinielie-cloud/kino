@@ -1,0 +1,24 @@
+{
+  "kind": "effect",
+  "label": "Flou directionnel",
+  "description": "Flou de mouvement le long d'une direction.",
+  "params": [
+    {
+      "name": "length",
+      "type": "number",
+      "default": 20,
+      "min": 0,
+      "max": 500,
+      "description": "longueur du filé en pixels de la séquence",
+      "pixels": true
+    },
+    {
+      "name": "angle",
+      "type": "number",
+      "default": 0,
+      "min": -180,
+      "max": 180,
+      "description": "direction en degrés (0 = horizontal, 90 = vertical)"
+    }
+  ]
+}

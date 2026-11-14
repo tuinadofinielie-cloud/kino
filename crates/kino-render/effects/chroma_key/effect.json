@@ -1,0 +1,41 @@
+{
+  "kind": "effect",
+  "label": "Incrustation (fond vert)",
+  "description": "Rend transparente une couleur de fond (vert, bleu…) et retire son reflet sur le sujet.",
+  "params": [
+    {
+      "name": "key",
+      "type": "color",
+      "default": {
+        "r": 0,
+        "g": 1,
+        "b": 0
+      },
+      "description": "couleur du fond à retirer"
+    },
+    {
+      "name": "tolerance",
+      "type": "number",
+      "default": 0.15,
+      "min": 0,
+      "max": 1,
+      "description": "écart de teinte en dessous duquel le pixel est transparent"
+    },
+    {
+      "name": "softness",
+      "type": "number",
+      "default": 0.1,
+      "min": 0,
+      "max": 1,
+      "description": "largeur du bord adouci au-delà de la tolérance"
+    },
+    {
+      "name": "spill",
+      "type": "number",
+      "default": 0.5,
+      "min": 0,
+      "max": 1,
+      "description": "retrait du reflet de la couleur du fond sur le sujet"
+    }
+  ]
+}

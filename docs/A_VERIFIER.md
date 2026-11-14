@@ -13,3 +13,8 @@ Vérifiés par le calcul ; reste à juger à l'œil si les réglages « tombent 
 2. Regarder surtout `vignette.png` (forme et douceur), `sharpen.png` (liserés colorés sur les bords francs : normal
    pour un masque flou, mais à juger), `brightness_contrast.png` et `invert.png` (inversion faite en sRGB).
 3. Dire ce qui paraît faux ou mal dosé ; les réglages par défaut de chaque effet sont dans son `effect.json`.
+
+## Incrustation fond vert sur une vraie prise (jalon 2)
+Vérifiée sur des couleurs pures seulement.
+1. Importer une prise sur fond vert, poser `chroma_key` (réglages par défaut), puis `render_frame`.
+2. Juger le bord des cheveux et le reflet vert sur la peau ; noter les réglages qui donnent le meilleur résultat.

@@ -1,0 +1,19 @@
+{
+  "kind": "effect",
+  "label": "Miroir",
+  "description": "Symétrie : une moitié de l'image est reflétée sur l'autre (pour retourner l'image entière, utiliser une échelle négative).",
+  "params": [
+    {
+      "name": "keep",
+      "type": "choice",
+      "default": "left",
+      "options": [
+        "left",
+        "right",
+        "top",
+        "bottom"
+      ],
+      "description": "moitié gardée, reflétée sur l'autre"
+    }
+  ]
+}

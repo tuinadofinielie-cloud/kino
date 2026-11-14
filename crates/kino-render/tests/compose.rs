@@ -368,3 +368,26 @@ fn nested_sequences_and_previews() {
     assert!(render_sequence(gpu(), ed.project(), registry(), main, secs(0.0), f64::NAN, &mut frames).is_err());
     assert!(render_sequence(gpu(), ed.project(), registry(), 999, secs(0.0), 1.0, &mut frames).is_err());
 }
+
+/// Critère du jalon 2 : un fondu du blanc au noir passe, à mi-chemin, par
+/// le gris à moitié de lumière (0,5 linéaire, 188 en sRGB), pas par 128.
+#[test]
+fn a_dissolve_from_white_to_black_is_half_light_halfway() {
+    let mut ed = editor();
+    let v = track(&mut ed, None);
+    let white = solid(&mut ed, v, 0.0, 2.0, (1.0, 1.0, 1.0));
+    solid(&mut ed, v, 2.0, 2.0, (0.0, 0.0, 0.0));
+    ed.apply(Command::AddTransition {
+        clip_id: white,
+        kind: "cross_dissolve".into(),
+        duration: secs(1.0),
+        align: CutAlign::Center,
+        params: Default::default(),
+    })
+    .unwrap();
+    let mut frames = Fake::default();
+    let out = render(&ed, 2.0, 1.0, &mut frames);
+    let linear = out.image.read_linear(gpu()).unwrap()[0];
+    assert!(linear[..3].iter().all(|v| (v - 0.5).abs() < 0.002) && linear[3] == 1.0, "{linear:?}");
+    assert!(close(out.image.download(gpu()).unwrap().pixel(0, 0), [188, 188, 188, 255]));
+}

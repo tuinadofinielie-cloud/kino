@@ -1,0 +1,59 @@
+{
+  "kind": "effect",
+  "label": "Courbes",
+  "description": "Remodèle les tons : cinq points de passage, des noirs aux blancs (valeurs comme à l'écran, en sRGB).",
+  "params": [
+    {
+      "name": "black",
+      "type": "number",
+      "default": 0,
+      "min": 0,
+      "max": 1,
+      "description": "sortie pour une entrée noire (0)"
+    },
+    {
+      "name": "shadows",
+      "type": "number",
+      "default": 0.25,
+      "min": 0,
+      "max": 1,
+      "description": "sortie pour l'entrée 0,25"
+    },
+    {
+      "name": "midtones",
+      "type": "number",
+      "default": 0.5,
+      "min": 0,
+      "max": 1,
+      "description": "sortie pour l'entrée 0,5"
+    },
+    {
+      "name": "highlights",
+      "type": "number",
+      "default": 0.75,
+      "min": 0,
+      "max": 1,
+      "description": "sortie pour l'entrée 0,75"
+    },
+    {
+      "name": "white",
+      "type": "number",
+      "default": 1,
+      "min": 0,
+      "max": 1,
+      "description": "sortie pour une entrée blanche (1)"
+    },
+    {
+      "name": "channel",
+      "type": "choice",
+      "default": "rgb",
+      "options": [
+        "rgb",
+        "red",
+        "green",
+        "blue"
+      ],
+      "description": "composantes touchées"
+    }
+  ]
+}

@@ -8,7 +8,7 @@ Logiciel de montage vidéo pensé pour les agents IA, en Rust.
 |---|---|
 | `kino-core` | Document de projet (séquences, pistes, clips, effets, images clés), commandes validées, undo/redo, sauvegarde `.kino` (JSON versionné : les anciens fichiers s'ouvrent toujours) |
 | `kino-media` | Lecture des médias via FFmpeg : infos d'un fichier, image à un instant donné (RGBA, couleurs converties selon l'espace BT.601/709/2020 du fichier, deviné s'il n'est pas indiqué), son (f32), cache d'images |
-| `kino-render` | Rendu sur la carte graphique (wgpu) : images de travail en lumière linéaire 16 bits, sortie PNG ; rendu logiciel de secours sans carte ; composition d'une séquence à un instant (pistes superposées, position, échelle, rotation, opacité, huit modes de fusion, couleur unie, séquences imbriquées, fondu enchaîné et passage par le noir ou le blanc, aperçu réduit) ; registre d'effets et de transitions (un dossier par effet : `effect.json` + `shader.wgsl`, vérifiés au chargement, voir `docs/EFFETS.md`), effets appliqués aux clips et aux calques d'effets ; dix effets intégrés (flou gaussien, luminosité/contraste, saturation, teinte, exposition, vignette, netteté, noir et blanc, inversion, recadrage) |
+| `kino-render` | Rendu sur la carte graphique (wgpu) : images de travail en lumière linéaire 16 bits, sortie PNG ; rendu logiciel de secours sans carte ; composition d'une séquence à un instant (pistes superposées, position, échelle, rotation, opacité, huit modes de fusion, couleur unie, séquences imbriquées, fondu enchaîné et passage par le noir ou le blanc, aperçu réduit) ; registre d'effets et de transitions (un dossier par effet : `effect.json` + `shader.wgsl`, vérifiés au chargement, voir `docs/EFFETS.md`), effets appliqués aux clips et aux calques d'effets ; quatorze effets intégrés (flou gaussien, flou directionnel, luminosité/contraste, saturation, teinte, courbes, exposition, incrustation fond vert, vignette, netteté, noir et blanc, inversion, recadrage, miroir) |
 | `kino-mcp` | Serveur MCP (stdio) qui expose ces commandes à n'importe quel agent |
 
 Pas encore là : composition d'une séquence et rendu des effets (en cours), aperçu/lecture/export, interface (egui),
@@ -38,7 +38,7 @@ Ce que le modèle sait déjà faire :
   (autre séquence comprise) un clip tel que `get_project` le donne, entièrement revérifié.
 - **Projet portable** : les médias rangés sous le dossier du projet sont enregistrés en chemin relatif ;
   `relink_media` reconnecte un fichier déplacé, et `get_project` signale les médias introuvables.
-- **Effets** (`list_effects`, `add_effect`) : dix effets intégrés et trois transitions, chacun décrit par son
+- **Effets** (`list_effects`, `add_effect`) : quatorze effets intégrés et trois transitions, chacun décrit par son
   manifeste (paramètres, types, bornes) ; un nom inconnu ou une valeur hors bornes est refusé. D'autres effets
   se chargent depuis un dossier (`--effects`), voir `docs/EFFETS.md`.
 - **Rendu d'une image** (`render_frame`) : compose une séquence à un instant sur la carte graphique et l'écrit
