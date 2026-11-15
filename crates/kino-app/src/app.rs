@@ -195,6 +195,22 @@ impl KinoApp {
         self
     }
 
+    /// Ouvre la sortie son du système pour la lecture. Sans carte son (ou si
+    /// elle refuse), la lecture reste muette, à l'heure de la montre du système.
+    pub fn with_audio(mut self) -> KinoApp {
+        match crate::audio::AudioEngine::open() {
+            Ok(engine) => {
+                tracing::info!("son de la lecture sur {}", engine.device());
+                self.viewer.set_transport(std::sync::Arc::new(engine));
+            }
+            Err(e) => {
+                tracing::warn!("lecture sans son : {e}");
+                self.message = Some(format!("{} {e}", self.t("status.no_audio")));
+            }
+        }
+        self
+    }
+
     /// Remplace le nom de la carte dans la barre d'état (images de référence
     /// identiques d'une machine à l'autre).
     pub fn with_gpu_label(mut self, label: &str) -> KinoApp {
@@ -324,7 +340,8 @@ impl KinoApp {
             Action::Delete | Action::RippleDelete | Action::Deselect => !self.timeline.selection().is_empty(),
             Action::SelectAll => sequence.tracks.iter().any(|t| !t.clips.is_empty()),
             Action::ZoomIn | Action::ZoomOut | Action::ZoomFit => !sequence.tracks.is_empty(),
-            Action::PlayPause => sequence.duration() > Time::ZERO,
+            Action::PlayPause | Action::PlayForward | Action::PlayReverse => sequence.duration() > Time::ZERO,
+            Action::Pause => self.viewer.is_playing(),
             _ => true,
         }
     }
@@ -360,6 +377,9 @@ impl KinoApp {
             Action::ZoomOut => self.timeline.zoom(false),
             Action::ZoomFit => self.timeline.fit(sequence),
             Action::PlayPause => self.viewer.toggle_play(&self.snapshot),
+            Action::PlayReverse => self.viewer.shuttle(&self.snapshot, false),
+            Action::Pause => self.viewer.stop(),
+            Action::PlayForward => self.viewer.shuttle(&self.snapshot, true),
             Action::PreviousFrame => self.viewer.step(&self.snapshot, -1),
             Action::NextFrame => self.viewer.step(&self.snapshot, 1),
             Action::GoToStart => self.viewer.go_to_start(),

@@ -7,7 +7,8 @@ _Mis à jour après chaque commit._
   processus tué à la fin) ; 4.2 (mixage d'une séquence, `kino-render::mix_sequence`, son lu par morceaux de 2 s
   avec `MediaSounds`) ; 4.3 (crate `kino-export`, `StreamFrames` dans `kino-render`, outils MCP `export` et
   `list_export_presets` ; critère tenu : 60 s, 1 800 images, son à 0,04 ms de l'image) ; 4.4 (lecture des images :
-  fil `kino-lecture` avec `StreamFrames`, six images d'avance, saut à l'heure, Espace, i/s affichées).
+  fil `kino-lecture` avec `StreamFrames`, six images d'avance, saut à l'heure, Espace, i/s affichées) ; 4.5 (moteur
+  audio `cpal` + `rtrb`, horloge du son, J/K/L jusqu'à ×8 dans les deux sens, vumètres).
 - **Jalon 3** (application `kino-app`), étiquette `jalon-3`, plan dans `docs/plans/jalon-3.md`.
   Fait : 3.1 (`kino-session` : propriétaire unique du projet, sauvegarde automatique, récupération) ; 3.2
   (`kino-app` : fenêtre sur la carte partagée, thème, textes FR/EN, panneaux, journal, premier instantané) ; 3.3 (visionneuse
@@ -26,9 +27,9 @@ _Mis à jour après chaque commit._
   transitions, repères, montage en décalage, copier-coller, chemins relatifs) ; 2b.1 à 2b.7 (espace de couleur,
   `kino-render`, composition, registre d'effets, quatorze effets, `list_effects` et `render_frame`, relecture,
   format 2 figé). Détails et mesures dans `DECISIONS.md`.
-- **Prochaine action** : étape 4.5 : moteur audio (`cpal` 0.18.2, `rtrb` 0.4.1 ; vérifier licences et versions),
-  mixage dans un fil vers le tampon circulaire, l'horloge audio remplace `WallClock` (via `set_clock`), J/K/L,
-  vumètres ; tests avec une fausse sortie qui consomme à la cadence voulue.
+- **Prochaine action** : étape 4.6 : proxys (H.264 960 px, image clé toutes les 12 images) fabriqués en fond dans
+  `%LOCALAPPDATA%\Kino\cache\proxys`, utilisés par la lecture et la visionneuse quand l'option est active, jamais
+  par l'export ; option dans l'interface.
 - **Points ouverts** :
   - Le workflow `.github/workflows/ci.yml` n'a jamais tourné (pas de dépôt distant).
   - Le code du jalon 1 n'a pas été lancé sous Linux.

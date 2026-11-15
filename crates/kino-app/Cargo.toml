@@ -15,6 +15,10 @@ kino-session = { path = "../kino-session" }
 # Fenêtre et interface, dessinées par wgpu sur la carte déjà ouverte par kino-render. MIT/Apache-2.0.
 eframe = { version = "0.37.0", default-features = false, features = ["accesskit", "clipboard", "default_fonts", "wgpu", "wayland", "x11"] }
 egui-wgpu = "0.37.0"
+# Sortie audio (WASAPI sous Windows). Apache-2.0.
+cpal = "0.18.2"
+# Tampon circulaire sans verrou entre le fil de mixage et le rappel audio. MIT/Apache-2.0.
+rtrb = "0.4.1"
 # Dialogues de fichiers natifs (import, reconnexion). MIT.
 rfd = "0.18.0"
 # Fichier de réglages (raccourcis…). MIT/Apache-2.0.

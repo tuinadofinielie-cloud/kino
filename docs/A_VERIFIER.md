@@ -91,3 +91,16 @@ Tout ce chemin est couvert par des tests en simulant souris et clavier ; seul El
 FFmpeg annonce NVENC mais il refuse de s'ouvrir avec le pilote 581.80 (« Required: 13.1 Found: 13.0 »). Un pilote
 NVIDIA 610 ou plus récent le rendrait utilisable ; en attendant, l'export utilisera libx264 (plus lent, même
 qualité). Rien à faire si la vitesse d'export convient.
+
+## Le son de la lecture (jalon 4, étape 4.5)
+Ce qui est vérifié par les tests : chaque son sort à l'échantillon près, l'horloge compte ce qui a été joué, un
+changement d'endroit ne laisse rien de l'ancien son. Ce que seule ton oreille peut juger :
+1. Ouvrir un projet avec une vidéo et son son (clip lié). Espace : le son démarre sans claquement, l'image et le son
+   sont ensemble (une claque des mains filmée tombe pile).
+2. Laisser lire une minute : aucun craquement ni trou. S'il y en a, survoler le compteur d'images par seconde et
+   noter le nombre de « silences ».
+3. L, L, L : ×2, ×4, ×8, le son monte dans les aigus et suit. J : à l'envers. K : arrêt net.
+4. Cliquer sur la règle pendant la lecture : le son repart du nouvel endroit, sans bout de l'ancien.
+5. Les vumètres bougent avec le son ; une musique forte les fait passer au jaune, jamais au rouge sauf écrêtage.
+6. Si la carte son n'est pas celle qu'il faut : Kino prend la sortie par défaut de Windows (à changer dans les
+   réglages du son de Windows).

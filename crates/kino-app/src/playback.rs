@@ -8,8 +8,10 @@
 //!   (images « sautées », jamais rendues) ;
 //! - l'interface jette les images arrivées trop tard (« en retard »).
 //!
-//! L'horloge est un trait : pour l'instant la montre du système ; au moteur
-//! audio (4.5), c'est l'instant entendu qui fera foi.
+//! L'horloge vient d'un `Transport` : le moteur audio (l'instant entendu fait
+//! foi), ou la montre du système quand il n'y a pas de sortie son. La lecture
+//! va dans les deux sens et à plusieurs vitesses (J/K/L) : seule l'horloge
+//! connaît la vitesse, le fil de rendu ne connaît que le sens.
 
 use crate::viewer::{Job, Shown};
 use kino_core::{Fps, Time, TICKS_PER_SECOND};
@@ -29,23 +31,72 @@ pub trait Clock: Send + Sync {
     fn now(&self) -> Time;
 }
 
-/// La montre du système, partie de `from`.
+/// La montre du système, partie de `from`, à `speed` fois la vitesse normale
+/// (négatif : à l'envers).
 pub struct WallClock {
     started: Instant,
     from: Time,
+    speed: i32,
 }
 
 impl WallClock {
-    pub fn new(from: Time) -> WallClock {
-        WallClock { started: Instant::now(), from }
+    pub fn new(from: Time, speed: i32) -> WallClock {
+        WallClock { started: Instant::now(), from, speed }
     }
 }
 
 impl Clock for WallClock {
     fn now(&self) -> Time {
         let elapsed = self.started.elapsed();
-        let ticks = elapsed.as_nanos() * TICKS_PER_SECOND as u128 / 1_000_000_000;
-        Time(self.from.0 + ticks as i64)
+        let ticks = elapsed.as_nanos() as i128 * TICKS_PER_SECOND as i128 / 1_000_000_000;
+        Time(self.from.0 + (ticks * self.speed as i128) as i64)
+    }
+}
+
+/// Ce qui fait avancer le temps pendant la lecture : lance (et arrête) le son
+/// et donne l'horloge.
+pub trait Transport: Send + Sync {
+    /// Lance la lecture de `job.sequence_id` à partir de `job.at`, à `speed`
+    /// fois la vitesse normale (négatif : à l'envers) ; renvoie son horloge.
+    fn play(&self, job: &Job, speed: i32) -> Arc<dyn Clock>;
+    fn stop(&self) {}
+    /// Crêtes (gauche, droite) depuis le dernier appel, si un son sort.
+    fn levels(&self) -> Option<[f32; 2]> {
+        None
+    }
+    /// Fois où la sortie son a manqué d'échantillons (silence joué).
+    fn underruns(&self) -> u64 {
+        0
+    }
+}
+
+/// Sans son : la montre du système.
+pub struct WallTransport;
+
+impl Transport for WallTransport {
+    fn play(&self, job: &Job, speed: i32) -> Arc<dyn Clock> {
+        Arc::new(WallClock::new(job.at, speed))
+    }
+}
+
+/// Pour les tests : une horloge réglée à la main, posée au départ de chaque
+/// lecture ; garde la dernière vitesse demandée.
+#[derive(Default)]
+pub struct ManualTransport {
+    pub clock: Arc<ManualClock>,
+    pub speed: std::sync::atomic::AtomicI32,
+    pub stops: AtomicU64,
+}
+
+impl Transport for ManualTransport {
+    fn play(&self, job: &Job, speed: i32) -> Arc<dyn Clock> {
+        self.clock.set(job.at);
+        self.speed.store(speed, Ordering::Relaxed);
+        Arc::clone(&self.clock) as Arc<dyn Clock>
+    }
+
+    fn stop(&self) {
+        self.stops.fetch_add(1, Ordering::Relaxed);
     }
 }
 
@@ -69,9 +120,6 @@ impl Clock for ManualClock {
     }
 }
 
-/// Fabrique l'horloge d'une lecture qui part d'un instant.
-pub type ClockMaker = Arc<dyn Fn(Time) -> Arc<dyn Clock> + Send + Sync>;
-
 /// Numéro de l'image affichée à l'instant `t`.
 fn frame_index(fps: Fps, t: Time) -> i64 {
     (t.0 as i128 * fps.num as i128).div_euclid(TICKS_PER_SECOND as i128 * fps.den as i128) as i64
@@ -93,6 +141,7 @@ pub struct Playback {
     job: Job,
     fps: Fps,
     end: Time,
+    reverse: bool,
     clock: Arc<dyn Clock>,
     frames: Option<Receiver<Shown>>,
     thread: Option<JoinHandle<()>>,
@@ -106,13 +155,15 @@ pub struct Playback {
 }
 
 impl Playback {
-    /// Lit `job.sequence_id` à partir de `job.at`, à l'heure de `clock`.
+    /// Lit `job.sequence_id` à partir de `job.at`, à l'heure de `clock`, vers
+    /// la fin ou (`reverse`) vers le début.
     /// `copy_pixels` : ramener aussi les pixels en mémoire (comme la visionneuse).
     pub fn start(
         gpu: Arc<Gpu>,
         effects: Arc<EffectRegistry>,
         job: Job,
         clock: Arc<dyn Clock>,
+        reverse: bool,
         copy_pixels: bool,
         notify: Box<dyn Fn() + Send>,
     ) -> Playback {
@@ -127,14 +178,16 @@ impl Playback {
                 .spawn(move || {
                     let mut source = StreamFrames::new();
                     let last = frame_index(fps, end - Time(1));
-                    let mut n = frame_index(fps, job.at);
-                    while n <= last {
+                    let step = if reverse { -1 } else { 1 };
+                    let mut n = frame_index(fps, job.at).min(last);
+                    while (0..=last).contains(&n) {
                         // En retard sur l'horloge : on saute à l'heure.
                         let now = frame_index(fps, clock.now());
-                        if now > n {
-                            skipped.fetch_add((now - n) as u64, Ordering::Relaxed);
+                        let behind = (now - n) * step;
+                        if behind > 0 {
+                            skipped.fetch_add(behind as u64, Ordering::Relaxed);
                             n = now;
-                            if n > last {
+                            if !(0..=last).contains(&n) {
                                 break;
                             }
                         }
@@ -168,7 +221,7 @@ impl Playback {
                             break;
                         }
                         notify();
-                        n += 1;
+                        n += step;
                     }
                 })
                 .expect("impossible de lancer le fil de lecture")
@@ -177,6 +230,7 @@ impl Playback {
             job,
             fps,
             end,
+            reverse,
             clock,
             frames: Some(rx),
             thread: Some(thread),
@@ -193,14 +247,32 @@ impl Playback {
         &self.job
     }
 
-    /// L'instant de lecture, jamais au-delà de la fin.
+    /// L'instant de lecture, jamais hors de la séquence.
     pub fn now(&self) -> Time {
-        self.clock.now().min(self.end)
+        self.clock.now().clamp(Time::ZERO, self.end)
     }
 
-    /// La lecture est arrivée au bout.
+    /// La lecture est arrivée au bout (au début, à l'envers).
     pub fn finished(&self) -> bool {
-        self.clock.now() >= self.end
+        if self.reverse {
+            self.clock.now() <= Time::ZERO
+        } else {
+            self.clock.now() >= self.end
+        }
+    }
+
+    pub fn reverse(&self) -> bool {
+        self.reverse
+    }
+
+    /// L'image `at` est-elle due à l'instant `now` (dans le sens de lecture) ?
+    fn due(&self, at: Time, now: Time) -> bool {
+        let (a, n) = (frame_index(self.fps, at), frame_index(self.fps, now));
+        if self.reverse {
+            a >= n
+        } else {
+            a <= n
+        }
     }
 
     /// L'image à montrer maintenant, si une nouvelle est arrivée : la plus
@@ -222,7 +294,7 @@ impl Playback {
                     _ => break,
                 },
             };
-            if next.job.at > now {
+            if !self.due(next.job.at, now) {
                 self.pending = Some(next);
                 break;
             }

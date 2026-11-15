@@ -61,6 +61,7 @@ fn main() -> eframe::Result {
                 .with_thumb_cache(log::local_dir().join("cache").join("vignettes"))
                 .with_settings(settings::default_path())
                 .with_session_setup(setup)
+                .with_audio()
                 .startup(project_path);
             Ok(Box::new(app))
         }),

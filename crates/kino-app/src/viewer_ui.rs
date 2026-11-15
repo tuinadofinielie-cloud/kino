@@ -4,7 +4,7 @@
 use crate::actions::{Action, Keymap};
 use crate::i18n::{self, Lang};
 use crate::icons::{self, Icon};
-use crate::playback::{ClockMaker, Playback, Stats, WallClock};
+use crate::playback::{Playback, Stats, Transport, WallTransport};
 use crate::theme;
 use crate::viewer::{timecode, Job, Outcome, Preview, Shown, Viewer};
 use eframe::egui::{self, Color32, Stroke};
@@ -30,7 +30,12 @@ pub struct ViewerPanel {
     /// La tête de lecture telle que la lecture l'a posée : si elle a bougé
     /// d'ailleurs (clic sur la règle, image suivante…), on repart de là.
     played_to: Time,
-    clock: ClockMaker,
+    /// Le son et l'horloge de la lecture.
+    transport: Arc<dyn Transport>,
+    /// Vitesse de la lecture en cours (négatif : à l'envers).
+    speed: i32,
+    /// Niveaux affichés par les vumètres (crêtes qui retombent doucement).
+    levels: [f32; 2],
     render_state: Option<egui_wgpu::RenderState>,
     /// Le contexte egui, connu à la première image : le fil s'en sert pour
     /// demander un nouvel affichage quand une image est prête.
@@ -67,7 +72,9 @@ impl ViewerPanel {
             effects,
             playing: None,
             played_to: Time::ZERO,
-            clock: Arc::new(|from| Arc::new(WallClock::new(from))),
+            transport: Arc::new(WallTransport),
+            speed: 1,
+            levels: [0.0; 2],
             render_state,
             repaint,
             playhead: Time::ZERO,
@@ -94,13 +101,54 @@ impl ViewerPanel {
         }
     }
 
-    /// Change l'horloge des lectures suivantes (tests ; plus tard, le son).
-    pub fn set_clock(&mut self, clock: ClockMaker) {
-        self.clock = clock;
+    /// Change ce qui donne le son et l'horloge (le moteur audio, ou un faux pour les tests).
+    pub fn set_transport(&mut self, transport: Arc<dyn Transport>) {
+        self.stop();
+        self.transport = transport;
     }
 
     pub fn is_playing(&self) -> bool {
         self.playing.is_some()
+    }
+
+    /// Vitesse de la lecture en cours (négatif : à l'envers) ; `None` à l'arrêt.
+    pub fn speed(&self) -> Option<i32> {
+        self.playing.as_ref().map(|_| self.speed)
+    }
+
+    /// Les niveaux des vumètres (crêtes, 1 = pleine échelle).
+    pub fn levels(&self) -> [f32; 2] {
+        self.levels
+    }
+
+    /// Arrête la lecture (et le son) ; la tête de lecture reste où elle est.
+    pub fn stop(&mut self) {
+        if self.playing.take().is_some() {
+            self.transport.stop();
+        }
+    }
+
+    /// L, ou J à l'envers (`forward` faux) : lit dans ce sens, puis double la
+    /// vitesse à chaque appui (jusqu'à 8). Changer de sens repart à vitesse 1.
+    pub fn shuttle(&mut self, snapshot: &Snapshot, forward: bool) {
+        let sign = if forward { 1 } else { -1 };
+        let speed = match self.speed() {
+            Some(s) if s.signum() == sign => (s * 2).clamp(-8, 8),
+            _ => sign,
+        };
+        let sequence = snapshot.project.main();
+        let end = sequence.duration();
+        let last = sequence.settings.fps.snap_down(end - Time(1)).max(Time::ZERO);
+        let from = match &self.playing {
+            Some(p) => sequence.settings.fps.snap_down(p.now()),
+            None if forward && self.playhead >= last => Time::ZERO,
+            None => self.playhead,
+        };
+        if end == Time::ZERO || (!forward && from == Time::ZERO) {
+            return;
+        }
+        self.speed = speed;
+        self.start_playing(snapshot, from);
     }
 
     /// Ce que compte la lecture en cours.
@@ -110,9 +158,11 @@ impl ViewerPanel {
 
     /// Lance ou arrête la lecture. Au bout de la séquence, elle repart du début.
     pub fn toggle_play(&mut self, snapshot: &Snapshot) {
-        if self.playing.take().is_some() {
+        if self.playing.is_some() {
+            self.stop();
             return;
         }
+        self.speed = 1;
         let sequence = snapshot.project.main();
         let end = sequence.duration();
         if end == Time::ZERO {
@@ -125,6 +175,7 @@ impl ViewerPanel {
     }
 
     fn start_playing(&mut self, snapshot: &Snapshot, from: Time) {
+        // Pas de `stop` du transport : `play` remplace le son en cours d'un coup.
         self.playing = None;
         let job = Job {
             project: Arc::clone(&snapshot.project),
@@ -141,7 +192,8 @@ impl ViewerPanel {
         });
         let (gpu, effects) = (Arc::clone(&self.gpu), Arc::clone(&self.effects));
         let copy = self.render_state.is_none();
-        self.playing = Some(Playback::start(gpu, effects, job, (self.clock)(from), copy, notify));
+        let clock = self.transport.play(&job, self.speed);
+        self.playing = Some(Playback::start(gpu, effects, job, clock, self.speed < 0, copy, notify));
         self.playhead = from;
         self.played_to = from;
     }
@@ -167,10 +219,11 @@ impl ViewerPanel {
             self.failure = Some(failure.to_owned());
         }
         if playing.finished() {
-            // La dernière image reste à l'écran.
+            // La dernière image (la première, à l'envers) reste à l'écran.
             let end = snapshot.project.main().duration();
-            self.playhead = fps.snap_down(end - Time(1)).max(Time::ZERO);
-            self.playing = None;
+            let reverse = playing.reverse();
+            self.playhead = if reverse { Time::ZERO } else { fps.snap_down(end - Time(1)).max(Time::ZERO) };
+            self.stop();
             return false;
         }
         let now = playing.now();
@@ -186,6 +239,17 @@ impl ViewerPanel {
     pub fn update(&mut self, ctx: &egui::Context, snapshot: &Snapshot) {
         if let Ok(mut repaint) = self.repaint.lock() {
             repaint.get_or_insert_with(|| ctx.clone());
+        }
+        // Les crêtes reçues, et une retombée douce (environ 20 dB par seconde).
+        let peaks = self.transport.levels().unwrap_or([0.0; 2]);
+        let fall = 0.1f32.powf(ctx.input(|i| i.stable_dt).min(0.1));
+        for (shown, peak) in self.levels.iter_mut().zip(peaks) {
+            *shown = peak.max(*shown * fall);
+            if *shown < 1e-4 {
+                *shown = 0.0;
+            } else {
+                ctx.request_repaint();
+            }
         }
         if self.advance(ctx, snapshot) {
             // Les images fixes demandées avant la lecture ne servent plus.
@@ -301,14 +365,26 @@ impl ViewerPanel {
                     ui.add_space(8.0);
                     let dropped = stats.skipped + stats.late;
                     let mut text = format!("{:.1} {}", stats.fps, t("viewer.fps"));
+                    if self.speed != 1 {
+                        text = format!("×{} · {text}", self.speed);
+                    }
                     if dropped > 0 {
                         text += &format!(" · {dropped} {}", t("viewer.dropped"));
                     }
-                    let detail =
-                        format!("{} {} · {} {}", stats.skipped, t("viewer.skipped"), stats.late, t("viewer.late"));
+                    let detail = format!(
+                        "{} {} · {} {} · {} {}",
+                        stats.skipped,
+                        t("viewer.skipped"),
+                        stats.late,
+                        t("viewer.late"),
+                        self.transport.underruns(),
+                        t("viewer.underruns")
+                    );
                     ui.label(egui::RichText::new(text).monospace().weak()).on_hover_text(detail);
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    meters(ui, self.levels, t("viewer.levels"));
+                    ui.add_space(8.0);
                     egui::ComboBox::from_label(t("viewer.preview")).selected_text(t(self.preview.key())).show_ui(
                         ui,
                         |ui| {
@@ -364,8 +440,34 @@ impl ViewerPanel {
     }
 }
 
+/// Deux vumètres (gauche en haut, droite en bas), de -60 dB à 0 dB ; rouges à
+/// pleine échelle (le son sera écrêté à l'export).
+fn meters(ui: &mut egui::Ui, levels: [f32; 2], label: &str) {
+    let (rect, response) = ui.allocate_exact_size(egui::vec2(90.0, 14.0), egui::Sense::hover());
+    let painter = ui.painter();
+    for (i, level) in levels.iter().enumerate() {
+        let top = rect.top() + i as f32 * 8.0;
+        let bar = egui::Rect::from_min_size(egui::pos2(rect.left(), top), egui::vec2(rect.width(), 6.0));
+        painter.rect_filled(bar, 1.0, Color32::from_gray(35));
+        let db = 20.0 * level.max(1e-6).log10();
+        let fill = ((db + 60.0) / 60.0).clamp(0.0, 1.0);
+        let color = if *level >= 1.0 {
+            Color32::from_rgb(230, 60, 50)
+        } else if db > -6.0 {
+            Color32::from_rgb(230, 190, 60)
+        } else {
+            Color32::from_rgb(80, 190, 110)
+        };
+        let lit = egui::Rect::from_min_size(bar.min, egui::vec2(bar.width() * fill, bar.height()));
+        painter.rect_filled(lit, 1.0, color);
+    }
+    let db = |l: f32| if l > 1e-6 { format!("{:.1} dB", 20.0 * l.log10()) } else { "-∞".into() };
+    response.on_hover_text(format!("{label} : {} / {}", db(levels[0]), db(levels[1])));
+}
+
 impl Drop for ViewerPanel {
     fn drop(&mut self) {
+        self.stop();
         if let (Some(state), Some(Texture::Native(id))) = (&self.render_state, &self.texture) {
             state.renderer.write().free_texture(id);
         }

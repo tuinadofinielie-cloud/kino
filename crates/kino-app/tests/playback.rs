@@ -8,7 +8,7 @@ use common::{fixtures, gpu};
 use eframe::egui;
 use egui_kittest::Harness;
 use kino_app::i18n::Lang;
-use kino_app::playback::{Clock, ManualClock, Playback, AHEAD};
+use kino_app::playback::{Clock, ManualClock, ManualTransport, Playback, AHEAD};
 use kino_app::viewer::{Job, Preview, Shown};
 use kino_app::{theme, KinoApp};
 use kino_core::*;
@@ -69,7 +69,7 @@ fn start(project: Project, from: Time, clock: Arc<ManualClock>, notified: Arc<At
     let notify = Box::new(move || {
         notified.fetch_add(1, Ordering::SeqCst);
     });
-    Playback::start(gpu(), effects(), job, clock, true, notify)
+    Playback::start(gpu(), effects(), job, clock, false, true, notify)
 }
 
 /// Attend une image de `playback` (au plus 20 s).
@@ -233,14 +233,9 @@ fn until(harness: &mut Harness<'_, KinoApp>, what: &str, done: impl Fn(&KinoApp)
 #[test]
 fn space_plays_and_the_playhead_follows_the_clock() {
     let mut harness = harness(colors());
-    let clock = Arc::new(ManualClock::new(Time::ZERO));
-    {
-        let clock = Arc::clone(&clock);
-        harness.state_mut().viewer_mut().set_clock(Arc::new(move |from| {
-            clock.set(from);
-            Arc::clone(&clock) as Arc<dyn Clock>
-        }));
-    }
+    let transport = Arc::new(ManualTransport::default());
+    let clock = Arc::clone(&transport.clock);
+    harness.state_mut().viewer_mut().set_transport(transport.clone());
     harness.key_press(egui::Key::Space);
     harness.step();
     assert!(harness.state().viewer().is_playing());
@@ -271,4 +266,58 @@ fn space_plays_and_the_playhead_follows_the_clock() {
     harness.step();
     assert!(harness.state().viewer().is_playing());
     assert_eq!(clock.now(), Time::ZERO);
+}
+
+#[test]
+fn j_k_l_shuttle_in_both_directions_and_speed_up() {
+    let mut harness = harness(colors());
+    let transport = Arc::new(ManualTransport::default());
+    let clock = Arc::clone(&transport.clock);
+    harness.state_mut().viewer_mut().set_transport(transport.clone());
+    let speed = |h: &Harness<'_, KinoApp>| h.state().viewer().speed();
+    harness.state_mut().viewer_mut().playhead = Time::from_secs(2.0);
+    harness.step();
+
+    // L : en avant à vitesse 1 ; encore L : 2, puis 4, 8, et pas plus.
+    harness.key_press(egui::Key::L);
+    harness.step();
+    assert_eq!(speed(&harness), Some(1));
+    assert_eq!(transport.speed.load(Ordering::Relaxed), 1);
+    for expected in [2, 4, 8, 8] {
+        harness.key_press(egui::Key::L);
+        harness.step();
+        assert_eq!(speed(&harness), Some(expected));
+    }
+    // K : arrêt, le son aussi.
+    let stops = transport.stops.load(Ordering::Relaxed);
+    harness.key_press(egui::Key::K);
+    harness.step();
+    assert_eq!(speed(&harness), None);
+    assert!(transport.stops.load(Ordering::Relaxed) > stops);
+
+    // J : à l'envers ; les images arrivent en reculant, et la tête de lecture suit.
+    harness.key_press(egui::Key::J);
+    harness.step();
+    assert_eq!(speed(&harness), Some(-1));
+    assert_eq!(transport.speed.load(Ordering::Relaxed), -1);
+    let from = clock.now();
+    clock.set(from - Time::from_secs(1.2));
+    let target = Fps::new(FPS, 1).snap_down(clock.now());
+    until(&mut harness, "image en reculant", |app| app.viewer().shown().is_some_and(|s| s.job.at == target));
+    assert_eq!(harness.state().viewer().playhead, target);
+    // L pendant la lecture arrière : en avant, vitesse 1, depuis là.
+    harness.key_press(egui::Key::L);
+    harness.step();
+    assert_eq!(speed(&harness), Some(1));
+    assert_eq!(clock.now(), target);
+    // À l'envers jusqu'au début : arrêt sur la première image.
+    harness.key_press(egui::Key::J);
+    harness.step();
+    clock.set(Time(-1));
+    until(&mut harness, "arrêt au début", |app| !app.viewer().is_playing());
+    assert_eq!(harness.state().viewer().playhead, Time::ZERO);
+    // J au début ne fait rien.
+    harness.key_press(egui::Key::J);
+    harness.step();
+    assert_eq!(speed(&harness), None);
 }

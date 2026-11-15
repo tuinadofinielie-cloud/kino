@@ -670,3 +670,27 @@ Les plus récentes en bas.
 - **Bouton Lecture en orange** : le triangle seul se confondait avec « image suivante ».
 - Mesuré dans les tests : une prise 160×90 lue en 6,9 ms par image en debug, décodeur ouvert. La mesure en
   1080p est pour 4.8.
+
+## 2026-11-15 : moteur audio (4.5)
+- **Crates** : `cpal` 0.18.2 (Apache-2.0) pour la sortie, `rtrb` 0.4.1 (MIT/Apache-2.0) pour le tampon circulaire.
+  Licences vérifiées par `cargo info`. Le téléchargement des dépendances des autres plateformes a échoué (réseau),
+  sans effet sous Windows ; à revoir avant la première compilation Linux.
+- **Trois fils** : mixage (`mix_sequence` par blocs de 1 024 instants vers un tampon de 200 ms), rappel audio du
+  système (vide le tampon, `try_lock` seulement, aucune allocation, silence compté si vide), sortie (garde le
+  `cpal::Stream`, qui ne peut pas changer de fil). Le tampon est rempli avant le départ : pas de silence initial.
+- **Horloge du son** : départ + instants réellement joués (moins la latence annoncée par la carte) × vitesse. Si le
+  mixage est en retard, l'horloge s'arrête avec le son et l'image attend : on préfère une image figée à un son
+  haché. Mesuré sur la machine d'Elix (Conexant ISST, 48 kHz) : 0,478 s d'horloge pour 0,500 s de montre, soit
+  22 ms de latence de la carte, aucun silence (`examples/sortie_son.rs`, sans bruit).
+- **Changer d'endroit** : `play` coupe l'ancien son tout de suite (depuis l'interface : `playing` faux, tampon
+  retiré, compteur à zéro), puis le fil de mixage installe un tampon neuf. Rien de l'ancien son ne ressort (testé).
+- **`Transport`** (trait) remplace la fabrique d'horloge de 4.4 : `play`, `stop`, `levels`, `underruns`. Moteur audio,
+  montre du système (pas de carte son : la lecture reste muette, avec un message), faux transport des tests.
+- **J/K/L** : L lit en avant, chaque appui double la vitesse (×2, ×4, ×8) ; J pareil en arrière ; changer de sens
+  repart à ×1 ; K arrête. Le son à ×k : k fois plus de son mixé, un instant sur k gardé (aigu, comme les autres
+  logiciels ; pas de correction de hauteur). À l'envers : les blocs mixés sont relus à rebours. Le fil d'images
+  connaît seulement le sens ; la vitesse est dans l'horloge, et il saute les images qu'il n'a pas le temps de faire.
+- **Cartes non stéréo** : une voie reçoit la moyenne des deux ; au-delà de deux, les autres canaux sont muets.
+- **Vumètres** : crêtes du rappel audio (maximum atomique), retombée d'environ 20 dB par seconde, de -60 à 0 dB,
+  jaunes au-delà de -6 dB, rouges à pleine échelle (ce qui sera écrêté à l'export).
+- La carte son n'est ouverte que par `kino.exe` (`with_audio`) : les tests n'en ont jamais besoin.
