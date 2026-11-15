@@ -38,3 +38,6 @@
 - Rééchantillonnage de meilleure qualité que l'interpolation linéaire pour les clips ralentis ou accélérés (filtre
   sinc fenêtré), si Elix entend la différence.
 - Nettoyage du cache (`%LOCALAPPDATA%\Kino\cache`) : proxys et vignettes des fichiers disparus ou modifiés, taille maximale réglable, bouton « Vider le cache » (noté en 4.6).
+- Première image de la lecture plus rapide (0,4 à 1,3 s aujourd'hui) : garder les infos de ffprobe de la visionneuse,
+  lancer le décodeur de la position courante dès la pause (noté en 4.8).
+- Décodage par la carte (NVDEC, D3D11VA) pour lire la 4K sans proxy ; aujourd'hui 3 % des images (noté en 4.8).

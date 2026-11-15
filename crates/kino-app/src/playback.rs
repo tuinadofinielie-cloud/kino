@@ -53,6 +53,36 @@ impl Clock for WallClock {
     }
 }
 
+/// Le pré-roulage : arrêtée à `from` jusqu'à `go`, puis l'horloge donnée.
+/// La lecture rend sa première image pendant que le temps est arrêté ; le son
+/// et la montre ne partent qu'ensuite, sinon les images du début (le temps de
+/// lancer les décodeurs, une demi-seconde) seraient sautées.
+pub struct Preroll {
+    from: Time,
+    inner: std::sync::OnceLock<Arc<dyn Clock>>,
+}
+
+impl Preroll {
+    pub fn new(from: Time) -> Preroll {
+        Preroll { from, inner: std::sync::OnceLock::new() }
+    }
+
+    /// Le temps part avec `clock` (une seule fois ; les suivantes sont ignorées).
+    pub fn go(&self, clock: Arc<dyn Clock>) {
+        let _ = self.inner.set(clock);
+    }
+
+    pub fn started(&self) -> bool {
+        self.inner.get().is_some()
+    }
+}
+
+impl Clock for Preroll {
+    fn now(&self) -> Time {
+        self.inner.get().map_or(self.from, |clock| clock.now())
+    }
+}
+
 /// Ce qui fait avancer le temps pendant la lecture : lance (et arrête) le son
 /// et donne l'horloge.
 pub trait Transport: Send + Sync {
@@ -86,12 +116,15 @@ pub struct ManualTransport {
     pub clock: Arc<ManualClock>,
     pub speed: std::sync::atomic::AtomicI32,
     pub stops: AtomicU64,
+    /// Lectures lancées (après le pré-roulage).
+    pub plays: AtomicU64,
 }
 
 impl Transport for ManualTransport {
     fn play(&self, job: &Job, speed: i32) -> Arc<dyn Clock> {
         self.clock.set(job.at);
         self.speed.store(speed, Ordering::Relaxed);
+        self.plays.fetch_add(1, Ordering::Relaxed);
         Arc::clone(&self.clock) as Arc<dyn Clock>
     }
 

@@ -125,3 +125,11 @@ démarrage, annulation. À regarder :
    À la fin : « Montrer dans l'Explorateur » sélectionne le fichier ; il se lit dans le lecteur de Windows, son et
    image ensemble.
 4. Relancer, puis « Annuler l'export » au milieu : aucun fichier `.partiel` ne reste dans le dossier.
+
+## La lecture 1080p (critère du jalon 4)
+Mesuré : 100 % des images en 1080p, avec ou sans proxy (`docs/MESURES.md`). À regarder :
+1. Une vraie vidéo 1080p de ton téléphone ou de ta caméra, Espace : la lecture démarre en moins d'une seconde, sur
+   la première image (pas de saut au début), le son avec elle.
+2. Le compteur d'images par seconde reste à la cadence de la vidéo ; « sautées » reste à 0 ou presque.
+3. Une vidéo 4K : sans proxy, elle saccade (attendu) ; avec Affichage → Lire dans les proxys, elle est fluide une fois
+   le proxy fait.

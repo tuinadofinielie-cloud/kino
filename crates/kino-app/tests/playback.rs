@@ -8,7 +8,7 @@ use common::{fixtures, gpu};
 use eframe::egui;
 use egui_kittest::Harness;
 use kino_app::i18n::Lang;
-use kino_app::playback::{Clock, ManualClock, ManualTransport, Playback, AHEAD};
+use kino_app::playback::{Clock, ManualClock, ManualTransport, Playback, Preroll, AHEAD};
 use kino_app::viewer::{Job, Preview, Shown};
 use kino_app::{theme, KinoApp};
 use kino_core::*;
@@ -240,6 +240,8 @@ fn space_plays_and_the_playhead_follows_the_clock() {
     harness.key_press(egui::Key::Space);
     harness.step();
     assert!(harness.state().viewer().is_playing());
+    // Le son et l'horloge partent quand la première image est prête (pré-roulage).
+    wait_plays(&mut harness, &transport, 1);
     // 1,6 s : la tête de lecture y est, et l'image montrée est la verte.
     clock.set(Time::from_secs(1.6));
     until(&mut harness, "image à 1,6 s", |app| app.viewer().shown().is_some_and(|s| s.job.at == Time::from_secs(1.6)));
@@ -253,9 +255,11 @@ fn space_plays_and_the_playhead_follows_the_clock() {
     // Relancée, puis la tête déplacée ailleurs (image suivante) : la lecture repart de là.
     harness.key_press(egui::Key::Space);
     harness.step();
+    wait_plays(&mut harness, &transport, 2);
     harness.state_mut().viewer_mut().playhead = Time::from_secs(3.0);
     harness.step();
     assert!(harness.state().viewer().is_playing());
+    wait_plays(&mut harness, &transport, 3);
     assert_eq!(clock.now(), Time::from_secs(3.0));
     until(&mut harness, "image à 3 s", |app| app.viewer().shown().is_some_and(|s| s.job.at == Time::from_secs(3.0)));
 
@@ -266,7 +270,50 @@ fn space_plays_and_the_playhead_follows_the_clock() {
     harness.key_press(egui::Key::Space);
     harness.step();
     assert!(harness.state().viewer().is_playing());
+    wait_plays(&mut harness, &transport, 4);
     assert_eq!(clock.now(), Time::ZERO);
+}
+
+/// Attend que la fausse sortie son ait été lancée `n` fois en tout.
+fn wait_plays(harness: &mut Harness<'_, KinoApp>, transport: &ManualTransport, n: u64) {
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while transport.plays.load(Ordering::Relaxed) < n {
+        assert!(Instant::now() < deadline, "le son n'est pas lancé ({n})");
+        std::thread::sleep(Duration::from_millis(5));
+        harness.step();
+    }
+    assert_eq!(transport.plays.load(Ordering::Relaxed), n);
+}
+
+#[test]
+fn the_preroll_holds_the_time_until_it_goes() {
+    let preroll = Preroll::new(Time::from_secs(2.0));
+    assert!(!preroll.started());
+    assert_eq!(preroll.now(), Time::from_secs(2.0));
+    let clock = Arc::new(ManualClock::new(Time::from_secs(2.0)));
+    preroll.go(clock.clone());
+    clock.set(Time::from_secs(2.5));
+    assert!(preroll.started());
+    assert_eq!(preroll.now(), Time::from_secs(2.5));
+    // Une seule fois.
+    preroll.go(Arc::new(ManualClock::new(Time::ZERO)));
+    assert_eq!(preroll.now(), Time::from_secs(2.5));
+}
+
+#[test]
+fn the_sound_starts_with_the_first_picture() {
+    let mut harness = harness(colors());
+    let transport = Arc::new(ManualTransport::default());
+    harness.state_mut().viewer_mut().set_transport(transport.clone());
+    harness.state_mut().viewer_mut().playhead = Time::from_secs(2.0);
+    harness.step();
+    harness.key_press(egui::Key::Space);
+    harness.step();
+    wait_plays(&mut harness, &transport, 1);
+    // Quand le son part, l'image de départ de la lecture est déjà là.
+    let shown = harness.state().viewer().shown().map(|s| s.job.at);
+    assert_eq!(shown, Some(Time::from_secs(2.0)));
+    assert_eq!(transport.clock.now(), Time::from_secs(2.0));
 }
 
 #[test]
@@ -283,6 +330,7 @@ fn j_k_l_shuttle_in_both_directions_and_speed_up() {
     harness.key_press(egui::Key::L);
     harness.step();
     assert_eq!(speed(&harness), Some(1));
+    wait_plays(&mut harness, &transport, 1);
     assert_eq!(transport.speed.load(Ordering::Relaxed), 1);
     for expected in [2, 4, 8, 8] {
         harness.key_press(egui::Key::L);
@@ -297,9 +345,11 @@ fn j_k_l_shuttle_in_both_directions_and_speed_up() {
     assert!(transport.stops.load(Ordering::Relaxed) > stops);
 
     // J : à l'envers ; les images arrivent en reculant, et la tête de lecture suit.
+    let before = transport.plays.load(Ordering::Relaxed);
     harness.key_press(egui::Key::J);
     harness.step();
     assert_eq!(speed(&harness), Some(-1));
+    wait_plays(&mut harness, &transport, before + 1);
     assert_eq!(transport.speed.load(Ordering::Relaxed), -1);
     let from = clock.now();
     clock.set(from - Time::from_secs(1.2));
@@ -307,13 +357,17 @@ fn j_k_l_shuttle_in_both_directions_and_speed_up() {
     until(&mut harness, "image en reculant", |app| app.viewer().shown().is_some_and(|s| s.job.at == target));
     assert_eq!(harness.state().viewer().playhead, target);
     // L pendant la lecture arrière : en avant, vitesse 1, depuis là.
+    let before = transport.plays.load(Ordering::Relaxed);
     harness.key_press(egui::Key::L);
     harness.step();
     assert_eq!(speed(&harness), Some(1));
+    wait_plays(&mut harness, &transport, before + 1);
     assert_eq!(clock.now(), target);
     // À l'envers jusqu'au début : arrêt sur la première image.
+    let before = transport.plays.load(Ordering::Relaxed);
     harness.key_press(egui::Key::J);
     harness.step();
+    wait_plays(&mut harness, &transport, before + 1);
     clock.set(Time(-1));
     until(&mut harness, "arrêt au début", |app| !app.viewer().is_playing());
     assert_eq!(harness.state().viewer().playhead, Time::ZERO);

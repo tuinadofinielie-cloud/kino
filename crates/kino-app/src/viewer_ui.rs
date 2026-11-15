@@ -4,7 +4,7 @@
 use crate::actions::{Action, Keymap};
 use crate::i18n::{self, Lang};
 use crate::icons::{self, Icon};
-use crate::playback::{Playback, Stats, Transport, WallTransport};
+use crate::playback::{Playback, Preroll, Stats, Transport, WallTransport};
 use crate::theme;
 use crate::viewer::{timecode, Job, Outcome, Preview, Shown, Viewer};
 use eframe::egui::{self, Color32, Stroke};
@@ -12,7 +12,10 @@ use kino_core::Time;
 use kino_render::{EffectRegistry, Gpu};
 use kino_session::Snapshot;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
+
+/// Attente maximale de la première image avant de lancer le son et l'horloge quand même.
+const PREROLL_MAX: Duration = Duration::from_secs(2);
 
 /// Où l'image s'affiche : directement depuis la carte (egui dessine sur la
 /// même), ou recopiée en mémoire (tests, interface sans carte partagée).
@@ -27,6 +30,8 @@ pub struct ViewerPanel {
     effects: Arc<EffectRegistry>,
     /// La lecture en cours.
     playing: Option<Playback>,
+    /// L'horloge de la lecture en cours, arrêtée tant que sa première image n'est pas prête.
+    preroll: Option<(Arc<Preroll>, Instant)>,
     /// La tête de lecture telle que la lecture l'a posée : si elle a bougé
     /// d'ailleurs (clic sur la règle, image suivante…), on repart de là.
     played_to: Time,
@@ -73,6 +78,7 @@ impl ViewerPanel {
             gpu,
             effects,
             playing: None,
+            preroll: None,
             played_to: Time::ZERO,
             transport: Arc::new(WallTransport),
             proxies: None,
@@ -131,6 +137,7 @@ impl ViewerPanel {
 
     /// Arrête la lecture (et le son) ; la tête de lecture reste où elle est.
     pub fn stop(&mut self) {
+        self.preroll = None;
         if self.playing.take().is_some() {
             self.transport.stop();
         }
@@ -183,8 +190,8 @@ impl ViewerPanel {
     }
 
     fn start_playing(&mut self, snapshot: &Snapshot, from: Time) {
-        // Pas de `stop` du transport : `play` remplace le son en cours d'un coup.
-        self.playing = None;
+        // L'ancien son se tait tout de suite : le nouveau attend sa première image.
+        self.stop();
         let job = Job {
             project: Arc::clone(&snapshot.project),
             revision: snapshot.revision,
@@ -201,8 +208,11 @@ impl ViewerPanel {
         });
         let (gpu, effects) = (Arc::clone(&self.gpu), Arc::clone(&self.effects));
         let copy = self.render_state.is_none();
-        let clock = self.transport.play(&job, self.speed);
+        // Le son et l'horloge partiront avec la première image (voir `advance`).
+        let preroll = Arc::new(Preroll::new(from));
+        let clock = Arc::clone(&preroll) as Arc<dyn crate::playback::Clock>;
         self.playing = Some(Playback::start(gpu, effects, job, clock, self.speed < 0, copy, notify));
+        self.preroll = Some((preroll, Instant::now()));
         self.playhead = from;
         self.played_to = from;
     }
@@ -220,8 +230,17 @@ impl ViewerPanel {
             self.start_playing(snapshot, from);
         }
         let fps = snapshot.project.main().settings.fps;
-        if let Some(shown) = self.playing.as_mut().and_then(Playback::take) {
+        let first = self.playing.as_mut().and_then(Playback::take);
+        let ready = first.is_some();
+        if let Some(shown) = first {
             self.accept(ctx, Outcome::Shown(shown));
+        }
+        // Première image prête (ou trop attendue, ou impossible) : le temps part.
+        if let Some((preroll, since)) = &self.preroll {
+            let playing = self.playing.as_ref().expect("en cours");
+            if !preroll.started() && (ready || playing.failure().is_some() || since.elapsed() >= PREROLL_MAX) {
+                preroll.go(self.transport.play(playing.job(), self.speed));
+            }
         }
         let playing = self.playing.as_ref().expect("en cours");
         if let Some(failure) = playing.failure() {

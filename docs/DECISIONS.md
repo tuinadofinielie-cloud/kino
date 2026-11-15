@@ -729,3 +729,16 @@ Les plus récentes en bas.
 - **À la fin** : un bouton « Montrer dans l'Explorateur » (`explorer /select,`) plutôt qu'une ouverture automatique :
   on ne veut pas qu'une fenêtre surgisse quand on a déjà repris le montage, ni dans les tests.
 - Raccourci Ctrl+M (celui de Premiere et de DaVinci pour exporter), actif même dans un champ de texte.
+
+## 2026-11-15 : pré-roulage de la lecture (4.8)
+- **Constat** (mesure de 4.8) : le son et la montre partaient à l'appui sur Espace, la première image arrivait 0,5 à
+  0,7 s plus tard ; le fil d'images sautait alors 12 à 28 images pour rattraper l'heure : un début figé, son déjà
+  parti.
+- **Choix** : comme les logiciels de montage, la lecture démarre avec une horloge arrêtée (`Preroll`), rend sa
+  première image, et c'est seulement quand la visionneuse la reçoit qu'elle lance le son (`Transport::play`) et
+  branche la vraie horloge. Au plus 2 s d'attente (ou une image impossible) : le son part quand même.
+- **Conséquence** : changer d'endroit pendant la lecture coupe l'ancien son tout de suite (`stop`), puis le nouveau
+  part avec sa première image ; avant, il remplaçait l'ancien sans trou mais avec les images en retard. Résultat
+  mesuré : 100 % des images en 1080p (voir `MESURES.md`).
+- **Retour arrière** : dans `ViewerPanel::start_playing`, passer `self.transport.play(...)` à `Playback::start` au
+  lieu du `Preroll`.

@@ -28,4 +28,36 @@ Conclusion pour l'undo : 259 Ko par étape, loin des « quelques Mo » qui impos
 (`Arc` par piste). La copie entière reste ; le plafond de 200 étapes borne l'historique à environ 50 Mo.
 
 Non mesuré ici : le décodage des vidéos (ffmpeg en sous-processus, des dizaines de ms par image) ; la lecture
-temps réel, avec un décodeur qui reste ouvert, est l'objet du jalon 4.
+temps réel est mesurée à part (ci-dessous).
+
+## 2026-11-15 : lecture en temps réel, fin du jalon 4 (même machine, `--release`)
+
+```
+cargo run --release -p kino-app --example lecture
+```
+
+Une mire animée H.264 (image clé toutes les 2 s), lue 8 s à l'heure de la montre comme dans la visionneuse
+(pré-roulage, image gardée sur la carte, prise toutes les 16 ms), depuis l'original puis depuis son proxy :
+
+| Source | Lu depuis | Aperçu | Images montrées | Sautées | Première image |
+|---|---|---|---|---|---|
+| 1080p 25 i/s | original | plein | 200 / 200 (100 %) | 0 | 967 ms |
+| 1080p 25 i/s | original | moitié | 200 / 200 (100 %) | 0 | 593 ms |
+| 1080p 25 i/s | proxy | plein | 200 / 200 (100 %) | 0 | 677 ms |
+| 1080p 25 i/s | proxy | moitié | 200 / 200 (100 %) | 0 | 628 ms |
+| 4K 30 i/s | original | plein | 8 / 240 (3 %) | 220 | 1 284 ms |
+| 4K 30 i/s | original | moitié | 25 / 240 (10 %) | 205 | 1 220 ms |
+| 4K 30 i/s | proxy | plein | 236 / 240 (98 %) | 4 | 443 ms |
+| 4K 30 i/s | proxy | moitié | 240 / 240 (100 %) | 0 | 510 ms |
+
+Proxy 960×540 fabriqué en 1,0 s pour 10 s de 1080p (10× le temps réel), en 5,0 s pour 10 s de 4K (2×).
+
+Conclusions :
+- **1080p fluide** sur la machine d'Elix, même sans proxy (critère du jalon 4, à confirmer à l'œil dans
+  `A_VERIFIER.md`). Avant le pré-roulage, les 0,5 à 0,7 s d'attente de la première image faisaient sauter 12 à 28
+  images au départ (88 à 97 % montrées) ; elles sont maintenant toutes là.
+- **4K : proxys indispensables.** Décoder la 4K dans ffmpeg et faire passer 33 Mo par image dans un tuyau ne tient
+  pas 30 i/s sur ce processeur ; le décodage par la carte (NVDEC) est noté dans `IDEES.md`.
+- La première image met 0,4 à 1,3 s : lancement de ffprobe et de ffmpeg, saut jusqu'à l'image clé. Le son attend
+  l'image (pré-roulage) ; à raccourcir plus tard (voir `IDEES.md`).
+- Export (étape 4.3) : 60 s de 1080p à 30 i/s en environ 50 s avec `libx264`.

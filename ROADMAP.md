@@ -110,7 +110,8 @@ Ces points coûtent peu aujourd'hui et très cher s'ils arrivent tard.
 Chaque jalon liste ses critères de réussite. Un jalon est fini quand tous ses critères sont vérifiés
 et la barrière verte. Jalon 1 (`kino-media`) : fait. Jalon 2 (modèle et rendu GPU) : fait, étiquette `jalon-2`.
 Jalon 3 (application) : fait, étiquette `jalon-3` (le montage de trois clips par Elix reste à confirmer dans
-`docs/A_VERIFIER.md`).
+`docs/A_VERIFIER.md`). Jalon 4 (lecture et export) : fait, étiquette `jalon-4` (la fluidité et le son restent à
+confirmer à l'œil et à l'oreille dans `docs/A_VERIFIER.md`).
 
 ### Jalon 2 : fondations du modèle et rendu GPU (fait)
 
@@ -169,7 +170,7 @@ fichier v0.1 s'ouvre toujours.
 Critères : Elix monte trois clips avec un effet sans toucher au terminal ; l'interface reste fluide
 pendant un import ; tests d'instantané des panneaux ; mesure de la mémoire de l'undo faite.
 
-### Jalon 4 : lecture et export
+### Jalon 4 : lecture et export (fait)
 
 - Lecture temps réel : décodeur qui reste ouvert et envoie les images à la suite, tampon d'avance,
   images sautées plutôt que son haché quand la machine ne suit pas.

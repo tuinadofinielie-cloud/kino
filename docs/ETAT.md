@@ -2,7 +2,7 @@
 
 _Mis à jour après chaque commit._
 
-- **Jalon en cours** : 4 (lecture et export), plan dans `docs/plans/jalon-4.md`.
+- **Jalon 4** (lecture et export), étiquette `jalon-4`, plan dans `docs/plans/jalon-4.md`.
   Fait : 4.1 (`VideoStream` et `AudioStream` : décodeurs ffmpeg qui restent ouverts, relancés pour aller ailleurs,
   processus tué à la fin) ; 4.2 (mixage d'une séquence, `kino-render::mix_sequence`, son lu par morceaux de 2 s
   avec `MediaSounds`) ; 4.3 (crate `kino-export`, `StreamFrames` dans `kino-render`, outils MCP `export` et
@@ -10,7 +10,10 @@ _Mis à jour après chaque commit._
   fil `kino-lecture` avec `StreamFrames`, six images d'avance, saut à l'heure, Espace, i/s affichées) ; 4.5 (moteur
   audio `cpal` + `rtrb`, horloge du son, J/K/L jusqu'à ×8 dans les deux sens, vumètres) ; 4.6 (proxys H.264 960 px fabriqués en fond, option gardée
   dans les réglages, utilisés par la visionneuse et la lecture, jamais par l'export) ; 4.7 (fenêtre
-  Exporter, Ctrl+M, export dans le fil `kino-export`, progression, annulation, Montrer dans l'Explorateur).
+  Exporter, Ctrl+M, export dans le fil `kino-export`, progression, annulation, Montrer dans l'Explorateur) ; 4.8 (mesures de la lecture dans `docs/MESURES.md` :
+  1080p à 100 %, 4K fluide avec les proxys ; pré-roulage : le son part avec la première image ; relecture).
+  Critères tenus : export de 60 s au bon nombre d'images, son à moins d'une image ; lecture 1080p fluide (mesurée,
+  à confirmer par Elix dans `A_VERIFIER.md`).
 - **Jalon 3** (application `kino-app`), étiquette `jalon-3`, plan dans `docs/plans/jalon-3.md`.
   Fait : 3.1 (`kino-session` : propriétaire unique du projet, sauvegarde automatique, récupération) ; 3.2
   (`kino-app` : fenêtre sur la carte partagée, thème, textes FR/EN, panneaux, journal, premier instantané) ; 3.3 (visionneuse
@@ -29,8 +32,8 @@ _Mis à jour après chaque commit._
   transitions, repères, montage en décalage, copier-coller, chemins relatifs) ; 2b.1 à 2b.7 (espace de couleur,
   `kino-render`, composition, registre d'effets, quatorze effets, `list_effects` et `render_frame`, relecture,
   format 2 figé). Détails et mesures dans `DECISIONS.md`.
-- **Prochaine action** : étape 4.8 : mesures de la lecture 1080p (originaux et proxys, dans `docs/MESURES.md`),
-  relecture du jalon, `A_VERIFIER.md`, README, ROADMAP, puis l'étiquette `jalon-4`.
+- **Prochaine action** : jalon 5 (agents dans l'application) : écrire `docs/plans/jalon-5.md` (serveur MCP hébergé
+  par `kino-app`, transport local protégé par un jeton, `kino-mcp` en passerelle), puis l'étape 5.1.
 - **Points ouverts** :
   - Le workflow `.github/workflows/ci.yml` n'a jamais tourné (pas de dépôt distant).
   - Le code du jalon 1 n'a pas été lancé sous Linux.
