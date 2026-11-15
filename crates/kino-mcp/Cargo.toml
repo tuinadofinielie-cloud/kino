@@ -4,9 +4,7 @@ version.workspace = true
 edition.workspace = true
 
 [dependencies]
-kino-core = { path = "../kino-core" }
-kino-media = { path = "../kino-media" }
-kino-render = { path = "../kino-render" }
-kino-export = { path = "../kino-export" }
-serde.workspace = true
+kino-agent = { path = "../kino-agent" }
+
+[dev-dependencies]
 serde_json.workspace = true

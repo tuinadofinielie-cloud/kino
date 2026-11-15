@@ -9,7 +9,7 @@ L'utilisateur, Elix, parle français : réponses, commentaires et messages d'err
 1. **Une seule porte d'entrée.** On ne modifie jamais un `Project` directement. Tout passe par
    `Editor::apply(Command)` ou `apply_batch`. L'interface, le terminal et les agents utilisent la même porte.
 2. **Toute nouvelle fonction d'édition = 4 choses** : une variante de `Command` avec validation,
-   des tests dans `crates/kino-core/tests/`, un outil MCP dans `crates/kino-mcp/src/tools.rs`
+   des tests dans `crates/kino-core/tests/`, un outil MCP dans `crates/kino-agent/src/tools.rs`
    (schéma + description claire), et une ligne dans le README si c'est visible par l'utilisateur.
 3. **Le cœur ne connaît ni les pixels ni l'interface.** `kino-core` ne dépend que de serde.
    Décodage, rendu et UI vivent dans leurs propres crates.
@@ -43,7 +43,7 @@ Fichiers de suivi (dossier `docs/`) :
 
 L'état détaillé est dans `docs/ETAT.md`. En bref : `kino-core` (modèle, commandes, undo/redo),
 `kino-media` (ffmpeg en sous-processus : `probe`, `frame_at`, `audio`, `FrameCache`), `kino-render`
-(rendu wgpu, effets WGSL), `kino-mcp` (serveur MCP stdio écrit à la main), `kino-session` (fil propriétaire
+(rendu wgpu, effets WGSL), `kino-agent` (le serveur MCP écrit à la main, en bibliothèque), `kino-mcp` (ce serveur en stdio), `kino-session` (fil propriétaire
 du projet) et `kino-app` (l'application egui, `kino.exe`). Mesures : `docs/MESURES.md`. Vérifié sous Windows 11 ; seule la v0.1 d'origine l'a été sous Linux.
 
 ## Commandes utiles

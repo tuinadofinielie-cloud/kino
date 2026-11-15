@@ -1,0 +1,418 @@
+//! Le serveur MCP de Kino, en bibliothèque.
+//!
+//! Il expose les commandes de `kino-core` comme des outils : n'importe quel
+//! agent compatible MCP (Claude Code, Codex, Gemini CLI...) peut donc monter
+//! un projet. Le nom d'un outil est le `type` de la commande correspondante.
+//!
+//! Le protocole (JSON-RPC, une ligne par message) est le même partout ; ce qui
+//! change, c'est où vit le projet : un [`Backend`]. [`FileBackend`] travaille
+//! sur un fichier (le binaire `kino-mcp` seul) ; l'application fournit le sien,
+//! qui passe par la session du projet ouvert.
+
+use kino_core::{Command, Id, MediaKind, Project, Time};
+use kino_render::{EffectRegistry, Gpu, MediaFrames};
+use serde_json::{json, Value};
+use std::io::{BufRead, Write};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+mod effects;
+mod file;
+pub mod tools;
+
+pub use file::FileBackend;
+
+const INSTRUCTIONS: &str = "Kino est un logiciel de montage vidéo. Appelle `get_project` pour voir l'état \
+(séquences, pistes, clips, identifiants) avant de modifier. Un projet contient une ou plusieurs \
+séquences (des timelines) ; la première est la séquence principale. Tous les temps sont en secondes et alignés sur la grille \
+d'images. Pour plusieurs modifications liées, utilise `batch` (tout ou rien, un seul undo). \
+`list_skills` donne les guides .md du projet : lis ceux qui concernent la tâche avant de monter. \
+`list_effects` donne les effets et transitions avec leurs paramètres ; `render_frame` écrit une image \
+PNG de la séquence à un instant, pour vérifier le résultat. `export` écrit le fichier final (vidéo, son ou \nimages) selon un préréglage de `list_export_presets`.";
+
+/// Où vit le projet que les outils lisent et modifient.
+pub trait Backend {
+    /// Le projet tel qu'il est maintenant.
+    fn project(&self) -> Arc<Project>;
+    /// Applique les commandes (tout ou rien, une seule étape d'annulation),
+    /// au nom de `author` ; renvoie les identifiants créés.
+    fn apply(&mut self, commands: Vec<Command>, author: &str) -> Result<Vec<Id>, String>;
+    fn undo(&mut self) -> Result<(), String>;
+    fn redo(&mut self) -> Result<(), String>;
+    fn can_undo(&self) -> bool;
+    fn can_redo(&self) -> bool;
+    /// Le registre des effets, et ce qui n'a pas pu y entrer.
+    fn effects(&self) -> (Arc<EffectRegistry>, Vec<String>);
+    /// Dossiers des skills, du plus prioritaire au moins prioritaire.
+    fn skill_dirs(&self) -> Vec<PathBuf>;
+    /// La carte graphique (ouverte au premier rendu si besoin).
+    fn gpu(&mut self) -> Result<Arc<Gpu>, String>;
+    /// Une phrase pour l'agent : où il travaille (fichier, application).
+    fn describe(&self) -> String;
+}
+
+/// Un client MCP : le protocole, au-dessus d'un [`Backend`].
+pub struct Server<B: Backend> {
+    backend: B,
+    /// Nom du client (`clientInfo.name` à l'initialisation) : l'auteur de ses modifications.
+    author: String,
+    frames: MediaFrames,
+}
+
+impl<B: Backend> Server<B> {
+    pub fn new(backend: B) -> Server<B> {
+        Server { backend, author: "agent".into(), frames: MediaFrames::new(512 << 20) }
+    }
+
+    pub fn backend(&self) -> &B {
+        &self.backend
+    }
+
+    pub fn author(&self) -> &str {
+        &self.author
+    }
+
+    /// Sert une connexion : une requête par ligne, une réponse par ligne.
+    /// S'arrête à la fin de l'entrée ou quand la sortie est fermée.
+    pub fn serve(&mut self, input: impl BufRead, mut output: impl Write) {
+        for line in input.lines() {
+            let Ok(line) = line else { break };
+            if line.trim().is_empty() {
+                continue;
+            }
+            let response = match serde_json::from_str::<Value>(&line) {
+                Ok(msg) => self.handle(&msg),
+                Err(e) => Some(rpc_error(Value::Null, -32700, &format!("JSON invalide : {e}"))),
+            };
+            if let Some(response) = response {
+                if writeln!(output, "{response}").and_then(|_| output.flush()).is_err() {
+                    break;
+                }
+            }
+        }
+    }
+
+    /// Un message JSON-RPC ; `None` pour une notification (jamais de réponse).
+    pub fn handle(&mut self, msg: &Value) -> Option<Value> {
+        let method = msg.get("method")?.as_str()?;
+        let params = msg.get("params").cloned().unwrap_or(Value::Null);
+        if method == "initialize" {
+            if let Some(name) = params.pointer("/clientInfo/name").and_then(Value::as_str) {
+                if !name.trim().is_empty() {
+                    self.author = name.trim().to_owned();
+                }
+            }
+        }
+        let id = msg.get("id")?.clone();
+        let result = match method {
+            "initialize" => json!({
+                "protocolVersion": params.get("protocolVersion").and_then(Value::as_str).unwrap_or("2025-06-18"),
+                "capabilities": { "tools": {} },
+                "serverInfo": { "name": "kino", "version": env!("CARGO_PKG_VERSION") },
+                "instructions": format!("{INSTRUCTIONS}\n\n{}", self.backend.describe()),
+            }),
+            "ping" => json!({}),
+            "tools/list" => json!({ "tools": tools::list() }),
+            "tools/call" => {
+                let name = params.get("name").and_then(Value::as_str).unwrap_or("");
+                let args = params.get("arguments").cloned().unwrap_or_else(|| json!({}));
+                match self.call(name, args) {
+                    Ok(value) => json!({ "content": [{ "type": "text", "text": value.to_string() }] }),
+                    Err(message) => json!({ "content": [{ "type": "text", "text": message }], "isError": true }),
+                }
+            }
+            _ => return Some(rpc_error(id, -32601, &format!("méthode inconnue : {method}"))),
+        };
+        Some(json!({ "jsonrpc": "2.0", "id": id, "result": result }))
+    }
+
+    /// Appelle un outil ; renvoie son résultat ou le message d'erreur pour l'agent.
+    pub fn call(&mut self, name: &str, args: Value) -> Result<Value, String> {
+        match name {
+            "get_project" => {
+                let project = self.backend.project();
+                Ok(json!({
+                    "project": &*project,
+                    "durations": sequence_durations(&project),
+                    "missing_media": missing_media(&project),
+                    "can_undo": self.backend.can_undo(),
+                    "can_redo": self.backend.can_redo(),
+                }))
+            }
+            "undo" => self.backend.undo().map(|_| json!({ "ok": true })),
+            "redo" => self.backend.redo().map(|_| json!({ "ok": true })),
+            "batch" => {
+                let items = args.get("commands").and_then(Value::as_array).ok_or("`commands` (tableau) requis")?;
+                let project = self.backend.project();
+                let (registry, _) = self.backend.effects();
+                let mut commands = Vec::with_capacity(items.len());
+                for (i, item) in items.iter().enumerate() {
+                    let cmd = serde_json::from_value::<Command>(item.clone())
+                        .map_err(|e| format!("commande n°{} invalide : {e}", i + 1))?;
+                    let cmd = analyse(cmd, &project)?;
+                    effects::check(&cmd, &project, &registry).map_err(|e| format!("commande n°{} : {e}", i + 1))?;
+                    commands.push(cmd);
+                }
+                self.run(commands)
+            }
+            "list_skills" => Ok(json!({ "skills": self.list_skills() })),
+            "list_effects" => {
+                let (registry, problems) = self.backend.effects();
+                Ok(effects::describe(&registry, &problems))
+            }
+            "render_frame" => self.render_frame(&args),
+            "export" => self.export(&args),
+            "list_export_presets" => Ok(list_export_presets()),
+            "read_skill" => {
+                let skill = args.get("name").and_then(Value::as_str).ok_or("`name` requis")?;
+                self.read_skill(skill).map(|text| json!({ "name": skill, "content": text }))
+            }
+            _ if tools::is_command(name) => {
+                let mut args = args;
+                let map = args.as_object_mut().ok_or("les arguments doivent être un objet")?;
+                map.insert("type".into(), json!(name));
+                let cmd = serde_json::from_value::<Command>(args).map_err(|e| format!("arguments invalides : {e}"))?;
+                let project = self.backend.project();
+                let cmd = analyse(cmd, &project)?;
+                let (registry, _) = self.backend.effects();
+                effects::check(&cmd, &project, &registry)?;
+                self.run(vec![cmd])
+            }
+            _ => Err(format!("outil inconnu : {name}")),
+        }
+    }
+
+    fn run(&mut self, commands: Vec<Command>) -> Result<Value, String> {
+        let created = self.backend.apply(commands, &self.author)?;
+        Ok(json!({ "ok": true, "created_ids": created }))
+    }
+
+    /// Compose la séquence à un instant et l'écrit en PNG.
+    fn render_frame(&mut self, args: &Value) -> Result<Value, String> {
+        let project = self.backend.project();
+        let sequence = match args.get("sequence_id") {
+            None | Some(Value::Null) => project.main(),
+            Some(id) => {
+                let id = id.as_u64().ok_or("`sequence_id` doit être un entier")?;
+                project.sequence(id).ok_or(format!("séquence {id} introuvable"))?
+            }
+        };
+        let secs = args.get("time").and_then(Value::as_f64).ok_or("`time` (secondes) requis")?;
+        if !(secs.is_finite() && secs >= 0.0) {
+            return Err("`time` doit être un nombre de secondes positif".into());
+        }
+        let at = sequence.settings.fps.snap(Time::from_secs(secs));
+        let scale = match args.get("scale") {
+            None | Some(Value::Null) => 1.0,
+            Some(v) => v.as_f64().ok_or("`scale` doit être un nombre")?,
+        };
+        let path = match args.get("path").and_then(Value::as_str) {
+            Some(p) => PathBuf::from(absolute(p.to_string())),
+            None => std::env::temp_dir().join("kino-rendus").join(format!(
+                "sequence-{}-{:.3}s.png",
+                sequence.id,
+                at.as_secs()
+            )),
+        };
+        if path.extension().and_then(|e| e.to_str()).map(str::to_lowercase).as_deref() != Some("png") {
+            return Err("`path` doit finir par .png".into());
+        }
+        let gpu = self.backend.gpu()?;
+        let (registry, _) = self.backend.effects();
+        let id = sequence.id;
+        let rendered = kino_render::render_sequence(&gpu, &project, &registry, id, at, scale, &mut self.frames)
+            .map_err(|e| e.to_string())?;
+        let frame = rendered.image.download(&gpu).map_err(|e| e.to_string())?;
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir).map_err(|e| format!("dossier {} impossible à créer : {e}", dir.display()))?;
+        }
+        kino_render::write_png(&path, &frame).map_err(|e| e.to_string())?;
+        Ok(json!({
+            "path": path.to_string_lossy(),
+            "sequence_id": id,
+            "time": at,
+            "width": frame.width,
+            "height": frame.height,
+            "warnings": rendered.warnings,
+            "adapter": gpu.adapter(),
+        }))
+    }
+
+    /// Exporte une séquence ; bloque jusqu'à la fin (progression sur stderr).
+    fn export(&mut self, args: &Value) -> Result<Value, String> {
+        let path = args.get("path").and_then(Value::as_str).ok_or("`path` requis (fichier à écrire)")?;
+        let preset = args.get("preset").and_then(Value::as_str).unwrap_or("youtube_1080p");
+        let sequence_id = match args.get("sequence_id") {
+            None | Some(Value::Null) => None,
+            Some(id) => Some(id.as_u64().ok_or("`sequence_id` doit être un entier")?),
+        };
+        let time = |name: &str| -> Result<Option<Time>, String> {
+            match args.get(name) {
+                None | Some(Value::Null) => Ok(None),
+                Some(v) => {
+                    let s = v.as_f64().filter(|s| s.is_finite() && *s >= 0.0);
+                    Ok(Some(Time::from_secs(s.ok_or(format!("`{name}` doit être un nombre de secondes positif"))?)))
+                }
+            }
+        };
+        let project = self.backend.project();
+        let sequence = match sequence_id {
+            None => project.main(),
+            Some(id) => project.sequence(id).ok_or(format!("séquence {id} introuvable"))?,
+        };
+        let range = match (time("start")?, time("end")?) {
+            (None, None) => None,
+            (start, end) => Some((start.unwrap_or(Time::ZERO), end.unwrap_or(sequence.duration()))),
+        };
+        let encoder = args.get("encoder").and_then(Value::as_str).map(str::to_owned);
+        let request = kino_export::ExportRequest {
+            sequence_id,
+            preset: preset.to_owned(),
+            path: PathBuf::from(absolute(path.to_owned())),
+            range,
+            encoder,
+        };
+        let gpu = self.backend.gpu()?;
+        let (registry, _) = self.backend.effects();
+        let cancel = std::sync::atomic::AtomicBool::new(false);
+        let mut last = std::time::Instant::now();
+        let mut report = |p: kino_export::Progress| {
+            if last.elapsed().as_secs_f64() >= 2.0 {
+                last = std::time::Instant::now();
+                eprintln!("export : {:?} {}/{}", p.stage, p.done, p.total);
+            }
+        };
+        let done = kino_export::export(&gpu, &project, &registry, &request, &cancel, &mut report)
+            .map_err(|e| e.to_string())?;
+        serde_json::to_value(done).map_err(|e| e.to_string())
+    }
+
+    /// Les skills de tous les dossiers ; à nom égal, le premier dossier gagne.
+    fn list_skills(&self) -> Vec<Value> {
+        let mut skills: std::collections::BTreeMap<String, String> = Default::default();
+        for dir in self.backend.skill_dirs() {
+            let Ok(entries) = std::fs::read_dir(&dir) else { continue };
+            for entry in entries.flatten() {
+                let path = entry.path();
+                if path.extension().and_then(|e| e.to_str()) != Some("md") {
+                    continue;
+                }
+                let (Some(name), Ok(text)) =
+                    (path.file_stem().and_then(|s| s.to_str()), std::fs::read_to_string(&path))
+                else {
+                    continue;
+                };
+                // Première ligne non vide = résumé (souvent le titre).
+                let summary = text.lines().find(|l| !l.trim().is_empty()).unwrap_or("");
+                skills.entry(name.to_owned()).or_insert_with(|| summary.trim_start_matches('#').trim().to_string());
+            }
+        }
+        skills.into_iter().map(|(name, summary)| json!({ "name": name, "summary": summary })).collect()
+    }
+
+    fn read_skill(&self, name: &str) -> Result<String, String> {
+        // Un nom simple uniquement : pas question de sortir du dossier des skills.
+        if name.is_empty() || !name.chars().all(|c| c.is_alphanumeric() || c == '-' || c == '_') {
+            return Err("nom de skill invalide".into());
+        }
+        self.backend
+            .skill_dirs()
+            .iter()
+            .find_map(|dir| std::fs::read_to_string(dir.join(format!("{name}.md"))).ok())
+            .ok_or_else(|| format!("skill `{name}` introuvable"))
+    }
+}
+
+pub fn rpc_error(id: Value, code: i64, message: &str) -> Value {
+    json!({ "jsonrpc": "2.0", "id": id, "error": { "code": code, "message": message } })
+}
+
+/// Durée de chaque séquence : l'agent n'a pas à la recalculer depuis les clips.
+fn sequence_durations(project: &Project) -> Vec<Value> {
+    project.sequences.iter().map(|s| json!({ "sequence_id": s.id, "duration": s.duration() })).collect()
+}
+
+/// Médias dont le fichier n'est plus à sa place : à reconnecter avec relink_media.
+fn missing_media(project: &Project) -> Vec<u64> {
+    project.media.iter().filter(|m| !Path::new(&m.path).exists()).map(|m| m.id).collect()
+}
+
+/// Les préréglages d'export, et les encodeurs vidéo qui marchent sur cette machine.
+fn list_export_presets() -> Value {
+    use kino_export::VideoCodec;
+    let encoders: serde_json::Map<String, Value> =
+        [("h264", VideoCodec::H264), ("h265", VideoCodec::H265), ("prores", VideoCodec::ProRes)]
+            .into_iter()
+            .map(|(name, codec)| (name.to_owned(), json!(kino_export::usable_encoders(codec))))
+            .collect();
+    json!({ "presets": kino_export::PRESETS, "working_encoders": encoders })
+}
+
+/// Chemin absolu, pris depuis le dossier où tourne le serveur : c'est ce
+/// fichier-là que ffprobe vient de lire.
+fn absolute(path: String) -> String {
+    std::path::absolute(&path).map(|p| p.to_string_lossy().into_owned()).unwrap_or(path)
+}
+
+/// Pour un import ou une reconnexion, on lit le fichier avec ffprobe et on
+/// complète ce que l'agent n'a pas donné : il n'a en général qu'à fournir le
+/// chemin (et le type à l'import).
+fn analyse(cmd: Command, project: &Project) -> Result<Command, String> {
+    if let Command::RelinkMedia { media_id, path, duration, width, height, fps, has_audio } = cmd {
+        let path = absolute(path);
+        let kind = project.media(media_id).map(|m| m.kind);
+        return match (kino_media::probe(Path::new(&path)), kind) {
+            (Ok(info), Some(kind)) if info.kind != kind => Err(format!(
+                "d'après ffprobe, {path} est {}, alors que le média {media_id} est {}",
+                kind_name(info.kind),
+                kind_name(kind)
+            )),
+            (Ok(info), _) => Ok(Command::RelinkMedia {
+                media_id,
+                path,
+                duration: duration.or(info.duration),
+                width: width.or(info.width),
+                height: height.or(info.height),
+                fps: fps.or(info.fps),
+                has_audio: has_audio.or(Some(info.has_audio())),
+            }),
+            // Fichier pas encore là (projet ouvert sur une autre machine) :
+            // seul le chemin change, le cœur garde ce qu'il savait.
+            (Err(_), _) => Ok(Command::RelinkMedia { media_id, path, duration, width, height, fps, has_audio }),
+        };
+    }
+    let Command::ImportMedia { path, kind, duration, width, height, fps, has_audio } = cmd else {
+        return Ok(cmd);
+    };
+    let path = absolute(path);
+    match kino_media::probe(Path::new(&path)) {
+        Ok(info) if info.kind != kind => Err(format!(
+            "d'après ffprobe, {path} est {}, pas {} : corrige `kind`",
+            kind_name(info.kind),
+            kind_name(kind)
+        )),
+        Ok(info) => Ok(Command::ImportMedia {
+            path,
+            kind,
+            duration: duration.or(info.duration),
+            width: width.or(info.width),
+            height: height.or(info.height),
+            fps: fps.or(info.fps),
+            has_audio: has_audio.or(Some(info.has_audio())),
+        }),
+        // Fichier illisible : si l'agent a donné l'essentiel, on lui fait
+        // confiance (la validation du cœur dira s'il manque quelque chose).
+        Err(_) if duration.is_some() || kind == MediaKind::Image => {
+            Ok(Command::ImportMedia { path, kind, duration, width, height, fps, has_audio })
+        }
+        Err(e) => Err(format!("{e} (ou précise `duration`)")),
+    }
+}
+
+fn kind_name(kind: MediaKind) -> &'static str {
+    match kind {
+        MediaKind::Video => "une vidéo",
+        MediaKind::Audio => "un son",
+        MediaKind::Image => "une image",
+    }
+}

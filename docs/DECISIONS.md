@@ -742,3 +742,14 @@ Les plus récentes en bas.
   mesuré : 100 % des images en 1080p (voir `MESURES.md`).
 - **Retour arrière** : dans `ViewerPanel::start_playing`, passer `self.transport.play(...)` à `Playback::start` au
   lieu du `Preroll`.
+
+## 2026-11-15 : le serveur MCP en bibliothèque (5.1)
+- **`kino-agent`** reçoit tout le protocole de `kino-mcp` (outils, vérification des effets, analyse ffprobe des
+  imports, rendu, export, skills). Il parle à un trait `Backend` (projet, `apply` avec un auteur, annuler,
+  rétablir, effets, dossiers de skills, carte graphique, phrase de description) : `FileBackend` pour le mode
+  autonome, l'application aura le sien. Pourquoi une crate : `kino-app` doit héberger le même serveur sans
+  dépendre d'un binaire ; et le code du protocole n'était testé par rien (aucun test avant 5.1).
+- **Auteur** : le `clientInfo.name` de l'initialisation MCP (« claude-code »…), « agent » sinon. Passé à chaque
+  `apply` ; le mode fichier l'ignore jusqu'à 5.2.
+- **Skills** : plusieurs dossiers possibles, le premier gagne à nom égal (prépare le dossier global de 5.8).
+- `git mv` de `tools.rs` et `effects.rs` : leur historique suit. `CLAUDE.md` pointe le nouveau chemin des outils.
