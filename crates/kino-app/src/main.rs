@@ -4,7 +4,7 @@
 
 use eframe::egui;
 use kino_app::i18n::Lang;
-use kino_app::{log, theme, KinoApp};
+use kino_app::{log, settings, theme, KinoApp};
 use kino_core::Project;
 use kino_session::{recovery_for, Options, Session};
 use std::path::PathBuf;
@@ -54,7 +54,8 @@ fn main() -> eframe::Result {
             let (session, snapshot) = open(project_path, session_options)?;
             let render_state = cc.wgpu_render_state.clone();
             let app = KinoApp::new(session, snapshot, gpu, render_state, Lang::from_env())
-                .with_thumb_cache(log::local_dir().join("cache").join("vignettes"));
+                .with_thumb_cache(log::local_dir().join("cache").join("vignettes"))
+                .with_settings(settings::default_path());
             Ok(Box::new(app))
         }),
     )

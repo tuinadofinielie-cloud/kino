@@ -526,3 +526,30 @@ Les plus récentes en bas.
 - **Écarté** : envoyer une commande à chaque image du glisser puis les fusionner dans l'historique (demande une
   fusion d'undo dans le cœur) ; un éditeur de courbes d'animation (plus tard, avec la timeline des clés).
 - **Retour arrière** : retirer `inspector.rs` et remettre l'ancien panneau « Rien de sélectionné. » dans `app.rs`.
+
+## 2026-11-15 : palette de commandes et raccourcis (jalon 3, 3.8)
+- **Une liste d'actions** (`actions.rs`, sans interface) : identifiant stable (celui du fichier de réglages), nom
+  traduit, raccourcis par défaut, « global » ou non. Le clavier, les menus, la palette et la fenêtre des raccourcis
+  passent tous par `KinoApp::run(Action)`. Les raccourcis écrits en dur dans la timeline et la visionneuse sont
+  retirés ; les bulles d'aide et les menus affichent le raccourci en vigueur (plus dans les textes traduits).
+- **Correspondance** : egui accepte un Maj ou un Alt en trop ; la table essaie donc les raccourcis les plus précis
+  d'abord (Ctrl+Maj+Z avant Ctrl+Z, Maj+Suppr avant Suppr). Un raccourci n'appartient qu'à une action : en changer
+  le retire à l'ancienne, avec un message ; dans un fichier, le premier venu le garde.
+- **Champ de texte qui a la main** : seules les actions globales (Ctrl+K, Ctrl+S) répondent. Changement : Ctrl+Z
+  dans un champ annule la saisie du champ, plus la dernière commande du projet (avant 3.8, il partait au projet).
+- **Palette ou question ouverte** : la table ne consomme que Ctrl+K, pour qu'Échap et les flèches restent à la palette.
+- **Recherche** : tous les mots tapés doivent figurer dans le nom, sans tenir compte des accents ni de la casse ;
+  le nom dans l'autre langue compte aussi (« split » trouve « Couper »). Ordre : nom qui commence par la recherche,
+  puis mots qui commencent par les mots tapés, puis le reste, puis l'ordre de la liste. Une action sans objet
+  (rien à rétablir, rien de choisi) est grisée et ne se lance pas.
+- **Réglages** : `%APPDATA%\Kino\settings.json` (pas le cache : on veut les garder) ; seuls les raccourcis qui
+  diffèrent des valeurs par défaut y sont écrits, au format « Ctrl+Shift+Z ». Champs inconnus gardés (pour 3.9).
+  Écriture dans un fichier voisin puis renommage. Fichier illisible : copié en `settings.json.illisible`, valeurs
+  par défaut, message dans la barre d'état ; un raccourci illisible ou une action inconnue : écartés avec un message.
+- **Affichage** : « Ctrl+Maj+Z », « Suppr », « Gauche » en français. Pas de flèches dessinées : la police de
+  l'interface (Ubuntu-Light et les icônes d'egui) n'a ni « ← » ni « ⏴ », et egui panique sur un glyphe absent.
+- **Nouveaux raccourcis** : Ctrl+K (palette), Ctrl+I (importer), Ctrl++ / Ctrl+= et Ctrl+- (zoom), Maj+Z (ajuster).
+- **Écarté** : une crate de recherche floue (`nucleo`, `fuzzy-matcher`) : trente actions, la recherche par mots suffit ;
+  un éditeur de raccourcis dans la palette (moins lisible qu'une fenêtre qui montre tout).
+- **Retour arrière** : retirer `actions.rs`, `palette.rs`, `shortcuts_ui.rs`, `settings.rs` et remettre les
+  fonctions `keys` de la timeline et `shortcuts` de la visionneuse et de `app.rs` (commit 23092f7).

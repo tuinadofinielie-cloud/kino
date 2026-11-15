@@ -211,17 +211,27 @@ impl LibraryPanel {
             .collect()
     }
 
+    /// Ouvre le dialogue d'import de fichiers (dans son fil).
+    pub fn open_import(&mut self, snapshot: &Snapshot, lang: Lang) {
+        self.pending += 1;
+        pick_files(self.library.sender(), known(snapshot), lang);
+    }
+
+    /// Ouvre le dialogue d'import d'un dossier (dans son fil).
+    pub fn open_import_folder(&mut self, snapshot: &Snapshot, lang: Lang) {
+        self.pending += 1;
+        pick_folder(self.library.sender(), known(snapshot), lang);
+    }
+
     pub fn show(&mut self, ui: &mut egui::Ui, lang: Lang, snapshot: &Snapshot) {
         let t = |key| i18n::text(lang, key);
         ui.heading(t("panel.library"));
         ui.horizontal_wrapped(|ui| {
             if ui.button(t("library.import")).on_hover_text(t("library.import_hint")).clicked() {
-                self.pending += 1;
-                pick_files(self.library.sender(), known(snapshot), lang);
+                self.open_import(snapshot, lang);
             }
             if ui.button(t("library.import_folder")).clicked() {
-                self.pending += 1;
-                pick_folder(self.library.sender(), known(snapshot), lang);
+                self.open_import_folder(snapshot, lang);
             }
         });
         if self.pending > 0 {

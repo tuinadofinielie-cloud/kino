@@ -1,6 +1,7 @@
 //! L'application Kino : fenêtre egui sur la carte graphique de `kino-render`,
 //! projet tenu par `kino-session`.
 
+pub mod actions;
 pub mod app;
 pub mod i18n;
 pub mod icons;
@@ -8,6 +9,9 @@ pub mod inspector;
 pub mod library;
 pub mod library_ui;
 pub mod log;
+pub mod palette;
+pub mod settings;
+pub mod shortcuts_ui;
 pub mod theme;
 pub mod timeline;
 pub mod timeline_edit;

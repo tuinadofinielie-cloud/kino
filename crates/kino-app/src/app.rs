@@ -3,14 +3,20 @@
 //! L'interface lit l'instantané du projet que la session lui envoie et ne
 //! modifie jamais le projet elle-même : chaque action devient une requête.
 
+use crate::actions::{Action, Keymap};
 use crate::i18n::{self, Lang};
 use crate::inspector::InspectorPanel;
 use crate::library_ui::LibraryPanel;
+use crate::palette::Palette;
+use crate::settings::Settings;
+use crate::shortcuts_ui::ShortcutsWindow;
 use crate::theme;
+use crate::timeline_edit as edit;
 use crate::timeline_ui::TimelinePanel;
+use crate::viewer::Preview;
 use crate::viewer_ui::ViewerPanel;
-use eframe::egui::{self, Key, KeyboardShortcut, Modifiers, ViewportCommand};
-use kino_core::Project;
+use eframe::egui::{self, ViewportCommand};
+use kino_core::{Project, TrackKind};
 use kino_render::Gpu;
 use kino_session::{Event, Request, Session, Snapshot};
 use std::path::PathBuf;
@@ -26,6 +32,13 @@ pub struct KinoApp {
     library: LibraryPanel,
     timeline: TimelinePanel,
     inspector: InspectorPanel,
+    keymap: Keymap,
+    palette: Palette,
+    shortcuts: ShortcutsWindow,
+    /// Les réglages lus au démarrage, et leur fichier (aucun dans les tests :
+    /// rien n'est alors écrit).
+    settings: Settings,
+    settings_path: Option<PathBuf>,
     /// Dernier refus ou échec, affiché dans la barre d'état jusqu'au suivant.
     message: Option<String>,
     /// Fermeture demandée alors que le projet est modifié : on demande quoi faire.
@@ -61,6 +74,11 @@ impl KinoApp {
             inspector: InspectorPanel::new(effects),
             library: LibraryPanel::new(None),
             timeline: TimelinePanel::default(),
+            keymap: Keymap::default(),
+            palette: Palette::default(),
+            shortcuts: ShortcutsWindow::default(),
+            settings: Settings::default(),
+            settings_path: None,
             message: None,
             asking_to_quit: false,
             quit_after_save: false,
@@ -114,6 +132,49 @@ impl KinoApp {
         &mut self.library
     }
 
+    pub fn keymap(&self) -> &Keymap {
+        &self.keymap
+    }
+
+    pub fn palette(&self) -> &Palette {
+        &self.palette
+    }
+
+    pub fn shortcuts_window(&self) -> &ShortcutsWindow {
+        &self.shortcuts
+    }
+
+    pub fn shortcuts_window_mut(&mut self) -> &mut ShortcutsWindow {
+        &mut self.shortcuts
+    }
+
+    /// Lit les réglages de `path` (raccourcis…) et y écrira les changements.
+    /// Un réglage illisible est signalé dans la barre d'état, sans bloquer.
+    pub fn with_settings(mut self, path: PathBuf) -> KinoApp {
+        let (settings, problem) = Settings::load(&path);
+        let (keymap, problems) = Keymap::with_overrides(&settings.shortcuts);
+        let problems: Vec<String> = problem.into_iter().chain(problems).collect();
+        for p in &problems {
+            tracing::warn!("{p}");
+        }
+        if !problems.is_empty() {
+            self.message = Some(problems.join(" ; "));
+        }
+        self.keymap = keymap;
+        self.settings = settings;
+        self.settings_path = Some(path);
+        self
+    }
+
+    fn save_settings(&mut self) {
+        self.settings.shortcuts = self.keymap.overrides();
+        let Some(path) = &self.settings_path else { return };
+        if let Err(e) = self.settings.save(path) {
+            tracing::warn!("{e}");
+            self.message = Some(e);
+        }
+    }
+
     /// Range les vignettes dans `dir` (rien sur le disque sans cela).
     pub fn with_thumb_cache(self, dir: PathBuf) -> KinoApp {
         self.library.set_cache(Some(dir));
@@ -136,9 +197,8 @@ impl KinoApp {
     /// Une image de l'interface.
     pub fn show(&mut self, ui: &mut egui::Ui) {
         self.receive(ui.ctx());
-        self.shortcuts(ui.ctx());
+        self.keyboard(ui.ctx());
         self.handle_close(ui.ctx());
-        self.viewer.shortcuts(ui.ctx(), &self.snapshot);
         self.viewer.update(ui.ctx(), &self.snapshot);
         for commands in self.library.update(ui.ctx(), &self.snapshot) {
             self.session.apply(commands);
@@ -148,7 +208,14 @@ impl KinoApp {
         egui::Panel::bottom("etat").show(ui, |ui| self.status(ui));
         egui::Panel::bottom("timeline").resizable(true).default_size(290.0).size_range(120.0..=600.0).show(ui, |ui| {
             let before = self.viewer.playhead;
-            let out = self.timeline.show(ui, self.lang, &self.snapshot, &self.library, &mut self.viewer.playhead);
+            let out = self.timeline.show(
+                ui,
+                self.lang,
+                &self.snapshot,
+                &self.library,
+                &self.keymap,
+                &mut self.viewer.playhead,
+            );
             for commands in out.batches {
                 self.session.apply(commands);
             }
@@ -174,10 +241,18 @@ impl KinoApp {
         });
         egui::CentralPanel::default()
             .frame(egui::Frame::new().fill(theme::VIEWER_BACKGROUND))
-            .show(ui, |ui| self.viewer.show(ui, self.lang, &self.snapshot));
+            .show(ui, |ui| self.viewer.show(ui, self.lang, &self.snapshot, &self.keymap));
 
+        let ctx = ui.ctx().clone();
+        if self.shortcuts.show(&ctx, self.lang, &mut self.keymap) {
+            self.save_settings();
+        }
+        let enabled: Vec<Action> = Action::ALL.iter().copied().filter(|&a| self.enabled(a)).collect();
+        if let Some(action) = self.palette.show(&ctx, self.lang, &self.keymap, |a| enabled.contains(&a)) {
+            self.run(action, &ctx);
+        }
         if self.asking_to_quit {
-            self.quit_dialog(ui.ctx());
+            self.quit_dialog(&ctx);
         }
     }
 
@@ -208,18 +283,82 @@ impl KinoApp {
         }
     }
 
-    fn shortcuts(&mut self, ctx: &egui::Context) {
-        let pressed = |modifiers, key| ctx.input_mut(|i| i.consume_shortcut(&KeyboardShortcut::new(modifiers, key)));
-        // Ctrl+Maj+Z avant Ctrl+Z : le second accepte aussi Maj enfoncée.
-        if pressed(Modifiers::COMMAND | Modifiers::SHIFT, Key::Z) || pressed(Modifiers::COMMAND, Key::Y) {
-            self.session.send(Request::Redo);
+    /// Les raccourcis : la combinaison attendue par la fenêtre des raccourcis
+    /// d'abord, puis la table. Palette ou question ouverte : seule la palette répond.
+    fn keyboard(&mut self, ctx: &egui::Context) {
+        if self.shortcuts.take_keys(ctx, &mut self.keymap, self.lang) {
+            self.save_settings();
         }
-        if pressed(Modifiers::COMMAND, Key::Z) {
-            self.session.send(Request::Undo);
+        let busy = self.palette.is_open() || self.asking_to_quit;
+        for action in self.keymap.pressed(ctx, |a| !busy || a == Action::Palette) {
+            self.run(action, ctx);
         }
-        if pressed(Modifiers::COMMAND, Key::S) {
-            self.save();
+    }
+
+    /// L'action a-t-elle un sens maintenant ? (grisée sinon dans la palette)
+    pub fn enabled(&self, action: Action) -> bool {
+        let s = &self.snapshot;
+        let sequence = s.project.main();
+        match action {
+            Action::Undo => s.can_undo,
+            Action::Redo => s.can_redo,
+            Action::Save => s.path.is_some(),
+            Action::Split => !self.timeline.split_commands(sequence, self.viewer.playhead).is_empty(),
+            Action::Delete | Action::RippleDelete | Action::Deselect => !self.timeline.selection().is_empty(),
+            Action::SelectAll => sequence.tracks.iter().any(|t| !t.clips.is_empty()),
+            Action::ZoomIn | Action::ZoomOut | Action::ZoomFit => !sequence.tracks.is_empty(),
+            _ => true,
         }
+    }
+
+    /// Fait ce que dit l'action : même chemin pour le clavier, les menus et la palette.
+    pub fn run(&mut self, action: Action, ctx: &egui::Context) {
+        tracing::debug!("action : {}", action.id());
+        let sequence = self.snapshot.project.main();
+        let playhead = self.viewer.playhead;
+        let mut batch = Vec::new();
+        match action {
+            Action::Palette => self.palette.toggle(),
+            Action::Shortcuts => self.shortcuts.open = true,
+            Action::Save => self.save(),
+            Action::Quit => ctx.send_viewport_cmd(ViewportCommand::Close),
+            Action::Undo => self.session.send(Request::Undo),
+            Action::Redo => self.session.send(Request::Redo),
+            Action::Import => self.library.open_import(&self.snapshot, self.lang),
+            Action::ImportFolder => self.library.open_import_folder(&self.snapshot, self.lang),
+            Action::Split => batch = self.timeline.split_commands(sequence, playhead),
+            Action::Delete => batch = self.timeline.delete_commands(sequence, false),
+            Action::RippleDelete => batch = self.timeline.delete_commands(sequence, true),
+            Action::SelectAll => self.timeline.select_all(sequence),
+            Action::Deselect => self.timeline.escape(),
+            Action::ToggleMagnet => self.timeline.magnet = !self.timeline.magnet,
+            Action::AddVideoTrack => batch = vec![edit::add_track_command(sequence, TrackKind::Video)],
+            Action::AddAudioTrack => batch = vec![edit::add_track_command(sequence, TrackKind::Audio)],
+            Action::ZoomIn => self.timeline.zoom(true),
+            Action::ZoomOut => self.timeline.zoom(false),
+            Action::ZoomFit => self.timeline.fit(sequence),
+            Action::PreviousFrame => self.viewer.step(&self.snapshot, -1),
+            Action::NextFrame => self.viewer.step(&self.snapshot, 1),
+            Action::GoToStart => self.viewer.go_to_start(),
+            Action::GoToEnd => self.viewer.go_to_end(&self.snapshot),
+            Action::PreviewFull => self.viewer.preview = Preview::Full,
+            Action::PreviewHalf => self.viewer.preview = Preview::Half,
+            Action::PreviewQuarter => self.viewer.preview = Preview::Quarter,
+            Action::ToggleLang => self.lang = if self.lang == Lang::Fr { Lang::En } else { Lang::Fr },
+        }
+        if !batch.is_empty() {
+            self.session.apply(batch);
+        }
+        ctx.request_repaint();
+    }
+
+    /// Une ligne de menu pour `action`, avec son raccourci ; vrai si choisie.
+    fn menu_item(&self, ui: &mut egui::Ui, action: Action) -> bool {
+        let mut button = egui::Button::new(action.label(self.lang));
+        if let Some(keys) = self.keymap.text(action, self.lang) {
+            button = button.shortcut_text(keys);
+        }
+        ui.add_enabled(self.enabled(action), button).clicked()
     }
 
     fn save(&mut self) {
@@ -280,30 +419,33 @@ impl KinoApp {
     }
 
     fn menus(&mut self, ui: &mut egui::Ui) {
+        let menus: [(&str, &[Action]); 3] = [
+            ("menu.file", &[Action::Import, Action::ImportFolder, Action::Save, Action::Quit]),
+            (
+                "menu.edit",
+                &[Action::Undo, Action::Redo, Action::Split, Action::Delete, Action::RippleDelete, Action::SelectAll],
+            ),
+            ("menu.view", &[Action::Palette, Action::Shortcuts, Action::ZoomFit, Action::ToggleLang]),
+        ];
+        let mut chosen = None;
         egui::MenuBar::new().ui(ui, |ui| {
-            ui.menu_button(self.t("menu.file"), |ui| {
-                if ui.button(self.t("action.save")).clicked() {
-                    self.save();
-                }
-                ui.separator();
-                if ui.button(self.t("action.quit")).clicked() {
-                    ui.ctx().send_viewport_cmd(ViewportCommand::Close);
-                }
-            });
-            ui.menu_button(self.t("menu.edit"), |ui| {
-                if ui.add_enabled(self.snapshot.can_undo, egui::Button::new(self.t("action.undo"))).clicked() {
-                    self.session.send(Request::Undo);
-                }
-                if ui.add_enabled(self.snapshot.can_redo, egui::Button::new(self.t("action.redo"))).clicked() {
-                    self.session.send(Request::Redo);
-                }
-            });
-            ui.menu_button(self.t("menu.view"), |ui| {
-                if ui.button(self.t("action.lang")).clicked() {
-                    self.lang = if self.lang == Lang::Fr { Lang::En } else { Lang::Fr };
-                }
-            });
+            for (title, actions) in menus {
+                ui.menu_button(self.t(title), |ui| {
+                    for &action in actions {
+                        // Un trait avant « Quitter », les gestes de montage et la langue.
+                        if matches!(action, Action::Quit | Action::Split | Action::ToggleLang) {
+                            ui.separator();
+                        }
+                        if self.menu_item(ui, action) {
+                            chosen = Some(action);
+                        }
+                    }
+                });
+            }
         });
+        if let Some(action) = chosen {
+            self.run(action, ui.ctx());
+        }
     }
 
     fn status(&self, ui: &mut egui::Ui) {

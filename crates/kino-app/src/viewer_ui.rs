@@ -1,11 +1,12 @@
 //! Le panneau de la visionneuse : tête de lecture, résolution d'aperçu, image
 //! rendue par le fil de [`crate::viewer`], avertissements du rendu.
 
+use crate::actions::{Action, Keymap};
 use crate::i18n::{self, Lang};
 use crate::icons::{self, Icon};
 use crate::theme;
 use crate::viewer::{timecode, Job, Outcome, Preview, Shown, Viewer};
-use eframe::egui::{self, Color32, Key, Stroke};
+use eframe::egui::{self, Color32, Stroke};
 use kino_core::Time;
 use kino_render::{EffectRegistry, Gpu};
 use kino_session::Snapshot;
@@ -139,31 +140,25 @@ impl ViewerPanel {
         self.shown = Some(shown);
     }
 
-    /// Flèches : image par image ; Origine / Fin : début et fin de la séquence.
-    pub fn shortcuts(&mut self, ctx: &egui::Context, snapshot: &Snapshot) {
-        if ctx.memory(|m| m.focused().is_some()) {
-            return;
+    /// Avance (ou recule) la tête de lecture de `frames` images.
+    pub fn step(&mut self, snapshot: &Snapshot, frames: i64) {
+        let frame = snapshot.project.main().settings.fps.frame();
+        for _ in 0..frames.unsigned_abs() {
+            self.playhead = if frames < 0 { self.playhead - frame } else { self.playhead + frame };
         }
-        let sequence = snapshot.project.main();
-        let frame = sequence.settings.fps.frame();
-        ctx.input(|i| {
-            if i.key_pressed(Key::ArrowLeft) {
-                self.playhead = self.playhead - frame;
-            }
-            if i.key_pressed(Key::ArrowRight) {
-                self.playhead = self.playhead + frame;
-            }
-            if i.key_pressed(Key::Home) {
-                self.playhead = Time::ZERO;
-            }
-            if i.key_pressed(Key::End) {
-                self.playhead = sequence.duration();
-            }
-        });
     }
 
-    pub fn show(&mut self, ui: &mut egui::Ui, lang: Lang, snapshot: &Snapshot) {
+    pub fn go_to_start(&mut self) {
+        self.playhead = Time::ZERO;
+    }
+
+    pub fn go_to_end(&mut self, snapshot: &Snapshot) {
+        self.playhead = snapshot.project.main().duration();
+    }
+
+    pub fn show(&mut self, ui: &mut egui::Ui, lang: Lang, snapshot: &Snapshot, keymap: &Keymap) {
         let t = |key: &'static str| i18n::text(lang, key);
+        let hint = |key, action| keymap.hint(lang, key, action);
         let sequence = snapshot.project.main();
         let settings = &sequence.settings;
         let frame = settings.fps.frame();
@@ -177,16 +172,16 @@ impl ViewerPanel {
                         .weak(),
                 );
                 ui.add_space(12.0);
-                if icons::button(ui, Icon::Start, t("viewer.start")).clicked() {
+                if icons::button(ui, Icon::Start, &hint("viewer.start", Action::GoToStart)).clicked() {
                     self.playhead = Time::ZERO;
                 }
-                if icons::button(ui, Icon::Previous, t("viewer.previous")).clicked() {
+                if icons::button(ui, Icon::Previous, &hint("viewer.previous", Action::PreviousFrame)).clicked() {
                     self.playhead = self.playhead - frame;
                 }
-                if icons::button(ui, Icon::Next, t("viewer.next")).clicked() {
+                if icons::button(ui, Icon::Next, &hint("viewer.next", Action::NextFrame)).clicked() {
                     self.playhead = self.playhead + frame;
                 }
-                if icons::button(ui, Icon::End, t("viewer.end")).clicked() {
+                if icons::button(ui, Icon::End, &hint("viewer.end", Action::GoToEnd)).clicked() {
                     self.playhead = sequence.duration();
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {

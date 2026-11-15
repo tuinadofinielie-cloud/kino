@@ -57,3 +57,12 @@ Testé en simulant la souris (curseur, image clé, effet, transition) ; le confo
    `size`…) : dire s'il faut des noms traduits dans les manifestes.
 4. Deux clips bord à bord : « Ajouter une transition… », changer sa durée et son placement, regarder la coupe.
 5. Juger : la visionneuse ne suit pas pendant qu'on glisse un curseur (seulement au relâcher) : est-ce gênant ?
+
+## Palette de commandes et raccourcis (jalon 3, 3.8)
+Testé en simulant le clavier ; un vrai clavier AZERTY ne l'est pas.
+1. Ctrl+K, taper « coup », Entrée : le clip sous la tête de lecture est coupé. Échap ferme la palette.
+2. Ctrl++ et Ctrl+- zooment la timeline ; Maj+Z l'ajuste. Sur un clavier AZERTY, « + » demande Maj : dire si
+   Ctrl++ marche, sinon le pavé numérique.
+3. Affichage → Raccourcis clavier… : « Modifier » sur « Couper à la tête de lecture », appuyer sur Alt+C. Fermer
+   Kino, le relancer : Alt+C coupe toujours, Ctrl+B ne fait plus rien. « Par défaut » remet Ctrl+B.
+4. Juger : les noms des actions sont-ils ceux qu'on chercherait ? Manque-t-il une action dans la palette ?

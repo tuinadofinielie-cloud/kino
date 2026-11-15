@@ -11,13 +11,15 @@ _Mis à jour après chaque commit._
   en affichage : règle, repères, pistes, clips avec vignette et forme d'onde, transitions, zoom, défilement, tête de
   lecture) ; 3.6 (montage à la souris : choix, déplacer, rogner, couper, supprimer avec ou sans
   fermer le trou, aimantation, dépôt depuis la bibliothèque, pistes ajoutées, muettes, verrouillées) ; 3.7
-  (inspecteur : propriétés, effets aux contrôles tirés du manifeste, images clés à la tête de lecture, transitions).
+  (inspecteur : propriétés, effets aux contrôles tirés du manifeste, images clés à la tête de lecture, transitions) ;
+  3.8 (palette de commandes Ctrl+K, raccourcis modifiables dans une fenêtre et gardés dans `%APPDATA%\Kino\settings.json`).
 - **Fait** : jalon 1 (`kino-media`), étiquette `jalon-1`. Jalon 2 (modèle élargi, rendu GPU, effets), étiquette
   `jalon-2` : 2a.1 à 2a.10 (format 2, séquences, sources, paramètres typés, propriétés, vitesse, liaisons,
   transitions, repères, montage en décalage, copier-coller, chemins relatifs) ; 2b.1 à 2b.7 (espace de couleur,
   `kino-render`, composition, registre d'effets, quatorze effets, `list_effects` et `render_frame`, relecture,
   format 2 figé). Détails et mesures dans `DECISIONS.md`.
-- **Prochaine action** : étape 3.8 : palette de commandes (Ctrl+K) et raccourcis modifiables.
+- **Prochaine action** : étape 3.9 : menu Fichier (nouveau, ouvrir, enregistrer sous, projets récents dans
+  `settings.json`, récupération proposée à l'ouverture).
 - **Points ouverts** :
   - Le workflow `.github/workflows/ci.yml` n'a jamais tourné (pas de dépôt distant).
   - Le code du jalon 1 n'a pas été lancé sous Linux.

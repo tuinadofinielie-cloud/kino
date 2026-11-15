@@ -1620,6 +1620,8 @@ dependencies = [
  "kino-render",
  "kino-session",
  "rfd",
+ "serde",
+ "serde_json",
  "tracing",
  "tracing-appender",
  "tracing-subscriber",

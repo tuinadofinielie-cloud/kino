@@ -16,15 +16,14 @@
 //! commandes (voir [`crate::timeline_edit`]) que l'application envoie à la
 //! session.
 
+use crate::actions::{Action, Keymap};
 use crate::i18n::{self, Lang};
 use crate::library_ui::{FileStatus, LibraryPanel, MediaDrag};
 use crate::theme;
 use crate::timeline::{rows, rows_height, ruler_steps, ticks, Row, TimeView};
 use crate::timeline_edit::{self as edit, Edge};
 use crate::viewer::timecode;
-use eframe::egui::{
-    self, Align2, Color32, CursorIcon, FontId, Key, KeyboardShortcut, Modifiers, Pos2, Rect, Sense, Shape, Stroke,
-};
+use eframe::egui::{self, Align2, Color32, CursorIcon, FontId, Key, Pos2, Rect, Sense, Shape, Stroke};
 use kino_core::{
     Clip, Command, Generator, Id, Marker, MarkerColor, Project, Sequence, Source, Speed, Time, TrackKind, Value,
 };
@@ -165,9 +164,11 @@ impl TimelinePanel {
         lang: Lang,
         snapshot: &Snapshot,
         library: &LibraryPanel,
+        keymap: &Keymap,
         playhead: &mut Time,
     ) -> TimelineOutput {
         let t = |key| i18n::text(lang, key);
+        let hint = |key, action| keymap.hint(lang, key, action);
         let project = &snapshot.project;
         let sequence = project.main();
         let mut out = TimelineOutput::default();
@@ -178,19 +179,19 @@ impl TimelinePanel {
             ui.heading(t("panel.timeline"));
             ui.label(egui::RichText::new(&sequence.name).weak());
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let center = self.width / 2.0;
-                if ui.button(t("timeline.fit")).on_hover_text(t("timeline.fit_hint")).clicked() {
-                    self.view.fit(sequence.duration(), self.width);
+                if ui.button(t("timeline.fit")).on_hover_text(hint("timeline.fit_hint", Action::ZoomFit)).clicked() {
+                    self.fit(sequence);
                 }
-                if ui.button("+").on_hover_text(t("timeline.zoom_in")).clicked() {
-                    self.view.zoom(ZOOM_STEP, center);
+                if ui.button("+").on_hover_text(hint("timeline.zoom_in", Action::ZoomIn)).clicked() {
+                    self.zoom(true);
                 }
-                if ui.button("-").on_hover_text(t("timeline.zoom_out")).clicked() {
-                    self.view.zoom(1.0 / ZOOM_STEP, center);
+                if ui.button("-").on_hover_text(hint("timeline.zoom_out", Action::ZoomOut)).clicked() {
+                    self.zoom(false);
                 }
                 ui.separator();
-                ui.toggle_value(&mut self.magnet, t("timeline.magnet")).on_hover_text(t("timeline.magnet_hint"));
-                if ui.button(t("timeline.split")).on_hover_text(t("timeline.split_hint")).clicked() {
+                ui.toggle_value(&mut self.magnet, t("timeline.magnet"))
+                    .on_hover_text(hint("timeline.magnet_hint", Action::ToggleMagnet));
+                if ui.button(t("timeline.split")).on_hover_text(hint("timeline.split_hint", Action::Split)).clicked() {
                     self.split(sequence, *playhead, &mut out);
                 }
                 ui.separator();
@@ -221,7 +222,6 @@ impl TimelinePanel {
         self.navigate(ui, &response, lanes, rows_height(&rows), sequence);
         self.layout(sequence, &rows, rect);
         self.interact(ui, &response, project, playhead, &mut out);
-        self.keys(ui, sequence, *playhead, &mut out);
         self.drop_target(&response, project, lang, &mut out);
         // Le geste a pu changer le zoom ou le défilement : on remet en page.
         self.layout(sequence, &rows, rect);
@@ -527,31 +527,42 @@ impl TimelinePanel {
         }
     }
 
-    /// Raccourcis de montage (sauf si un champ de texte a la main).
-    fn keys(&mut self, ui: &egui::Ui, sequence: &Sequence, playhead: Time, out: &mut TimelineOutput) {
-        let ctx = ui.ctx();
-        if ctx.memory(|m| m.focused().is_some()) {
-            return;
+    /// Couper à la tête de lecture : les clips choisis, ou tous ceux des
+    /// pistes non verrouillées sans choix.
+    pub fn split_commands(&self, sequence: &Sequence, playhead: Time) -> Vec<Command> {
+        edit::split_commands(sequence, &self.selection, playhead)
+    }
+
+    /// Supprimer les clips choisis, en refermant le trou ou non.
+    pub fn delete_commands(&self, sequence: &Sequence, ripple: bool) -> Vec<Command> {
+        if self.selection.is_empty() {
+            return Vec::new();
         }
-        let pressed = |modifiers, key| ctx.input_mut(|i| i.consume_shortcut(&KeyboardShortcut::new(modifiers, key)));
-        if pressed(Modifiers::COMMAND, Key::B) {
-            self.split(sequence, playhead, out);
-        }
-        if pressed(Modifiers::COMMAND, Key::A) {
-            self.selection = sequence.tracks.iter().flat_map(|t| t.clips.iter().map(|c| c.id)).collect();
-        }
-        // Maj+Suppr avant Suppr : le second accepte aussi Maj enfoncée.
-        let ripple = pressed(Modifiers::SHIFT, Key::Delete) || pressed(Modifiers::SHIFT, Key::Backspace);
-        let delete = !ripple && (pressed(Modifiers::NONE, Key::Delete) || pressed(Modifiers::NONE, Key::Backspace));
-        if (ripple || delete) && !self.selection.is_empty() {
-            out.batches.push(edit::delete_commands(sequence, &self.selection, ripple));
-        }
-        if pressed(Modifiers::NONE, Key::S) {
-            self.magnet = !self.magnet;
-        }
-        if self.gesture.is_none() && pressed(Modifiers::NONE, Key::Escape) {
+        edit::delete_commands(sequence, &self.selection, ripple)
+    }
+
+    pub fn select_all(&mut self, sequence: &Sequence) {
+        self.selection = sequence.tracks.iter().flat_map(|t| t.clips.iter().map(|c| c.id)).collect();
+    }
+
+    /// Échap : abandonne le geste en cours, sinon vide le choix.
+    pub fn escape(&mut self) {
+        if self.gesture.is_some() {
+            self.gesture = None;
+        } else {
             self.selection.clear();
         }
+    }
+
+    /// Zoom autour du milieu de la zone des pistes.
+    pub fn zoom(&mut self, zoom_in: bool) {
+        let factor = if zoom_in { ZOOM_STEP } else { 1.0 / ZOOM_STEP };
+        self.view.zoom(factor, self.width / 2.0);
+    }
+
+    /// Toute la séquence dans la largeur.
+    pub fn fit(&mut self, sequence: &Sequence) {
+        self.view.fit(sequence.duration(), self.width);
     }
 
     /// Un média glissé depuis la bibliothèque : aperçu au survol, clip au lâcher.

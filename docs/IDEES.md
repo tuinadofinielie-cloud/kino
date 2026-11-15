@@ -30,3 +30,5 @@
 - Inspecteur : réglage groupé de plusieurs clips ; ordre des effets par glisser ; effet désactivé sans le retirer.
 - Inspecteur : choix de l'interpolation d'une clé (maintien, linéaire, douce, Bézier) et éditeur de courbes.
 - Sélecteur de couleur en 16 bits et au-delà du blanc (valeurs > 1).
+- Palette : actions récentes en tête ; chercher aussi les effets (« ajouter flou » sur le clip choisi) et les médias.
+- Raccourcis : séquences de touches (J/K/L de lecture au jalon 4), profils tout faits (Premiere, Resolve).
