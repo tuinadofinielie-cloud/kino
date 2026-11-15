@@ -6,9 +6,10 @@
 use crate::i18n::{self, Lang};
 use crate::library_ui::LibraryPanel;
 use crate::theme;
+use crate::timeline_ui::TimelinePanel;
 use crate::viewer_ui::ViewerPanel;
 use eframe::egui::{self, Key, KeyboardShortcut, Modifiers, ViewportCommand};
-use kino_core::{Project, TrackKind};
+use kino_core::Project;
 use kino_render::Gpu;
 use kino_session::{Event, Request, Session, Snapshot};
 use std::path::PathBuf;
@@ -22,6 +23,7 @@ pub struct KinoApp {
     gpu: String,
     viewer: ViewerPanel,
     library: LibraryPanel,
+    timeline: TimelinePanel,
     /// Dernier refus ou échec, affiché dans la barre d'état jusqu'au suivant.
     message: Option<String>,
     /// Fermeture demandée alors que le projet est modifié : on demande quoi faire.
@@ -50,6 +52,7 @@ impl KinoApp {
             gpu: gpu.adapter().to_owned(),
             viewer: ViewerPanel::new(gpu, render_state),
             library: LibraryPanel::new(None),
+            timeline: TimelinePanel::default(),
             message: None,
             asking_to_quit: false,
             quit_after_save: false,
@@ -76,6 +79,14 @@ impl KinoApp {
 
     pub fn viewer_mut(&mut self) -> &mut ViewerPanel {
         &mut self.viewer
+    }
+
+    pub fn timeline(&self) -> &TimelinePanel {
+        &self.timeline
+    }
+
+    pub fn timeline_mut(&mut self) -> &mut TimelinePanel {
+        &mut self.timeline
     }
 
     pub fn library(&self) -> &LibraryPanel {
@@ -118,11 +129,14 @@ impl KinoApp {
 
         egui::Panel::top("menus").show(ui, |ui| self.menus(ui));
         egui::Panel::bottom("etat").show(ui, |ui| self.status(ui));
-        egui::Panel::bottom("timeline")
-            .resizable(true)
-            .default_size(240.0)
-            .size_range(120.0..=600.0)
-            .show(ui, |ui| self.timeline(ui));
+        egui::Panel::bottom("timeline").resizable(true).default_size(290.0).size_range(120.0..=600.0).show(ui, |ui| {
+            let before = self.viewer.playhead;
+            self.timeline.show(ui, self.lang, &self.snapshot, &self.library, &mut self.viewer.playhead);
+            if self.viewer.playhead != before {
+                // La visionneuse demande l'image à la prochaine image de l'interface.
+                ui.ctx().request_repaint();
+            }
+        });
         egui::Panel::left("bibliotheque")
             .resizable(true)
             .default_size(240.0)
@@ -292,36 +306,6 @@ impl KinoApp {
         ui.heading(self.t("panel.inspector"));
         ui.separator();
         ui.label(egui::RichText::new(self.t("inspector.empty")).weak());
-    }
-
-    fn timeline(&self, ui: &mut egui::Ui) {
-        let sequence = self.snapshot.project.main();
-        ui.horizontal(|ui| {
-            ui.heading(self.t("panel.timeline"));
-            ui.label(egui::RichText::new(&sequence.name).weak());
-        });
-        ui.separator();
-        if sequence.tracks.is_empty() {
-            ui.label(egui::RichText::new(self.t("timeline.empty")).weak());
-            return;
-        }
-        egui::ScrollArea::vertical().show(ui, |ui| {
-            // Vidéo en haut, la dernière (dessinée par-dessus les autres) tout en
-            // haut ; l'audio en dessous, dans l'ordre.
-            let video = sequence.tracks.iter().filter(|t| t.kind == TrackKind::Video).rev();
-            let audio = sequence.tracks.iter().filter(|t| t.kind == TrackKind::Audio);
-            for track in video.chain(audio) {
-                let kind = match track.kind {
-                    TrackKind::Video => self.t("track.video"),
-                    TrackKind::Audio => self.t("track.audio"),
-                };
-                ui.horizontal(|ui| {
-                    ui.label(egui::RichText::new(kind).weak());
-                    ui.label(&track.name);
-                    ui.label(egui::RichText::new(format!("{} {}", track.clips.len(), self.t("track.clips"))).weak());
-                });
-            }
-        });
     }
 }
 

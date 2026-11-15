@@ -135,10 +135,10 @@ fn the_panels_show_the_project() {
     until(&mut harness, |app| missing(app, "rushes/plage.mp4") && missing(app, "rushes/foret.mp4"));
     harness.run();
     assert_eq!(harness.get_all_by_label("Fichier manquant").count(), 2);
-    for label in ["Bibliothèque", "Inspecteur", "Timeline", "plage.mp4", "foret.mp4", "V1", "V2", "A1"] {
+    // Les pistes et les clips sont dessinés : ils sont vérifiés par l'image.
+    for label in ["Bibliothèque", "Inspecteur", "Timeline", "plage.mp4", "foret.mp4"] {
         harness.get_by_label(label);
     }
-    assert_eq!(harness.get_all_by_label("1 clips").count(), 2);
     harness.get_by_label("00:00:00:00");
     harness.get_by_label("/ 00:00:08:00");
     harness.snapshot_options("fenetre", &SnapshotOptions::new().threshold(1.0).max_failed_pixels(400));
@@ -172,7 +172,7 @@ fn undo_and_redo_go_through_the_session() {
     }]);
     until(&mut harness, |app| app.snapshot().revision == 1);
     harness.run();
-    harness.get_by_label("V9");
+    assert_eq!(harness.state().snapshot().project.main().tracks[0].name, "V9");
 
     harness.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Z);
     until(&mut harness, |app| app.snapshot().revision == 2);

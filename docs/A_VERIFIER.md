@@ -29,3 +29,12 @@ depuis l'Explorateur ne le sont pas.
 3. Enregistrer, fermer, renommer le dossier de rushes, rouvrir : les médias sont en rouge « Fichier manquant ».
    « Relier… » sur l'un d'eux, choisir le fichier dans le dossier renommé : tous les autres se relient aussi.
 4. Juger la taille des vignettes et la lisibilité de la ligne d'informations (petit texte gris).
+
+## Timeline : lecture du montage et déplacements (jalon 3, 3.5)
+Vérifié par tests et captures ; le confort ne se mesure pas.
+1. Ouvrir un projet avec quelques clips (ou en monter un par le serveur MCP), regarder la timeline.
+2. Molette : avancer et reculer dans le temps ; Ctrl+molette : zoomer sur un endroit précis ; Alt+molette : pistes.
+   Dire si la vitesse de défilement et le pas du zoom conviennent, et si la molette devrait plutôt faire défiler
+   les pistes.
+3. Glisser sur la règle : l'image suit-elle assez vite ? Les couleurs des clips et les formes d'onde sont-elles
+   lisibles ?

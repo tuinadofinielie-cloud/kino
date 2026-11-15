@@ -7,14 +7,17 @@ _Mis à jour après chaque commit._
   (`kino-app` : fenêtre sur la carte partagée, thème, textes FR/EN, panneaux, journal, premier instantané) ; 3.3 (visionneuse
   rendue dans un fil, affichage sans copie, aperçu réduit, avertissements) ; 3.4 (bibliothèque : import par
   dialogue `rfd`, par dossier et par glisser-déposer, analyse en fond, vignettes en cache, médias manquants reliables,
-  dossier déplacé relié en une fois).
+  dossier déplacé relié en une fois) ; 3.5 (timeline
+  en affichage : règle, repères, pistes, clips avec vignette et forme d'onde, transitions, zoom, défilement, tête de
+  lecture).
 - **Fait** : jalon 1 (`kino-media`), étiquette `jalon-1`. Jalon 2 (modèle élargi, rendu GPU, effets), étiquette
   `jalon-2` : 2a.1 à 2a.10 (format 2, séquences, sources, paramètres typés, propriétés, vitesse, liaisons,
   transitions, repères, montage en décalage, copier-coller, chemins relatifs) ; 2b.1 à 2b.7 (espace de couleur,
   `kino-render`, composition, registre d'effets, quatorze effets, `list_effects` et `render_frame`, relecture,
   format 2 figé). Détails et mesures dans `DECISIONS.md`.
-- **Prochaine action** : étape 3.5 : timeline, affichage (règle, pistes, clips avec nom et vignette, transitions,
-  repères, formes d'onde, zoom et défilement, tête de lecture).
+- **Prochaine action** : étape 3.6 : timeline, montage (déplacer, rogner, couper à la tête de lecture,
+  aimantation, sélection multiple, supprimer avec ou sans fermer le trou, glisser depuis la bibliothèque, pistes
+  verrouillées et muettes, ajout de pistes).
 - **Points ouverts** :
   - Le workflow `.github/workflows/ci.yml` n'a jamais tourné (pas de dépôt distant).
   - Le code du jalon 1 n'a pas été lancé sous Linux.

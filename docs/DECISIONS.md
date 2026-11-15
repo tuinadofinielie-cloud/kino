@@ -447,3 +447,26 @@ Les plus récentes en bas.
 - **Limite connue** : un fichier qui disparaît ou revient pendant que Kino est ouvert n'est pas revu (vérifié
   une fois par chemin) ; la visionneuse signale toujours l'image manquante.
 - **Retour arrière** : retirer `library.rs`, `library_ui.rs` et `rfd`, rétablir la liste de noms dans `app.rs`.
+
+## 2026-11-15 : timeline, affichage (3.5)
+- **Choix** : la géométrie (`timeline.rs` : `TimeView`, graduations, ordre des pistes) est séparée du dessin
+  (`timeline_ui.rs`) et testée sans fenêtre. Temps en ticks, seuls les pixels sont flottants. La timeline est
+  dessinée au pinceau d'egui dans un seul rectangle (pas un widget par clip) : rapide avec des centaines de clips.
+- **Souris** : molette = avancer ou reculer dans le temps (comme Premiere) ; Ctrl+molette = zoom autour de la
+  souris ; Alt+molette = défiler les pistes. Clic ou glissé sur la règle = tête de lecture, calée sur une image.
+  La vue suit la tête quand elle sort de l'écran (flèches, Fin, boutons de la visionneuse), en la plaçant au quart.
+  Premier affichage d'une séquence non vide : toute la séquence dans la largeur.
+- **Graduations** : timecode tous les 1, 2, 5, 10 images puis 1 s… 2 h, le premier pas laissant 100 px ; petites
+  graduations au plus grand pas plus fin qui divise le grand et laisse 6 px.
+- **Clips** : couleur par type (vidéo, son, image, séquence, générateurs), nom (fichier, séquence, texte du titre),
+  vitesse, nombre d'effets, « lié » ; vignette au début (elle reste visible si le début sort de l'écran), couleur
+  d'une couleur unie, repères de clip, infobulle détaillée. Transitions : rectangle barré d'une croix sur la coupe.
+- **Formes d'onde** : calculées par le fil de la bibliothèque après les vignettes (son décodé en mono à 8 kHz,
+  par morceaux de 60 s), une crête par centième de seconde (0 à 255), cache `<clé>.onde` à côté des vignettes
+  (`KWF1`, longueur, valeurs). Dessinées colonne par colonne en suivant `Clip::source_time` (vitesse et sens
+  compris). En rectangles pleins : des traits d'un point se rayaient à l'échelle 200 % de Windows.
+- **Limite connue** : les pistes et les clips étant dessinés, ils n'existent pas pour l'accessibilité (lecteur
+  d'écran, requêtes des tests) ; les tests passent par l'état du panneau et les images de référence.
+- **Écarté** : un widget egui par clip (simple pour l'interaction, mais lent et lourd à défiler) ; la molette
+  pour les pistes (DaVinci Resolve) : avancer dans le temps sert plus souvent.
+- **Retour arrière** : retirer `timeline.rs`, `timeline_ui.rs`, `waveform.rs` et `Job::Waveform`.

@@ -9,11 +9,13 @@
 //! Les vignettes sont gardées sur le disque (`%LOCALAPPDATA%\Kino\cache`),
 //! jamais dans le projet (principe 4) : on peut tout effacer sans rien perdre.
 
+use crate::waveform::{self, Peaks};
 use kino_core::{Command, Id, MediaKind, Time};
 use kino_media::MediaInfo;
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::Arc;
 use std::time::{Duration, UNIX_EPOCH};
 
 /// Taille maximale d'une vignette (elle garde les proportions du média).
@@ -79,6 +81,8 @@ pub enum Found {
     Present { path: String, thumb: Option<Thumb> },
     /// Le fichier `path` n'existe pas (ou plus).
     Missing { path: String },
+    /// La forme d'onde de `path` (`None` : pas de son lisible).
+    Waveform { path: String, peaks: Option<Arc<Peaks>> },
 }
 
 /// Un média manquant, candidat à la reconnexion.
@@ -98,6 +102,9 @@ pub(crate) enum Job {
     Inspect {
         path: String,
         kind: MediaKind,
+    },
+    Waveform {
+        path: String,
     },
     /// Relier `lost` à `path` ; les autres médias manquants `others` sont
     /// cherchés dans le même dossier (un dossier déplacé se relie en une fois).
@@ -147,6 +154,11 @@ impl Library {
         let _ = self.jobs.send(Job::Inspect { path, kind });
     }
 
+    /// Prépare la forme d'onde de `path` (après les vignettes).
+    pub fn waveform(&self, path: String) {
+        let _ = self.jobs.send(Job::Waveform { path });
+    }
+
     pub fn relink(&self, lost: Lost, path: PathBuf, others: Vec<Lost>) {
         let _ = self.jobs.send(Job::Relink { lost, path, others });
     }
@@ -186,7 +198,7 @@ impl Worker {
             for job in first.into_iter().chain(jobs.try_iter()) {
                 match job {
                     Job::SetCache(dir) => self.cache = dir,
-                    job @ Job::Inspect { .. } => later.push_back(job),
+                    job @ (Job::Inspect { .. } | Job::Waveform { .. }) => later.push_back(job),
                     job => urgent.push_back(job),
                 }
             }
@@ -194,6 +206,7 @@ impl Worker {
             let found = match job {
                 Job::Import { paths, known } => import(paths, &known),
                 Job::Inspect { path, kind } => self.inspect(path, kind),
+                Job::Waveform { path } => self.waveform(path),
                 Job::Relink { lost, path, others } => relink(lost, &path, &others),
                 Job::SetCache(_) => continue,
             };
@@ -210,7 +223,7 @@ impl Worker {
         if kind == MediaKind::Audio {
             return Found::Present { path, thumb: None };
         }
-        let cached = self.cache.as_ref().map(|dir| dir.join(format!("{:016x}.vignette", cache_key(&path, &meta))));
+        let cached = self.cached(&path, &meta, "vignette");
         if let Some(thumb) = cached.as_deref().and_then(read_thumb) {
             return Found::Present { path, thumb: Some(thumb) };
         }
@@ -227,6 +240,33 @@ impl Worker {
             }
         }
         Found::Present { path, thumb: Some(thumb) }
+    }
+}
+
+impl Worker {
+    fn cached(&self, path: &str, meta: &std::fs::Metadata, extension: &str) -> Option<PathBuf> {
+        self.cache.as_ref().map(|dir| dir.join(format!("{:016x}.{extension}", cache_key(path, meta))))
+    }
+
+    fn waveform(&self, path: String) -> Found {
+        let Ok(meta) = std::fs::metadata(&path) else { return Found::Waveform { path, peaks: None } };
+        let cached = self.cached(&path, &meta, "onde");
+        if let Some(peaks) = cached.as_deref().and_then(|c| std::fs::read(c).ok()).and_then(|b| Peaks::from_bytes(&b)) {
+            return Found::Waveform { path, peaks: Some(Arc::new(peaks)) };
+        }
+        let peaks = match waveform::compute(Path::new(&path)) {
+            Ok(peaks) => peaks,
+            Err(e) => {
+                tracing::warn!("forme d'onde de {path} impossible : {e}");
+                return Found::Waveform { path, peaks: None };
+            }
+        };
+        if let Some(cached) = cached {
+            if let Err(e) = write_atomic(&cached, &peaks.to_bytes()) {
+                tracing::warn!("cache des formes d'onde : {} : {e}", cached.display());
+            }
+        }
+        Found::Waveform { path, peaks: Some(Arc::new(peaks)) }
     }
 }
 
@@ -405,14 +445,18 @@ fn read_thumb(path: &Path) -> Option<Thumb> {
 }
 
 fn write_thumb(path: &Path, thumb: &Thumb) -> std::io::Result<()> {
-    if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir)?;
-    }
     let mut bytes = Vec::with_capacity(12 + thumb.pixels.len());
     bytes.extend_from_slice(MAGIC);
     bytes.extend_from_slice(&thumb.width.to_le_bytes());
     bytes.extend_from_slice(&thumb.height.to_le_bytes());
     bytes.extend_from_slice(&thumb.pixels);
+    write_atomic(path, &bytes)
+}
+
+fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
     // Écrit à côté puis renommé : une vignette à moitié écrite n'est jamais lue.
     let tmp = path.with_extension("tmp");
     std::fs::write(&tmp, bytes)?;

@@ -2,6 +2,9 @@
 //! illisibles), vignettes et leur cache, médias manquants, reconnexion d'un
 //! dossier déplacé, et le panneau dans la fenêtre (dépôt de fichiers).
 
+mod common;
+
+use common::{fixtures, gpu, scratch, shown};
 use eframe::egui;
 use egui_kittest::kittest::Queryable;
 use egui_kittest::{Harness, SnapshotOptions};
@@ -12,70 +15,8 @@ use kino_app::{theme, KinoApp};
 use kino_core::*;
 use kino_session::{Options, Session};
 use std::path::{Path, PathBuf};
-use std::process::Command as Process;
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
-
-/// Les médias de test, fabriqués par ffmpeg au premier usage.
-struct Fixtures {
-    /// H.264 160×90, 2 s à 25 i/s, couleur unie (48, 128, 208).
-    video: PathBuf,
-    /// PNG 40×60 (portrait), couleur unie (200, 60, 40).
-    still: PathBuf,
-    /// WAV 1 s.
-    tone: PathBuf,
-    /// Un texte déguisé en vidéo.
-    fake: PathBuf,
-}
-
-fn fixtures() -> &'static Fixtures {
-    static FIXTURES: OnceLock<Fixtures> = OnceLock::new();
-    FIXTURES.get_or_init(|| {
-        let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("kino-app-bibliotheque");
-        std::fs::create_dir_all(&dir).unwrap();
-        let f = Fixtures {
-            video: dir.join("plan.mp4"),
-            still: dir.join("photo.png"),
-            tone: dir.join("son.wav"),
-            fake: dir.join("faux.mp4"),
-        };
-        ffmpeg(
-            &[
-                "-f",
-                "lavfi",
-                "-i",
-                "color=c=0x3080D0:s=160x90:r=25:d=2",
-                "-c:v",
-                "libx264",
-                "-pix_fmt",
-                "yuv444p",
-                "-crf",
-                "0",
-            ],
-            &f.video,
-        );
-        ffmpeg(&["-f", "lavfi", "-i", "color=c=0xC83C28:s=40x60", "-frames:v", "1"], &f.still);
-        ffmpeg(&["-f", "lavfi", "-i", "sine=frequency=440:duration=1"], &f.tone);
-        std::fs::write(&f.fake, "pas une vidéo").unwrap();
-        f
-    })
-}
-
-fn ffmpeg(args: &[&str], out: &Path) {
-    if out.exists() {
-        return;
-    }
-    let status = Process::new("ffmpeg").args(["-y", "-loglevel", "error"]).args(args).arg(out).status();
-    assert!(status.is_ok_and(|s| s.success()), "ffmpeg n'a pas produit {}", out.display());
-}
-
-/// Un dossier vide propre à chaque test.
-fn scratch(name: &str) -> PathBuf {
-    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("kino-app-essais").join(name);
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    dir
-}
 
 fn library(cache: Option<PathBuf>) -> Library {
     Library::start(cache, Box::new(|| {}))
@@ -90,10 +31,6 @@ fn batch(found: Found) -> (Vec<Command>, Vec<Problem>) {
         Found::Commands { commands, problems } => (commands, problems),
         other => panic!("attendu des commandes, reçu {other:?}"),
     }
-}
-
-fn shown(path: &Path) -> String {
-    std::path::absolute(path).unwrap().to_string_lossy().into_owned()
 }
 
 #[test]
@@ -266,11 +203,6 @@ impl egui::DroppedFile for Dropped {
     fn bytes(&self) -> Result<Vec<u8>, String> {
         std::fs::read(&self.0).map_err(|e| e.to_string())
     }
-}
-
-fn gpu() -> Arc<kino_render::Gpu> {
-    static GPU: OnceLock<Arc<kino_render::Gpu>> = OnceLock::new();
-    Arc::clone(GPU.get_or_init(|| Arc::new(kino_render::Gpu::new().expect("le rendu a besoin d'une carte graphique"))))
 }
 
 fn harness(project: Project, cache: PathBuf) -> Harness<'static, KinoApp> {

@@ -9,6 +9,7 @@
 use crate::i18n::{self, Lang};
 use crate::library::{Found, Job, Library, Lost, Problem, Thumb, EXTENSIONS};
 use crate::theme;
+use crate::waveform::Peaks;
 use eframe::egui::{self, Color32, Stroke};
 use kino_core::{Command, Media, MediaKind};
 use kino_session::Snapshot;
@@ -46,6 +47,8 @@ pub struct LibraryPanel {
     problems: Vec<Problem>,
     /// Des fichiers sont tenus au-dessus de la fenêtre.
     hovering: bool,
+    /// Formes d'onde arrivées, par chemin.
+    waveforms: HashMap<String, Arc<Peaks>>,
 }
 
 impl LibraryPanel {
@@ -67,6 +70,7 @@ impl LibraryPanel {
             pending: 0,
             problems: Vec::new(),
             hovering: false,
+            waveforms: HashMap::new(),
         }
     }
 
@@ -80,6 +84,16 @@ impl LibraryPanel {
     }
 
     /// Le fichier `path` a une vignette affichée.
+    /// La vignette du fichier `path`, si elle est arrivée.
+    pub fn thumbnail(&self, path: &str) -> Option<&egui::TextureHandle> {
+        self.files.get(path).and_then(|f| f.thumb.as_ref())
+    }
+
+    /// La forme d'onde du fichier `path`, si elle est arrivée.
+    pub fn waveform(&self, path: &str) -> Option<&Arc<Peaks>> {
+        self.waveforms.get(path)
+    }
+
     pub fn has_thumb(&self, path: &str) -> bool {
         self.files.get(path).is_some_and(|f| f.thumb.is_some())
     }
@@ -133,6 +147,9 @@ impl LibraryPanel {
             if !self.files.contains_key(&media.path) {
                 self.files.insert(media.path.clone(), FileState { status: FileStatus::Checking, thumb: None });
                 self.library.inspect(media.path.clone(), media.kind);
+                if media.kind == MediaKind::Audio || media.has_audio == Some(true) {
+                    self.library.waveform(media.path.clone());
+                }
             }
         }
         let mut batches = Vec::new();
@@ -170,6 +187,11 @@ impl LibraryPanel {
             Found::Missing { path } => {
                 tracing::warn!("média manquant : {path}");
                 self.files.insert(path, FileState { status: FileStatus::Missing, thumb: None });
+            }
+            Found::Waveform { path, peaks } => {
+                if let Some(peaks) = peaks {
+                    self.waveforms.insert(path, peaks);
+                }
             }
         }
     }

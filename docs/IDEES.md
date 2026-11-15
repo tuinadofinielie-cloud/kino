@@ -19,3 +19,6 @@
 - Bibliothèque : revérifier les fichiers manquants quand la fenêtre reprend le focus ; bouton « tout revérifier ».
 - Bibliothèque : vignette animée au survol (parcourir la vidéo en glissant la souris), tri et recherche, dossiers.
 - Annulation d'un import très long (dossier de milliers de fichiers) ; barre de progression fichier par fichier.
+- Timeline : bande de vignettes sur toute la longueur d'un clip vidéo ; hauteur des pistes réglable.
+- Timeline : nœuds d'accessibilité (accesskit) pour les pistes et les clips, aussi utiles aux tests.
+- Formes d'onde en échelle logarithmique (dB) au choix, et par canal.
