@@ -240,3 +240,16 @@ fn json_shapes_for_agents() {
     assert!(matches!(cmd, Command::SetClipProp { .. }));
     // Un fichier sans `props` (toutes les versions précédentes) s'ouvre : vérifié par tests/format.rs.
 }
+
+#[test]
+fn prop_specs_tell_the_inspector_their_bounds_and_choices() {
+    let spec = |name| PropSpec::find(name).unwrap();
+    assert_eq!(spec("opacity").range(), Some((0.0, 1.0)));
+    assert_eq!(spec("volume").range(), Some((-96.0, 24.0)));
+    assert_eq!(spec("font_size").range(), Some((0.0, f64::INFINITY)));
+    assert_eq!(spec("rotation").range(), None);
+    assert_eq!(spec("blend_mode").choices(), BLEND_MODES);
+    assert!(spec("opacity").choices().is_empty());
+    assert!(spec("position").animatable() && spec("color").animatable() && spec("volume").animatable());
+    assert!(!spec("blend_mode").animatable() && !spec("text").animatable());
+}

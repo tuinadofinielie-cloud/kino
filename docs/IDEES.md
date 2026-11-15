@@ -25,3 +25,8 @@
 - Timeline : mode « écraser » (Premiere) en option ; défilement automatique quand on glisse près du bord.
 - Timeline : montage roulant (coupe entre deux clips), glissement du contenu (slip), rognage avec fermeture du trou.
 - Timeline : un média lâché sous les pistes crée la piste qu'il faut ; changer de piste avec plusieurs clips choisis.
+- Inspecteur : aperçu en direct pendant qu'on glisse un curseur (rendu d'un projet provisoire, sans undo).
+- Manifestes d'effets : nom affiché de chaque réglage, en français et en anglais (aujourd'hui le nom technique).
+- Inspecteur : réglage groupé de plusieurs clips ; ordre des effets par glisser ; effet désactivé sans le retirer.
+- Inspecteur : choix de l'interpolation d'une clé (maintien, linéaire, douce, Bézier) et éditeur de courbes.
+- Sélecteur de couleur en 16 bits et au-delà du blanc (valeurs > 1).

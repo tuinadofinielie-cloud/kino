@@ -4,6 +4,7 @@
 //! modifie jamais le projet elle-même : chaque action devient une requête.
 
 use crate::i18n::{self, Lang};
+use crate::inspector::InspectorPanel;
 use crate::library_ui::LibraryPanel;
 use crate::theme;
 use crate::timeline_ui::TimelinePanel;
@@ -24,6 +25,7 @@ pub struct KinoApp {
     viewer: ViewerPanel,
     library: LibraryPanel,
     timeline: TimelinePanel,
+    inspector: InspectorPanel,
     /// Dernier refus ou échec, affiché dans la barre d'état jusqu'au suivant.
     message: Option<String>,
     /// Fermeture demandée alors que le projet est modifié : on demande quoi faire.
@@ -45,12 +47,18 @@ impl KinoApp {
         render_state: Option<egui_wgpu::RenderState>,
         lang: Lang,
     ) -> KinoApp {
+        let (effects, problems) = kino_render::EffectRegistry::builtin();
+        for problem in problems {
+            tracing::error!("effet intégré refusé : {problem}");
+        }
+        let effects = Arc::new(effects);
         KinoApp {
             session,
             snapshot,
             lang,
             gpu: gpu.adapter().to_owned(),
-            viewer: ViewerPanel::new(gpu, render_state),
+            viewer: ViewerPanel::new(gpu, Arc::clone(&effects), render_state),
+            inspector: InspectorPanel::new(effects),
             library: LibraryPanel::new(None),
             timeline: TimelinePanel::default(),
             message: None,
@@ -71,6 +79,10 @@ impl KinoApp {
 
     pub fn lang(&self) -> Lang {
         self.lang
+    }
+
+    pub fn inspector(&self) -> &crate::inspector::InspectorPanel {
+        &self.inspector
     }
 
     pub fn viewer(&self) -> &ViewerPanel {
@@ -153,11 +165,13 @@ impl KinoApp {
             .default_size(240.0)
             .size_range(160.0..=480.0)
             .show(ui, |ui| self.library.show(ui, self.lang, &self.snapshot));
-        egui::Panel::right("inspecteur")
-            .resizable(true)
-            .default_size(280.0)
-            .size_range(200.0..=520.0)
-            .show(ui, |ui| self.inspector(ui));
+        egui::Panel::right("inspecteur").resizable(true).default_size(280.0).size_range(200.0..=520.0).show(ui, |ui| {
+            let selection = self.timeline.selection().clone();
+            let out = self.inspector.show(ui, self.lang, &self.snapshot, &selection, &mut self.viewer.playhead);
+            for commands in out.batches {
+                self.session.apply(commands);
+            }
+        });
         egui::CentralPanel::default()
             .frame(egui::Frame::new().fill(theme::VIEWER_BACKGROUND))
             .show(ui, |ui| self.viewer.show(ui, self.lang, &self.snapshot));
@@ -311,12 +325,6 @@ impl KinoApp {
                 ui.label(egui::RichText::new(&self.gpu).weak());
             });
         });
-    }
-
-    fn inspector(&self, ui: &mut egui::Ui) {
-        ui.heading(self.t("panel.inspector"));
-        ui.separator();
-        ui.label(egui::RichText::new(self.t("inspector.empty")).weak());
     }
 }
 

@@ -46,3 +46,14 @@ Tous les gestes sont testés en simulant la souris ; la sensation ne l'est pas.
    (Ctrl+B) ; supprimer (Suppr) et supprimer en refermant le trou (Maj+Suppr) ; annuler chaque geste (Ctrl+Z).
 3. Juger : la prise des bords (6 px) est-elle facile ? L'aimantation (8 px, S pour la couper) gêne-t-elle ou
    aide-t-elle ? Le refus d'un chevauchement (message dans la barre d'état) est-il clair, ou faut-il écraser ?
+
+## Inspecteur (jalon 3, 3.7)
+Testé en simulant la souris (curseur, image clé, effet, transition) ; le confort ne l'est pas.
+1. Choisir un clip vidéo : régler l'opacité au curseur, la position et l'échelle en glissant sur les champs, la
+   rotation en tapant une valeur. Chaque réglage s'annule d'un seul Ctrl+Z.
+2. Placer la tête de lecture dans le clip, cliquer le losange de la position, avancer, changer la position :
+   l'image bouge-t-elle entre les deux clés ? Les flèches ramènent-elles bien sur les clés ?
+3. « Ajouter un effet… » puis Vignette : régler ses curseurs. Les noms des réglages sont en anglais (`amount`,
+   `size`…) : dire s'il faut des noms traduits dans les manifestes.
+4. Deux clips bord à bord : « Ajouter une transition… », changer sa durée et son placement, regarder la coupe.
+5. Juger : la visionneuse ne suit pas pendant qu'on glisse un curseur (seulement au relâcher) : est-ce gênant ?

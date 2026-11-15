@@ -36,11 +36,11 @@ pub struct ViewerPanel {
 impl ViewerPanel {
     /// `render_state` : celui d'eframe quand l'interface dessine sur la carte
     /// de `gpu` ; `None` : les images sont recopiées en mémoire.
-    pub fn new(gpu: Arc<Gpu>, render_state: Option<egui_wgpu::RenderState>) -> ViewerPanel {
-        let (effects, problems) = EffectRegistry::builtin();
-        for problem in problems {
-            tracing::error!("effet intégré refusé : {problem}");
-        }
+    pub fn new(
+        gpu: Arc<Gpu>,
+        effects: Arc<EffectRegistry>,
+        render_state: Option<egui_wgpu::RenderState>,
+    ) -> ViewerPanel {
         let repaint: Arc<Mutex<Option<egui::Context>>> = Arc::default();
         let notify = {
             let repaint = Arc::clone(&repaint);
@@ -50,7 +50,7 @@ impl ViewerPanel {
                 }
             })
         };
-        let viewer = Viewer::start(gpu, Arc::new(effects), render_state.is_none(), notify);
+        let viewer = Viewer::start(gpu, effects, render_state.is_none(), notify);
         ViewerPanel {
             viewer,
             render_state,

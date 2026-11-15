@@ -499,3 +499,30 @@ Les plus récentes en bas.
 - **Écarté** : un mode « écraser » par défaut (Premiere) : refuser est plus sûr tant qu'on ne voit pas ce qui serait
   écrasé ; des commandes de cœur « déplacer plusieurs clips » (le lot ordonné suffit).
 - **Retour arrière** : retirer `timeline_edit.rs` et les gestes de `timeline_ui.rs` (affichage seul, comme en 3.5).
+
+## 2026-11-15 : inspecteur (jalon 3, 3.7)
+- **Un réglage = une commande, envoyée à la fin du geste** : pendant qu'on glisse un curseur ou qu'on tape dans un
+  champ, la valeur reste dans l'inspecteur (`pending`) ; elle part quand le bouton de la souris est relâché et que
+  le clavier a quitté le champ. Un seul undo par geste, et pas de flot de commandes vers la session. La valeur
+  envoyée reste affichée jusqu'à l'instantané suivant (au plus 1 s) pour que le contrôle ne saute pas en arrière.
+  Prix : la visionneuse ne suit pas le curseur pendant le glisser (aperçu en direct noté dans `IDEES.md`).
+- **Contrôles tirés des déclarations** : `PropSpec` dit maintenant ses bornes (`range`), ses choix (`choices`) et
+  s'il s'anime (`animatable`) ; les effets viennent de leur manifeste (`min`/`max`, `options`, type). Nombre borné
+  sur un écart raisonnable : curseur + champ ; sinon champ seul ; point : deux champs ; couleur : sélecteur sRGB 8
+  bits (une valeur au-delà de 1, permise par le cœur, est ramenée à 1 si on la modifie à la main) ; booléen : case ;
+  choix : liste. Aucune commande nouvelle dans le cœur.
+- **Images clés** : posées à la tête de lecture, calée sur l'image, à l'intérieur du clip. Un réglage animé modifié
+  pose (ou remplace) la clé à cet instant en gardant son interpolation ; un réglage fixe reste fixe. Le losange
+  pose ou retire la clé ; les flèches amènent la tête de lecture sur la clé précédente ou suivante.
+- **Transition** : réglée sur le clip de gauche. Pas de commande « modifier une transition » : changer le type, la
+  durée ou le placement = retirer + ajouter dans le même lot (un undo). Durée par défaut : une seconde.
+- **Sélection** : l'inspecteur montre le clip choisi et ses clips liés (image puis son) ; plusieurs clips non liés :
+  un message, pas d'édition groupée pour l'instant.
+- **Registre d'effets partagé** : `KinoApp` charge le registre une fois et le passe (`Arc`) à la visionneuse et à
+  l'inspecteur.
+- **Accessibilité** : chaque contrôle est relié au nom de sa ligne (`labelled_by`) ; le contrôle de kittest l'exige
+  et les lecteurs d'écran en profitent. Boutons « Ajouter un effet… » et « Ajouter une transition… » en menus
+  (un bouton nommé) plutôt qu'en listes déroulantes.
+- **Écarté** : envoyer une commande à chaque image du glisser puis les fusionner dans l'historique (demande une
+  fusion d'undo dans le cœur) ; un éditeur de courbes d'animation (plus tard, avec la timeline des clés).
+- **Retour arrière** : retirer `inspector.rs` et remettre l'ancien panneau « Rien de sélectionné. » dans `app.rs`.

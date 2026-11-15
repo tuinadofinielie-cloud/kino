@@ -139,6 +139,28 @@ impl PropSpec {
         CLIP_PROPS.iter().find(|p| p.name == name)
     }
 
+    /// Bornes d'un nombre, s'il en a (pour un curseur) ; `Positive` donne (0, ∞) exclu à gauche.
+    pub fn range(&self) -> Option<(f64, f64)> {
+        match self.rule {
+            Rule::Between(lo, hi) => Some((lo, hi)),
+            Rule::Positive => Some((0.0, f64::INFINITY)),
+            _ => None,
+        }
+    }
+
+    /// Les valeurs permises d'un texte à choix (`blend_mode`), vide sinon.
+    pub fn choices(&self) -> &'static [&'static str] {
+        match self.rule {
+            Rule::OneOf(list) => list,
+            _ => &[],
+        }
+    }
+
+    /// Peut-on lui poser des images clés ? (nombres, points, couleurs)
+    pub fn animatable(&self) -> bool {
+        !matches!(self.default, Default::Text(_))
+    }
+
     pub fn default_value(&self) -> Value {
         match self.default {
             Default::Number(n) => Value::Number(n),

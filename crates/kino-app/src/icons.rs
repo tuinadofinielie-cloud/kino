@@ -13,12 +13,22 @@ pub enum Icon {
     Next,
     /// Aller à la fin.
     End,
+    /// Image clé : losange, plein quand une clé est posée à la tête de lecture.
+    Key { set: bool },
 }
 
 /// Un bouton carré portant une icône, avec une bulle d'aide (qui sert aussi
 /// de nom pour l'accessibilité et les tests).
 pub fn button(ui: &mut egui::Ui, icon: Icon, label: &str) -> Response {
-    let size = vec2(26.0, 22.0);
+    sized(ui, icon, label, vec2(26.0, 22.0), vec2(8.0, 6.0))
+}
+
+/// Le même en petit, pour une ligne de l'inspecteur.
+pub fn small(ui: &mut egui::Ui, icon: Icon, label: &str) -> Response {
+    sized(ui, icon, label, vec2(18.0, 18.0), vec2(5.0, 5.0))
+}
+
+fn sized(ui: &mut egui::Ui, icon: Icon, label: &str, size: egui::Vec2, margin: egui::Vec2) -> Response {
     let (rect, response) = ui.allocate_exact_size(size, Sense::click());
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), label));
     if ui.is_rect_visible(rect) {
@@ -30,7 +40,7 @@ pub fn button(ui: &mut egui::Ui, icon: Icon, label: &str) -> Response {
             visuals.bg_stroke,
             egui::StrokeKind::Inside,
         );
-        paint(ui.painter(), rect.shrink2(vec2(8.0, 6.0)), icon, visuals.fg_stroke.color);
+        paint(ui.painter(), rect.shrink2(margin), icon, visuals.fg_stroke.color);
     }
     response.on_hover_text(label)
 }
@@ -55,6 +65,14 @@ fn paint(painter: &egui::Painter, r: Rect, icon: Icon, color: egui::Color32) {
         Icon::End => {
             painter.add(triangle(pos2(r.right() - 2.0, mid), r.left()));
             painter.rect_filled(bar(r.right() - 2.0), 0.0, color);
+        }
+        Icon::Key { set } => {
+            let c = r.center();
+            let h = r.height().min(r.width()) / 2.0;
+            let points = vec![pos2(c.x, c.y - h), pos2(c.x + h, c.y), pos2(c.x, c.y + h), pos2(c.x - h, c.y)];
+            let fill = if set { crate::theme::ACCENT } else { egui::Color32::TRANSPARENT };
+            let stroke = Stroke::new(1.2, if set { crate::theme::ACCENT } else { color });
+            painter.add(PathShape::convex_polygon(points, fill, stroke));
         }
     }
 }
