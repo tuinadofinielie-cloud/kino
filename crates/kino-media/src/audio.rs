@@ -81,8 +81,17 @@ pub(crate) fn decode_args(
     sample_rate: u32,
     channels: u16,
 ) -> Vec<OsString> {
-    let mut args: Vec<OsString> = ["-nostdin", "-v", "error", "-ss"].map(OsString::from).to_vec();
-    args.extend([tool::secs_arg(start.as_secs()).into(), "-i".into(), path.as_os_str().to_owned()]);
+    // Sauter directement à `start` (-ss avant -i) peut tomber faux de plusieurs
+    // millisecondes : vu 16 ms dans un MKV en PCM (horodatages arrondis à la
+    // milliseconde, paquets de 21,33 ms). On saute donc grossièrement une
+    // seconde avant, puis finement en décodant (-ss après -i), ce qui est juste.
+    let coarse = (start.as_secs() - 1.0).max(0.0);
+    let mut args: Vec<OsString> = ["-nostdin", "-v", "error"].map(OsString::from).to_vec();
+    if coarse > 0.0 {
+        args.extend(["-ss".into(), tool::secs_arg(coarse).into()]);
+    }
+    args.extend(["-i".into(), path.as_os_str().to_owned()]);
+    args.extend(["-ss".into(), tool::secs_arg(start.as_secs() - coarse).into()]);
     args.extend(["-map", "0:a:0"].map(OsString::from));
     if source_channels == 1 && channels > 1 {
         // `-ac` baisserait chaque canal de 3 dB (loi de panoramique de

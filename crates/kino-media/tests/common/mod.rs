@@ -26,6 +26,9 @@ pub struct Fixtures {
     /// H.264 1280×720, 5 images, codé en BT.709 mais sans le dire (comme
     /// beaucoup de fichiers réels) : couleur unie (208, 64, 32).
     pub hd_untagged: PathBuf,
+    /// MKV, son PCM mono 48 kHz, 20 s : silence, sauf un sinus à 1 kHz de 15 s à 15,1 s.
+    /// Les horodatages du MKV sont arrondis à la milliseconde (piège pour les sauts).
+    pub beep_mkv: PathBuf,
 }
 
 pub fn fixtures() -> &'static Fixtures {
@@ -43,6 +46,7 @@ fn build() -> Fixtures {
         still: dir.join("still.png"),
         tone: dir.join("tone.wav"),
         hd_untagged: dir.join("hd-untagged.mp4"),
+        beep_mkv: dir.join("beep.mkv"),
     };
     let size = format!("{W}x{H}");
     ffmpeg(
@@ -87,6 +91,10 @@ fn build() -> Fixtures {
         &f.still,
     );
     ffmpeg(&["-f", "lavfi", "-i", "sine=frequency=440:sample_rate=44100:duration=1"], &f.tone);
+    ffmpeg(
+        &["-f", "lavfi", "-i", "aevalsrc='0.9*sin(2*PI*1000*t)*between(t,15,15.1)':s=48000:d=20", "-c:a", "pcm_s16le"],
+        &f.beep_mkv,
+    );
     let tagged = dir.join("hd-709.mp4");
     ffmpeg(
         &[

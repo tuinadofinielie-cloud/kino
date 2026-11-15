@@ -18,4 +18,4 @@ pub use cache::{CacheStats, FrameCache};
 pub use frame::{frame_at, Frame};
 pub use probe::{probe, ColorInfo, ColorMatrix, MediaInfo};
 pub use stream::{AudioStream, VideoStream};
-pub use tool::{ffmpeg, ffprobe, MediaError};
+pub use tool::{ffmpeg, ffmpeg_command, ffprobe, MediaError};

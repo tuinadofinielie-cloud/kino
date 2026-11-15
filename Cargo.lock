@@ -1636,10 +1636,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "kino-export"
+version = "0.1.0"
+dependencies = [
+ "kino-core",
+ "kino-media",
+ "kino-render",
+ "serde",
+]
+
+[[package]]
 name = "kino-mcp"
 version = "0.1.0"
 dependencies = [
  "kino-core",
+ "kino-export",
  "kino-media",
  "kino-render",
  "serde",

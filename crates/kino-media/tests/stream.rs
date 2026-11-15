@@ -167,3 +167,22 @@ fn after_a_seek_no_frame_is_doubled() {
         assert_eq!(got, expected, "depuis l'image {start}");
     }
 }
+
+#[test]
+fn a_jump_in_the_sound_lands_on_the_right_sample() {
+    // Sauter directement à 14 s dans ce MKV tombait 16 ms trop loin.
+    let path = &fixtures().beep_mkv;
+    let info = probe(path).unwrap();
+    let start = |samples: &[f32]| samples.chunks(2).position(|lr| lr[0].abs() > 0.01);
+    for at in [0.5, 3.0, 14.0, 14.37] {
+        // Le sinus vaut 0 pile à 15 s : le premier échantillon entendu est le suivant.
+        let expected = ((15.0 - at) * 48_000.0f64).round() as usize + 1;
+        let whole = audio(path, &info, Time::from_secs(at), Time::from_secs(16.0 - at), 48_000, 2).unwrap();
+        let mut stream = AudioStream::open(path, &info, Time::from_secs(at), 48_000, 2).unwrap();
+        let streamed = stream.read(((16.0 - at) * 48_000.0) as usize).unwrap();
+        for (what, got) in [("audio", start(&whole.samples)), ("flux", start(&streamed.samples))] {
+            let got = got.unwrap_or_else(|| panic!("{what} depuis {at} s : bip introuvable"));
+            assert!(got.abs_diff(expected) <= 1, "{what} depuis {at} s : bip à {got}, attendu {expected}");
+        }
+    }
+}

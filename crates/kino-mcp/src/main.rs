@@ -19,7 +19,7 @@ séquences (des timelines) ; la première est la séquence principale. Tous les 
 d'images. Pour plusieurs modifications liées, utilise `batch` (tout ou rien, un seul undo). \
 `list_skills` donne les guides .md du projet : lis ceux qui concernent la tâche avant de monter. \
 `list_effects` donne les effets et transitions avec leurs paramètres ; `render_frame` écrit une image \
-PNG de la séquence à un instant, pour vérifier le résultat.";
+PNG de la séquence à un instant, pour vérifier le résultat. `export` écrit le fichier final (vidéo, son ou \nimages) selon un préréglage de `list_export_presets`.";
 
 struct Server {
     editor: Editor,
@@ -154,6 +154,8 @@ impl Server {
             "list_skills" => Ok(json!({ "skills": self.list_skills() })),
             "list_effects" => Ok(effects::describe(&self.effects, &self.effect_problems)),
             "render_frame" => self.render_frame(&args),
+            "export" => self.export(&args),
+            "list_export_presets" => Ok(list_export_presets()),
             "read_skill" => {
                 let skill = args.get("name").and_then(Value::as_str).ok_or("`name` requis")?;
                 self.read_skill(skill).map(|text| json!({ "name": skill, "content": text }))
@@ -246,6 +248,56 @@ impl Server {
         }))
     }
 
+    /// Exporte une séquence ; bloque jusqu'à la fin (progression sur stderr).
+    fn export(&mut self, args: &Value) -> Result<Value, String> {
+        let path = args.get("path").and_then(Value::as_str).ok_or("`path` requis (fichier à écrire)")?;
+        let preset = args.get("preset").and_then(Value::as_str).unwrap_or("youtube_1080p");
+        let sequence_id = match args.get("sequence_id") {
+            None | Some(Value::Null) => None,
+            Some(id) => Some(id.as_u64().ok_or("`sequence_id` doit être un entier")?),
+        };
+        let time = |name: &str| -> Result<Option<Time>, String> {
+            match args.get(name) {
+                None | Some(Value::Null) => Ok(None),
+                Some(v) => {
+                    let s = v.as_f64().filter(|s| s.is_finite() && *s >= 0.0);
+                    Ok(Some(Time::from_secs(s.ok_or(format!("`{name}` doit être un nombre de secondes positif"))?)))
+                }
+            }
+        };
+        let sequence = match sequence_id {
+            None => self.editor.project().main(),
+            Some(id) => self.editor.project().sequence(id).ok_or(format!("séquence {id} introuvable"))?,
+        };
+        let range = match (time("start")?, time("end")?) {
+            (None, None) => None,
+            (start, end) => Some((start.unwrap_or(Time::ZERO), end.unwrap_or(sequence.duration()))),
+        };
+        let encoder = args.get("encoder").and_then(Value::as_str).map(str::to_owned);
+        let request = kino_export::ExportRequest {
+            sequence_id,
+            preset: preset.to_owned(),
+            path: PathBuf::from(absolute(path.to_owned())),
+            range,
+            encoder,
+        };
+        if self.gpu.is_none() {
+            self.gpu = Some(Gpu::new().map_err(|e| e.to_string())?);
+        }
+        let gpu = self.gpu.as_ref().expect("ouverte juste avant");
+        let cancel = std::sync::atomic::AtomicBool::new(false);
+        let mut last = std::time::Instant::now();
+        let mut report = |p: kino_export::Progress| {
+            if last.elapsed().as_secs_f64() >= 2.0 {
+                last = std::time::Instant::now();
+                eprintln!("export : {:?} {}/{}", p.stage, p.done, p.total);
+            }
+        };
+        let done = kino_export::export(gpu, self.editor.project(), &self.effects, &request, &cancel, &mut report)
+            .map_err(|e| e.to_string())?;
+        serde_json::to_value(done).map_err(|e| e.to_string())
+    }
+
     fn list_skills(&self) -> Vec<Value> {
         let Ok(entries) = std::fs::read_dir(&self.skills_dir) else { return Vec::new() };
         let mut skills: Vec<(String, String)> = entries
@@ -274,6 +326,17 @@ impl Server {
         std::fs::read_to_string(self.skills_dir.join(format!("{name}.md")))
             .map_err(|_| format!("skill `{name}` introuvable"))
     }
+}
+
+/// Les préréglages d'export, et les encodeurs vidéo qui marchent sur cette machine.
+fn list_export_presets() -> Value {
+    use kino_export::VideoCodec;
+    let encoders: serde_json::Map<String, Value> =
+        [("h264", VideoCodec::H264), ("h265", VideoCodec::H265), ("prores", VideoCodec::ProRes)]
+            .into_iter()
+            .map(|(name, codec)| (name.to_owned(), json!(kino_export::usable_encoders(codec))))
+            .collect();
+    json!({ "presets": kino_export::PRESETS, "working_encoders": encoders })
 }
 
 /// Chemin absolu, pris depuis le dossier où tourne le serveur : c'est ce

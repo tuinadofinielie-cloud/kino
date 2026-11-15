@@ -1,0 +1,10 @@
+[package]
+name = "kino-export"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+kino-core = { path = "../kino-core" }
+kino-media = { path = "../kino-media" }
+kino-render = { path = "../kino-render" }
+serde.workspace = true

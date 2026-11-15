@@ -5,7 +5,8 @@ _Mis à jour après chaque commit._
 - **Jalon en cours** : 4 (lecture et export), plan dans `docs/plans/jalon-4.md`.
   Fait : 4.1 (`VideoStream` et `AudioStream` : décodeurs ffmpeg qui restent ouverts, relancés pour aller ailleurs,
   processus tué à la fin) ; 4.2 (mixage d'une séquence, `kino-render::mix_sequence`, son lu par morceaux de 2 s
-  avec `MediaSounds`).
+  avec `MediaSounds`) ; 4.3 (crate `kino-export`, `StreamFrames` dans `kino-render`, outils MCP `export` et
+  `list_export_presets` ; critère tenu : 60 s, 1 800 images, son à 0,04 ms de l'image).
 - **Jalon 3** (application `kino-app`), étiquette `jalon-3`, plan dans `docs/plans/jalon-3.md`.
   Fait : 3.1 (`kino-session` : propriétaire unique du projet, sauvegarde automatique, récupération) ; 3.2
   (`kino-app` : fenêtre sur la carte partagée, thème, textes FR/EN, panneaux, journal, premier instantané) ; 3.3 (visionneuse
@@ -24,9 +25,8 @@ _Mis à jour après chaque commit._
   transitions, repères, montage en décalage, copier-coller, chemins relatifs) ; 2b.1 à 2b.7 (espace de couleur,
   `kino-render`, composition, registre d'effets, quatorze effets, `list_effects` et `render_frame`, relecture,
   format 2 figé). Détails et mesures dans `DECISIONS.md`.
-- **Prochaine action** : étape 4.3 : crate `kino-export` (préréglages, détection des encodeurs par essai,
-  WAV mixé puis images envoyées à ffmpeg, progression, annulation, outils MCP `export` et `list_export_presets`) ;
-  test du critère : séquence de 60 s, durée et nombre d'images justes, clap synchronisé à moins d'une image.
+- **Prochaine action** : étape 4.4 : lecture des images dans `kino-app` (fil de rendu en avance avec
+  `StreamFrames`, images sautées si en retard, mesure des images par seconde).
 - **Points ouverts** :
   - Le workflow `.github/workflows/ci.yml` n'a jamais tourné (pas de dépôt distant).
   - Le code du jalon 1 n'a pas été lancé sous Linux.

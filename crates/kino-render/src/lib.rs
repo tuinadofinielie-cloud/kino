@@ -10,6 +10,7 @@ mod gpu;
 mod image;
 mod mix;
 mod png_io;
+mod streams;
 
 pub use compose::{render_sequence, FrameSource, MediaFrames, Rendered};
 pub use effects::{EffectKind, EffectParam, EffectRegistry, EffectSpec, ParamKind, PRELUDE};
@@ -17,5 +18,6 @@ pub use gpu::{Gpu, RenderError};
 pub use image::{DisplayImage, Image, WORK_FORMAT};
 pub use mix::{mix_sequence, sample_at, sample_time, MediaSounds, Mixed, SoundSource, MIX_CHANNELS};
 pub use png_io::{read_png, write_png};
+pub use streams::StreamFrames;
 /// La version de wgpu utilisée, pour les crates qui partagent la carte.
 pub use wgpu;

@@ -628,3 +628,28 @@ Les plus récentes en bas.
   les mêmes morceaux ; à l'envers, chaque morceau relance ffmpeg (une fois toutes les 2 s).
 - **Pas de limiteur** : des sons qui s'additionnent peuvent dépasser 1 ; les vumètres (4.5) le montreront.
 - **Pas de commande ni d'outil MCP** : le mixage ne modifie pas le projet. L'outil d'export (4.3) s'en sert.
+
+## 2026-11-15 : export (4.3)
+- **Crate `kino-export`** : préréglages, choix de l'encodeur, export bloquant (à lancer dans un fil), progression
+  par rappel, annulation par un `AtomicBool`. Ordre : son mixé dans `nom.partiel-son.wav` à côté du fichier, puis
+  images composées et envoyées en RGBA à ffmpeg par son entrée standard, ce WAV en seconde entrée. Même début,
+  même durée : la synchronisation tient par construction. Mesuré : 1 800 images, 60 s, bip à 0,04 ms de l'image
+  blanche après encodage H.264 + AAC et relecture.
+- **Fichiers** : écrits sous `nom.partiel.ext`, renommés à la fin. Annulé ou raté : processus tué, fichiers
+  provisoires retirés, un fichier existant du même nom intact (testé). Le WAV va à côté du fichier plutôt que
+  dans le dossier temporaire : même disque, et visible si Kino plante en plein export.
+- **Encodeurs** : essayés (trois images encodées vers `null`, 20 s au plus), réponse gardée pour la durée du
+  programme. Ordre : NVENC, Quick Sync, AMF, puis libx264/libx265. Ici, seul le logiciel marche (pilote NVIDIA
+  581.80, voir `A_VERIFIER.md`). Qualité : CRF 18 en H.264, 22 en H.265, équivalents en matériel ; ProRes 422 HQ.
+- **Couleurs** : image opaque sur noir (`to_display`, mélange en lumière linéaire), sRGB 8 bits, convertie en
+  YUV BT.709 gamme TV par `scale=out_color_matrix=bt709:out_range=tv`, et le fichier étiqueté BT.709. Taille du
+  préréglage atteinte sans déformation (bandes noires si les formes diffèrent), côtés rendus pairs.
+- **`StreamFrames`** (prévue en 4.4, avancée ici : sans elle, l'export lançait ffmpeg à chaque image) : jusqu'à
+  quatre `VideoStream` par média et par taille, on prend celui qui est juste derrière l'instant demandé.
+- **Bogue de `kino-media` trouvé par le test de l'audio seul** : `-ss` avant `-i` tombait 16 ms trop loin dans un
+  MKV en PCM (horodatages à la milliseconde, paquets de 21,33 ms). Correction : saut grossier une seconde avant,
+  puis saut fin en décodant (`-ss` après `-i`). Touche `audio()` et `AudioStream`. Test ajouté (`beep.mkv`).
+- **Outil MCP `export` bloquant** : le serveur attend la fin (progression sur stderr). Suffisant pour un agent ;
+  un export en tâche de fond avec suivi viendra avec l'interface (4.7) si le besoin se montre.
+- **Durée du test du critère** : environ 80 s en debug (encodage x264 1080p de 1 800 images). Gardé : c'est le
+  critère du jalon, il doit tourner à chaque barrière.

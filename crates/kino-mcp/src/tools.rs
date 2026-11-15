@@ -538,7 +538,7 @@ pub fn list() -> Vec<Value> {
             "Liste les effets (pour add_effect) et les transitions (pour add_transition) : nom, description, \
              paramètres avec type, défaut, bornes et choix possibles. `pixels: true` = valeur en pixels de la \
              séquence. `problems` : effets refusés au chargement, et pourquoi.",
-            none,
+            none.clone(),
             &[],
         ),
         tool(
@@ -553,6 +553,25 @@ pub fn list() -> Vec<Value> {
                 "path": { "type": "string", "description": "Fichier .png à écrire ; par défaut dans le dossier temporaire" },
             }),
             &["time"],
+        ),
+        tool(
+            "list_export_presets",
+            "Liste les préréglages d'export (id, description, extension, taille, codecs) et les encodeurs vidéo              qui marchent vraiment sur cette machine (essayés, le premier est choisi par défaut).",
+            none,
+            &[],
+        ),
+        tool(
+            "export",
+            "Exporte une séquence dans un fichier : son mixé et images composées comme à la lecture, synchronisés.              Peut prendre du temps (environ la durée de la séquence en 1080p) ; renvoie le chemin, le nombre              d'images, la durée, l'encodeur et les avertissements. Un export raté ne laisse aucun fichier et              n'abîme pas un fichier existant du même nom.",
+            json!({
+                "path": { "type": "string", "description": "Fichier à écrire, avec l'extension du préréglage (.mp4, .mov, .wav) ; un dossier pour png_sequence" },
+                "preset": { "type": "string", "description": "Id d'un préréglage de list_export_presets ; youtube_1080p par défaut" },
+                "sequence_id": id("Séquence ; par défaut la séquence principale"),
+                "start": secs("Début de la plage exportée ; 0 par défaut"),
+                "end": secs("Fin de la plage ; par défaut la fin du dernier clip"),
+                "encoder": { "type": "string", "description": "Encodeur vidéo (ex. libx264, h264_nvenc) ; auto par défaut" },
+            }),
+            &["path"],
         ),
     ]);
     tools

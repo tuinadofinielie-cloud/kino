@@ -75,6 +75,12 @@ pub(crate) fn check_exists(path: &Path) -> Res<()> {
     }
 }
 
+/// Une commande `ffmpeg` sans fenêtre ni entrée standard (pour écrire dans
+/// son entrée, la remplacer par un tuyau : `.stdin(Stdio::piped())`).
+pub fn ffmpeg_command() -> Command {
+    command(&ffmpeg())
+}
+
 /// Prépare une commande sans fenêtre ni entrée standard.
 pub(crate) fn command(program: &Path) -> Command {
     let mut cmd = Command::new(program);
