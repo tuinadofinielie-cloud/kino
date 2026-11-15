@@ -61,3 +61,23 @@ ceux qui marchent, et retombe sur libx264.
   voulue ; la vraie sortie est vérifiée par Elix.
 - **Lecture 1080p** : décodage plus rendu plus affichage doivent tenir en 40 ms (25 i/s) ; sinon les proxys.
 - **Encodeurs matériels** : voir ci-dessus ; le repli logiciel est toujours là.
+
+## Notes de conception de 4.2 (fait, voir `DECISIONS.md`)
+
+- `kino-render/src/mix.rs` : trait `SoundSource` (comme `FrameSource`) qui rend le son d'un média sur une plage,
+  avec une fausse source dans les tests et `MediaSounds` en vrai. `MediaSounds` découpe chaque média en morceaux
+  de 2 s alignés, gardés en cache (budget mémoire), et lus par un `AudioStream` qui reste ouvert tant que les
+  morceaux se suivent. L'avant, l'envers et les sauts passent tous par ces morceaux.
+- `mix_sequence(project, seq, premier échantillon, nombre, fréquence, sons) -> Mixed { samples, warnings }`, en
+  stéréo entrelacé. Pistes audio non muettes seulement. Un échantillon n est à l'instant n·TICKS/fréquence
+  (705 600 000 se divise exactement par 48 000 et par 44 100).
+- Vitesse et sens inverse : position dans la source calculée en ticks (i128), interpolation linéaire. À la
+  vitesse 1, on recopie exactement.
+- `volume` en dB (10^(dB/20)), recalculé à chaque échantillon s'il est animé. Pour `pan`, loi de balance :
+  gauche = min(1, 1−p), droite = min(1, 1+p), donc rien ne change au centre.
+- Transition sur une piste audio : fondu à puissance constante, cos et sin de x·π/2.
+- Séquence imbriquée sur une piste audio : son mixage fait par récursion, limité à MAX_DEPTH.
+- Média illisible : un avertissement et du silence.
+- Tests (`tests/mix.rs`, fausse source) : niveau à −6 dB, panoramique, piste muette, position d'un clic au
+  bon échantillon, vitesse 2 et sens inverse, imbrication, volume animé, fondu, média manquant. Plus un test avec
+  `MediaSounds` sur un vrai fichier, comparé à `audio()`.

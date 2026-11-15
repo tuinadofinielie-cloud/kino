@@ -608,3 +608,23 @@ Les plus récentes en bas.
   d'une image. Correction : `-fps_mode passthrough` dans les arguments communs. Conséquence : pour un fichier à
   cadence variable, le flux compte les images telles que décodées ; les proxys (4.6) seront à cadence constante.
   Retour arrière : retirer l'option et sauter la première image après chaque relance.
+
+## 2026-11-15 : mixage (4.2)
+- **Où** : `kino-render::mix_sequence`, sans carte graphique ni périphérique, pour que lecture et export
+  entendent la même chose. Sortie stéréo entrelacée ; l'échantillon n est à l'instant n / fréquence, exact à
+  48 et 44,1 kHz (705 600 000 ticks se divisent par les deux).
+- **Position dans la source** : calcul exact en entiers (i128, vitesse en millionièmes), interpolation linéaire
+  entre deux échantillons. À vitesse 1 et aligné, la copie est exacte (vérifié sur un vrai WAV, échantillon par
+  échantillon). À l'envers, la lecture part de l'échantillon qui précède la fin de la plage, comme l'image.
+  Interpolation linéaire plutôt qu'un filtre de rééchantillonnage : simple et sans retard ; au ralenti, les
+  aigus sont un peu adoucis. À revoir si Elix l'entend (idée notée).
+- **Panoramique** : loi de balance (gauche = min(1, 1−p), droite = min(1, 1+p)) : rien ne change au centre, et
+  un son mono (déjà copié sur les deux canaux) se place sans perdre de niveau. Alternative : loi à puissance
+  constante, qui baisse le centre de 3 dB.
+- **Transitions sur une piste audio** : fondu enchaîné à puissance constante (cos et sin), quel que soit le
+  type de transition ; les poignées sont lues comme pour l'image.
+- **Lecture des fichiers** : `MediaSounds` garde le son par morceaux de 2 s dans un budget mémoire, avec un
+  `AudioStream` ouvert par fichier tant que les morceaux se suivent. L'avant, l'envers et les sauts passent par
+  les mêmes morceaux ; à l'envers, chaque morceau relance ffmpeg (une fois toutes les 2 s).
+- **Pas de limiteur** : des sons qui s'additionnent peuvent dépasser 1 ; les vumètres (4.5) le montreront.
+- **Pas de commande ni d'outil MCP** : le mixage ne modifie pas le projet. L'outil d'export (4.3) s'en sert.

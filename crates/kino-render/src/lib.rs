@@ -1,4 +1,4 @@
-//! Rendu sur la carte graphique (wgpu).
+//! Rendu sur la carte graphique (wgpu), et mixage du son (`mix_sequence`, sans carte).
 //!
 //! Toutes les images de travail sont en lumière linéaire, alpha prémultiplié,
 //! 16 bits flottants : on ne passe en sRGB 8 bits qu'à l'entrée (image
@@ -8,12 +8,14 @@ mod compose;
 mod effects;
 mod gpu;
 mod image;
+mod mix;
 mod png_io;
 
 pub use compose::{render_sequence, FrameSource, MediaFrames, Rendered};
 pub use effects::{EffectKind, EffectParam, EffectRegistry, EffectSpec, ParamKind, PRELUDE};
 pub use gpu::{Gpu, RenderError};
 pub use image::{DisplayImage, Image, WORK_FORMAT};
+pub use mix::{mix_sequence, sample_at, sample_time, MediaSounds, Mixed, SoundSource, MIX_CHANNELS};
 pub use png_io::{read_png, write_png};
 /// La version de wgpu utilisée, pour les crates qui partagent la carte.
 pub use wgpu;

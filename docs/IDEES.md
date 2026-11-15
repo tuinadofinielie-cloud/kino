@@ -35,3 +35,5 @@
 - Fichier : épingler des projets récents ; vignette et date dans la liste ; date de la copie dans la question de récupération.
 - Messages d'erreur du cœur et des fichiers traduits (codes d'erreur dans `kino-core`, texte dans `i18n`) : en
   anglais, l'interface est traduite mais un refus du cœur s'affiche encore en français.
+- Rééchantillonnage de meilleure qualité que l'interpolation linéaire pour les clips ralentis ou accélérés (filtre
+  sinc fenêtré), si Elix entend la différence.
