@@ -115,3 +115,13 @@ démarrage, annulation. À regarder :
 3. Couper l'option : l'image redevient nette à la prochaine image. Exporter (outil MCP `export`) : la vidéo exportée
    est nette, jamais celle du proxy.
 4. Fermer et rouvrir Kino : l'option est toujours là, et les proxys déjà faits sont pris tout de suite.
+
+## L'export depuis l'interface (jalon 4, étape 4.7)
+1. Fichier → Exporter… (ou Ctrl+M) : le fichier proposé est à côté du projet, avec son nom. Changer de préréglage :
+   l'extension suit.
+2. Ouvrir la liste des encodeurs : après une seconde, seuls ceux qui marchent sur ta machine (libx264 aujourd'hui ;
+   h264_nvenc si le pilote NVIDIA est mis à jour).
+3. Exporter une minute de montage : la barre avance, Kino reste utilisable pendant ce temps (lecture, montage).
+   À la fin : « Montrer dans l'Explorateur » sélectionne le fichier ; il se lit dans le lecteur de Windows, son et
+   image ensemble.
+4. Relancer, puis « Annuler l'export » au milieu : aucun fichier `.partiel` ne reste dans le dossier.

@@ -33,6 +33,9 @@ pub struct KinoApp {
     lang: Lang,
     /// Nom de la carte graphique, pour la barre d'état.
     gpu: String,
+    /// La carte, partagée avec l'export.
+    gpu_handle: Arc<Gpu>,
+    export: crate::export_ui::ExportWindow,
     viewer: ViewerPanel,
     library: LibraryPanel,
     proxies: crate::proxies::Proxies,
@@ -95,6 +98,8 @@ impl KinoApp {
             snapshot,
             lang,
             gpu: gpu.adapter().to_owned(),
+            gpu_handle: Arc::clone(&gpu),
+            export: Default::default(),
             viewer: ViewerPanel::new(gpu, Arc::clone(&effects), render_state),
             inspector: InspectorPanel::new(Arc::clone(&effects)),
             effects,
@@ -216,6 +221,20 @@ impl KinoApp {
         self
     }
 
+    pub fn export_window(&self) -> &crate::export_ui::ExportWindow {
+        &self.export
+    }
+
+    pub fn export_window_mut(&mut self) -> &mut crate::export_ui::ExportWindow {
+        &mut self.export
+    }
+
+    /// Lance l'export réglé dans la fenêtre (comme son bouton).
+    pub fn start_export(&mut self) -> Result<(), String> {
+        let (gpu, effects) = (Arc::clone(&self.gpu_handle), Arc::clone(&self.effects));
+        self.export.start(gpu, effects, &self.snapshot, self.lang)
+    }
+
     pub fn proxies(&self) -> &crate::proxies::Proxies {
         &self.proxies
     }
@@ -314,6 +333,10 @@ impl KinoApp {
                 self.run(action, &ctx);
             }
         }
+        let (gpu, effects) = (Arc::clone(&self.gpu_handle), Arc::clone(&self.effects));
+        if let Some(message) = self.export.show(&ctx, self.lang, &self.snapshot, &gpu, &effects) {
+            self.message = Some(message);
+        }
         self.prompt_window(&ctx);
     }
 
@@ -372,6 +395,7 @@ impl KinoApp {
             Action::ZoomIn | Action::ZoomOut | Action::ZoomFit => !sequence.tracks.is_empty(),
             Action::PlayPause | Action::PlayForward | Action::PlayReverse => sequence.duration() > Time::ZERO,
             Action::Pause => self.viewer.is_playing(),
+            Action::Export => sequence.duration() > Time::ZERO,
             _ => true,
         }
     }
@@ -417,6 +441,10 @@ impl KinoApp {
             Action::PreviewFull => self.viewer.preview = Preview::Full,
             Action::PreviewHalf => self.viewer.preview = Preview::Half,
             Action::PreviewQuarter => self.viewer.preview = Preview::Quarter,
+            Action::Export => {
+                let untitled = self.t("status.untitled");
+                self.export.open_for(&self.snapshot, untitled);
+            }
             Action::ToggleProxies => {
                 let on = !self.proxies.enabled();
                 self.proxies.set_enabled(on);
@@ -494,6 +522,10 @@ impl KinoApp {
                     }
                 }
                 ui.separator();
+                if self.menu_item(ui, Action::Export) {
+                    chosen = Some(Action::Export);
+                }
+                ui.separator();
                 if self.menu_item(ui, Action::Quit) {
                     chosen = Some(Action::Quit);
                 }
@@ -537,6 +569,10 @@ impl KinoApp {
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.label(egui::RichText::new(&self.gpu).weak());
+                if let Some(fraction) = self.export.fraction() {
+                    ui.separator();
+                    ui.colored_label(theme::ACCENT, format!("{} {:.0} %", self.t("status.export"), fraction * 100.0));
+                }
                 let p = self.proxies.progress();
                 if self.proxies.enabled() && p.total > 0 {
                     ui.separator();

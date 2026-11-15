@@ -713,3 +713,19 @@ Les plus récentes en bas.
 - **Option** : coupée par défaut, dans Affichage, gardée dans `settings.json` (`"proxies": true`). La couper arrête la
   fabrication en cours (ffmpeg tué au quart de seconde suivant, partiel effacé).
 - Un seul fil de fabrication : deux encodages en parallèle ralentiraient la lecture sans finir plus tôt.
+
+## 2026-11-15 : export dans l'interface (4.7)
+- **Fenêtre non bloquante** : l'export tourne dans le fil `kino-export` sur l'instantané du projet pris au départ ;
+  on peut continuer à monter (les changements ne sont pas dans l'export en cours). Fermer la fenêtre ne l'arrête
+  pas (la barre d'état montre « Export 42 % ») ; fermer Kino l'annule, sans rien laisser.
+- **Un seul export à la fois** : deux encodages ensemble se partageraient la carte et le processeur sans finir plus
+  tôt. File d'attente d'exports : dans `IDEES.md` si le besoin vient.
+- **Progression** : son 10 %, images 85 %, fin du fichier 5 % (l'audio seul : tout dans le son). Redessin dix fois par
+  seconde au plus.
+- **Encodeurs** : la liste n'affiche que ceux qui marchent (essai de `usable_encoders` dans un fil, la première fois
+  qu'on ouvre la liste d'un codec) ; « Automatique » laisse `kino_export` prendre le premier qui marche.
+- **Fichier** : proposé à côté du projet avec son nom (sinon dans « Vidéos »), extension qui suit le préréglage, sans
+  extension pour une suite d'images (un dossier) ; un fichier existant est signalé et remplacé.
+- **À la fin** : un bouton « Montrer dans l'Explorateur » (`explorer /select,`) plutôt qu'une ouverture automatique :
+  on ne veut pas qu'une fenêtre surgisse quand on a déjà repris le montage, ni dans les tests.
+- Raccourci Ctrl+M (celui de Premiere et de DaVinci pour exporter), actif même dans un champ de texte.

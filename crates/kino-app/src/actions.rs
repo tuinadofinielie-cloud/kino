@@ -51,6 +51,7 @@ actions! {
     Redo = "redo", ["Ctrl+Shift+Z", "Ctrl+Y"], false;
     Import = "import", ["Ctrl+I"], false;
     ImportFolder = "import_folder", [], false;
+    Export = "export", ["Ctrl+M"], true;
     Split = "split", ["Ctrl+B"], false;
     Delete = "delete", ["Delete", "Backspace"], false;
     RippleDelete = "ripple_delete", ["Shift+Delete", "Shift+Backspace"], false;
@@ -95,6 +96,7 @@ impl Action {
             Action::Undo => "action.undo",
             Action::Redo => "action.redo",
             Action::Import => "action.import",
+            Action::Export => "action.export",
             Action::ImportFolder => "action.import_folder",
             Action::Split => "action.split",
             Action::Delete => "action.delete",

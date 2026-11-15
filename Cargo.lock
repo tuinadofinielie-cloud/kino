@@ -1689,6 +1689,7 @@ dependencies = [
  "egui-wgpu",
  "egui_kittest",
  "kino-core",
+ "kino-export",
  "kino-media",
  "kino-render",
  "kino-session",

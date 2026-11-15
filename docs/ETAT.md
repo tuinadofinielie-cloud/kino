@@ -9,7 +9,8 @@ _Mis à jour après chaque commit._
   `list_export_presets` ; critère tenu : 60 s, 1 800 images, son à 0,04 ms de l'image) ; 4.4 (lecture des images :
   fil `kino-lecture` avec `StreamFrames`, six images d'avance, saut à l'heure, Espace, i/s affichées) ; 4.5 (moteur
   audio `cpal` + `rtrb`, horloge du son, J/K/L jusqu'à ×8 dans les deux sens, vumètres) ; 4.6 (proxys H.264 960 px fabriqués en fond, option gardée
-  dans les réglages, utilisés par la visionneuse et la lecture, jamais par l'export).
+  dans les réglages, utilisés par la visionneuse et la lecture, jamais par l'export) ; 4.7 (fenêtre
+  Exporter, Ctrl+M, export dans le fil `kino-export`, progression, annulation, Montrer dans l'Explorateur).
 - **Jalon 3** (application `kino-app`), étiquette `jalon-3`, plan dans `docs/plans/jalon-3.md`.
   Fait : 3.1 (`kino-session` : propriétaire unique du projet, sauvegarde automatique, récupération) ; 3.2
   (`kino-app` : fenêtre sur la carte partagée, thème, textes FR/EN, panneaux, journal, premier instantané) ; 3.3 (visionneuse
@@ -28,9 +29,8 @@ _Mis à jour après chaque commit._
   transitions, repères, montage en décalage, copier-coller, chemins relatifs) ; 2b.1 à 2b.7 (espace de couleur,
   `kino-render`, composition, registre d'effets, quatorze effets, `list_effects` et `render_frame`, relecture,
   format 2 figé). Détails et mesures dans `DECISIONS.md`.
-- **Prochaine action** : étape 4.7 : export dans l'interface (fenêtre des préréglages et de l'encodeur, chemin de
-  sortie, barre de progression, annulation, fichier montré dans l'Explorateur à la fin), export dans un fil à part
-  avec `kino_export::export`.
+- **Prochaine action** : étape 4.8 : mesures de la lecture 1080p (originaux et proxys, dans `docs/MESURES.md`),
+  relecture du jalon, `A_VERIFIER.md`, README, ROADMAP, puis l'étiquette `jalon-4`.
 - **Points ouverts** :
   - Le workflow `.github/workflows/ci.yml` n'a jamais tourné (pas de dépôt distant).
   - Le code du jalon 1 n'a pas été lancé sous Linux.
