@@ -420,3 +420,30 @@ Les plus récentes en bas.
 - **Vérifié dans la vraie fenêtre** (Quadro P1000, Vulkan) : projet de deux couleurs unies, l'image suit la tête
   de lecture.
 - **Retour arrière** : retirer `viewer.rs`, `viewer_ui.rs`, `icons.rs` et la passe `display`.
+
+## 2026-11-15 : bibliothèque (3.4)
+- **Choix** : un fil `kino-bibliotheque` (`library::Library`) fait tout ce qui touche au disque : ffprobe à
+  l'import, existence des fichiers, vignettes. Il rend des lots de commandes (`ImportMedia`, `RelinkMedia`) que
+  l'application envoie à la session : un import, même de cent fichiers, est un seul pas d'annulation. Imports et
+  reconnexions passent avant les vignettes.
+- **Dialogues** : `rfd` 0.18 (MIT, dialogues natifs Windows, maintenu). Chaque dialogue tourne dans son propre fil
+  et confie le choix au fil de la bibliothèque : la fenêtre continue de se dessiner pendant qu'il est ouvert. Un
+  dialogue fermé sans choix envoie un import vide (le compteur « analyse en cours » retombe).
+- **Glisser-déposer** : `RawInput::dropped_files` d'egui (eframe le remplit sous Windows). Un dossier déposé est
+  parcouru avec ses sous-dossiers (extensions connues, 2 000 fichiers au plus, triés par nom).
+- **Doublons et fichiers illisibles** : refusés un par un, affichés dans le panneau jusqu'à « Effacer » ; les autres
+  fichiers du lot sont importés.
+- **Vignettes** : 192×108 au plus, proportions gardées, image prise au dixième de la durée (la première est
+  souvent un fondu au noir). Cache `%LOCALAPPDATA%\Kino\cache\vignettes\<clé>.vignette` : en-tête `KTH1`,
+  dimensions, RGBA brut ; clé FNV-1a du chemin, de la taille et de la date du fichier (un fichier remplacé change
+  de vignette). Écrit à côté puis renommé ; un fichier abîmé est ignoré et refait. Rien dans le projet.
+- **Médias manquants** : chaque chemin nouveau du projet est vérifié une fois dans le fil. « Relier… » ouvre un
+  dialogue sur le nom d'origine ; une fois le fichier choisi, les autres médias manquants dont un fichier du même
+  nom est dans le nouveau dossier sont reliés dans le même lot (dossier de rushes déplacé : un seul clic). Un
+  fichier d'un autre type (une photo pour une vidéo) est refusé.
+- **Écarté** : `egui-file-dialog` (dialogue dessiné par egui, moins familier sous Windows) ; dialogue `rfd`
+  bloquant dans le fil de l'interface (la fenêtre ne se redessine plus) ; PNG pour le cache (encodeur en plus,
+  pour des fichiers de 80 Ko au plus).
+- **Limite connue** : un fichier qui disparaît ou revient pendant que Kino est ouvert n'est pas revu (vérifié
+  une fois par chemin) ; la visionneuse signale toujours l'image manquante.
+- **Retour arrière** : retirer `library.rs`, `library_ui.rs` et `rfd`, rétablir la liste de noms dans `app.rs`.

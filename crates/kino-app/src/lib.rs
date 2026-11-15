@@ -4,6 +4,8 @@
 pub mod app;
 pub mod i18n;
 pub mod icons;
+pub mod library;
+pub mod library_ui;
 pub mod log;
 pub mod theme;
 pub mod viewer;

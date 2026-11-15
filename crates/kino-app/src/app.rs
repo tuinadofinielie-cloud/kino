@@ -4,12 +4,14 @@
 //! modifie jamais le projet elle-même : chaque action devient une requête.
 
 use crate::i18n::{self, Lang};
+use crate::library_ui::LibraryPanel;
 use crate::theme;
 use crate::viewer_ui::ViewerPanel;
 use eframe::egui::{self, Key, KeyboardShortcut, Modifiers, ViewportCommand};
 use kino_core::{Project, TrackKind};
 use kino_render::Gpu;
 use kino_session::{Event, Request, Session, Snapshot};
+use std::path::PathBuf;
 use std::sync::Arc;
 
 pub struct KinoApp {
@@ -19,6 +21,7 @@ pub struct KinoApp {
     /// Nom de la carte graphique, pour la barre d'état.
     gpu: String,
     viewer: ViewerPanel,
+    library: LibraryPanel,
     /// Dernier refus ou échec, affiché dans la barre d'état jusqu'au suivant.
     message: Option<String>,
     /// Fermeture demandée alors que le projet est modifié : on demande quoi faire.
@@ -46,6 +49,7 @@ impl KinoApp {
             lang,
             gpu: gpu.adapter().to_owned(),
             viewer: ViewerPanel::new(gpu, render_state),
+            library: LibraryPanel::new(None),
             message: None,
             asking_to_quit: false,
             quit_after_save: false,
@@ -74,6 +78,20 @@ impl KinoApp {
         &mut self.viewer
     }
 
+    pub fn library(&self) -> &LibraryPanel {
+        &self.library
+    }
+
+    pub fn library_mut(&mut self) -> &mut LibraryPanel {
+        &mut self.library
+    }
+
+    /// Range les vignettes dans `dir` (rien sur le disque sans cela).
+    pub fn with_thumb_cache(self, dir: PathBuf) -> KinoApp {
+        self.library.set_cache(Some(dir));
+        self
+    }
+
     /// Remplace le nom de la carte dans la barre d'état (images de référence
     /// identiques d'une machine à l'autre).
     pub fn with_gpu_label(mut self, label: &str) -> KinoApp {
@@ -94,6 +112,9 @@ impl KinoApp {
         self.handle_close(ui.ctx());
         self.viewer.shortcuts(ui.ctx(), &self.snapshot);
         self.viewer.update(ui.ctx(), &self.snapshot);
+        for commands in self.library.update(ui.ctx(), &self.snapshot) {
+            self.session.apply(commands);
+        }
 
         egui::Panel::top("menus").show(ui, |ui| self.menus(ui));
         egui::Panel::bottom("etat").show(ui, |ui| self.status(ui));
@@ -106,7 +127,7 @@ impl KinoApp {
             .resizable(true)
             .default_size(240.0)
             .size_range(160.0..=480.0)
-            .show(ui, |ui| self.library(ui));
+            .show(ui, |ui| self.library.show(ui, self.lang, &self.snapshot));
         egui::Panel::right("inspecteur")
             .resizable(true)
             .default_size(280.0)
@@ -264,22 +285,6 @@ impl KinoApp {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.label(egui::RichText::new(&self.gpu).weak());
             });
-        });
-    }
-
-    fn library(&self, ui: &mut egui::Ui) {
-        ui.heading(self.t("panel.library"));
-        ui.separator();
-        let media = &self.snapshot.project.media;
-        if media.is_empty() {
-            ui.label(egui::RichText::new(self.t("library.empty")).weak());
-            return;
-        }
-        egui::ScrollArea::vertical().show(ui, |ui| {
-            for m in media {
-                let name = std::path::Path::new(&m.path).file_name().map(|n| n.to_string_lossy());
-                ui.label(name.unwrap_or_else(|| m.path.as_str().into()));
-            }
         });
     }
 

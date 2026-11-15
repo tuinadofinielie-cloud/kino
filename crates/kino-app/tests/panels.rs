@@ -5,6 +5,7 @@ use eframe::egui;
 use egui_kittest::kittest::Queryable;
 use egui_kittest::{Harness, SnapshotOptions};
 use kino_app::i18n::{self, Lang, TEXTS};
+use kino_app::library_ui::FileStatus;
 use kino_app::{theme, KinoApp};
 use kino_core::*;
 use kino_session::{Options, Session};
@@ -129,7 +130,11 @@ fn the_panels_show_the_project() {
     let mut harness = harness(project(), Lang::Fr);
     // L'image de la visionneuse arrive de son fil.
     until(&mut harness, |app| app.viewer().shown().is_some());
+    // Et l'état des fichiers (tous deux absents), du fil de la bibliothèque.
+    let missing = |app: &KinoApp, path| app.library().status(path) == Some(FileStatus::Missing);
+    until(&mut harness, |app| missing(app, "rushes/plage.mp4") && missing(app, "rushes/foret.mp4"));
     harness.run();
+    assert_eq!(harness.get_all_by_label("Fichier manquant").count(), 2);
     for label in ["Bibliothèque", "Inspecteur", "Timeline", "plage.mp4", "foret.mp4", "V1", "V2", "A1"] {
         harness.get_by_label(label);
     }

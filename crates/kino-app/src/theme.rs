@@ -4,6 +4,8 @@ use eframe::egui::{self, Color32, CornerRadius, Stroke, Theme, Visuals};
 
 /// Couleur d'accent (sélection, tête de lecture).
 pub const ACCENT: Color32 = Color32::from_rgb(232, 146, 58);
+/// Média manquant, erreur.
+pub const MISSING: Color32 = Color32::from_rgb(226, 84, 76);
 /// Fond de la visionneuse, autour de l'image.
 pub const VIEWER_BACKGROUND: Color32 = Color32::from_rgb(12, 12, 13);
 

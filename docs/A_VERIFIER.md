@@ -18,3 +18,14 @@ Vérifiés par le calcul ; reste à juger à l'œil si les réglages « tombent 
 Vérifiée sur des couleurs pures seulement.
 1. Importer une prise sur fond vert, poser `chroma_key` (réglages par défaut), puis `render_frame`.
 2. Juger le bord des cheveux et le reflet vert sur la peau ; noter les réglages qui donnent le meilleur résultat.
+
+## Import et reconnexion dans la bibliothèque (jalon 3, 3.4)
+Le dépôt de fichiers et le panneau sont testés automatiquement ; les dialogues Windows et le glisser-déposer
+depuis l'Explorateur ne le sont pas.
+1. Lancer `target\release\kino.exe`, cliquer « Importer… », choisir plusieurs vidéos, photos et sons : ils
+   apparaissent avec leur vignette, la fenêtre ne se fige pas pendant que le dialogue est ouvert.
+2. Glisser un dossier de rushes depuis l'Explorateur sur la fenêtre : le cadre orange apparaît au survol, les
+   médias arrivent ; Ctrl+Z les retire tous d'un coup.
+3. Enregistrer, fermer, renommer le dossier de rushes, rouvrir : les médias sont en rouge « Fichier manquant ».
+   « Relier… » sur l'un d'eux, choisir le fichier dans le dossier renommé : tous les autres se relient aussi.
+4. Juger la taille des vignettes et la lisibilité de la ligne d'informations (petit texte gris).

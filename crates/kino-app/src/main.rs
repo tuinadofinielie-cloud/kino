@@ -53,7 +53,9 @@ fn main() -> eframe::Result {
             };
             let (session, snapshot) = open(project_path, session_options)?;
             let render_state = cc.wgpu_render_state.clone();
-            Ok(Box::new(KinoApp::new(session, snapshot, gpu, render_state, Lang::from_env())))
+            let app = KinoApp::new(session, snapshot, gpu, render_state, Lang::from_env())
+                .with_thumb_cache(log::local_dir().join("cache").join("vignettes"));
+            Ok(Box::new(app))
         }),
     )
 }

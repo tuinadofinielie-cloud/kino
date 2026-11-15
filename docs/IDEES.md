@@ -16,3 +16,6 @@
 - Option de flou qui déborde du cadre du clip (agrandir le calque d'un rayon avant l'effet).
 - Courbes à points libres (et par composante à la fois) : type de paramètre « liste de points » dans les manifestes.
 - Incrustation : choix de la couleur à la pipette dans la visionneuse, nettoyage du masque (érosion, flou du bord).
+- Bibliothèque : revérifier les fichiers manquants quand la fenêtre reprend le focus ; bouton « tout revérifier ».
+- Bibliothèque : vignette animée au survol (parcourir la vidéo en glissant la souris), tri et recherche, dossiers.
+- Annulation d'un import très long (dossier de milliers de fichiers) ; barre de progression fichier par fichier.
