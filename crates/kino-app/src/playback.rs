@@ -176,7 +176,8 @@ impl Playback {
             std::thread::Builder::new()
                 .name("kino-lecture".into())
                 .spawn(move || {
-                    let mut source = StreamFrames::new();
+                    let mut streams = StreamFrames::new();
+                    let mut source = job.frames(&mut streams);
                     let last = frame_index(fps, end - Time(1));
                     let step = if reverse { -1 } else { 1 };
                     let mut n = frame_index(fps, job.at).min(last);

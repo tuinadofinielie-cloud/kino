@@ -112,7 +112,7 @@ where
 }
 
 /// Dernière ligne utile du stderr : c'est là que FFmpeg dit ce qui ne va pas.
-fn stderr_tail(stderr: &[u8]) -> String {
+pub(crate) fn stderr_tail(stderr: &[u8]) -> String {
     let text = String::from_utf8_lossy(stderr);
     let line = text.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("échec sans message");
     line.trim().to_string()

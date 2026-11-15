@@ -694,3 +694,22 @@ Les plus récentes en bas.
 - **Vumètres** : crêtes du rappel audio (maximum atomique), retombée d'environ 20 dB par seconde, de -60 à 0 dB,
   jaunes au-delà de -6 dB, rouges à pleine échelle (ce qui sera écrêté à l'export).
 - La carte son n'est ouverte que par `kino.exe` (`with_audio`) : les tests n'en ont jamais besoin.
+
+## 2026-11-15 : proxys (4.6)
+- **Format** : H.264 (`libx264`, `veryfast`, CRF 23), 4:2:0 BT.709 « TV » étiqueté, sans son, `.mp4` avec
+  `+faststart`. Le plus grand côté fait 960 pixels (et non la largeur : une vidéo verticale 1080×1920 serait sinon
+  à peine réduite) ; seules les vidéos plus grandes en ont un. Image clé toutes les 12 images, sans images B ni
+  coupure de scène (`-sc_threshold 0`) : un saut décode au plus 11 images. Toujours `libx264`, même quand un
+  encodeur matériel existe : rapide, partout pareil, et la qualité d'un proxy importe peu.
+- **Mêmes images aux mêmes instants** : `-fps_mode passthrough` (ni doublée ni sautée). Testé image par image sur
+  une vidéo dont chaque image a sa couleur, avec la rotation et la couleur d'une vidéo HD sans étiquette.
+- **Nom** : même clé que les vignettes (chemin, taille, date du fichier) : une vidéo modifiée a un nouveau proxy ;
+  écrit en `.partiel.mp4` puis renommé, donc un proxy présent est complet et repris au démarrage sans vérification.
+  Les anciens proxys ne sont pas effacés (à faire avec un nettoyage du cache, voir `IDEES.md`).
+- **Utilisation** : `Job.proxies` (les proxys prêts, un `Arc` qui change quand un proxy s'ajoute : la visionneuse
+  refait alors l'image). `ProxyFrames` remplace le chemin du média et rien d'autre : la géométrie vient toujours des
+  dimensions de l'original, le rendu garde la taille de la séquence. Proxy illisible : retour à l'original. L'export
+  ne reçoit pas de proxys : il ne peut pas s'en servir par erreur.
+- **Option** : coupée par défaut, dans Affichage, gardée dans `settings.json` (`"proxies": true`). La couper arrête la
+  fabrication en cours (ffmpeg tué au quart de seconde suivant, partiel effacé).
+- Un seul fil de fabrication : deux encodages en parallèle ralentiraient la lecture sans finir plus tôt.

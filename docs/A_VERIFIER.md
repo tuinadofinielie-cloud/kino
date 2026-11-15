@@ -104,3 +104,14 @@ changement d'endroit ne laisse rien de l'ancien son. Ce que seule ton oreille pe
 5. Les vumètres bougent avec le son ; une musique forte les fait passer au jaune, jamais au rouge sauf écrêtage.
 6. Si la carte son n'est pas celle qu'il faut : Kino prend la sortie par défaut de Windows (à changer dans les
    réglages du son de Windows).
+
+## Les proxys (jalon 4, étape 4.6)
+Vérifié par les tests : mêmes images aux mêmes instants que l'original, couleurs et rotation gardées, reprise au
+démarrage, annulation. À regarder :
+1. Ouvrir un projet avec une vidéo 1080p ou 4K. Affichage → Lire dans les proxys. La barre d'état montre
+   « Proxys 0/1 · 35 % » puis « Proxys 1/1 ».
+2. Espace : la lecture est au moins aussi fluide qu'avant (compteur d'images par seconde), l'image un peu plus
+   douce en pleine résolution, identique en cadrage et en couleurs.
+3. Couper l'option : l'image redevient nette à la prochaine image. Exporter (outil MCP `export`) : la vidéo exportée
+   est nette, jamais celle du proxy.
+4. Fermer et rouvrir Kino : l'option est toujours là, et les proxys déjà faits sont pris tout de suite.

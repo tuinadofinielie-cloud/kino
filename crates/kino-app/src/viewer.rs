@@ -6,7 +6,7 @@
 //! lecture, les positions intermédiaires sont sautées au lieu de s'accumuler.
 
 use kino_core::{Fps, Id, Project, Time, TICKS_PER_SECOND};
-use kino_render::{DisplayImage, EffectRegistry, Gpu, MediaFrames};
+use kino_render::{DisplayImage, EffectRegistry, FrameSource, Gpu, MediaFrames, ProxyFrames, ProxyMap};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::Arc;
 use std::thread::JoinHandle;
@@ -51,13 +51,27 @@ pub struct Job {
     pub sequence_id: Id,
     pub at: Time,
     pub preview: Preview,
+    /// Les proxys à utiliser à la place des originaux (`None` : les originaux).
+    pub proxies: Option<Arc<ProxyMap>>,
 }
 
 impl Job {
+    /// Les images de `frames`, prises dans les proxys de la demande s'il y en a.
+    pub fn frames<'a>(&self, frames: &'a mut dyn FrameSource) -> ProxyFrames<'a> {
+        ProxyFrames::new(frames, self.proxies.clone().unwrap_or_default())
+    }
+
     /// Même image : même instantané (le même `Arc`, car les révisions
-    /// repartent de zéro quand on ouvre un autre projet), même instant, même aperçu.
+    /// repartent de zéro quand on ouvre un autre projet), même instant, même
+    /// aperçu, mêmes proxys.
     fn same_as(&self, other: &Job) -> bool {
+        let same_proxies = match (&self.proxies, &other.proxies) {
+            (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+            (None, None) => true,
+            _ => false,
+        };
         Arc::ptr_eq(&self.project, &other.project)
+            && same_proxies
             && (self.revision, self.sequence_id, self.at, self.preview)
                 == (other.revision, other.sequence_id, other.at, other.preview)
     }
@@ -154,8 +168,17 @@ impl Drop for Viewer {
 
 fn render(gpu: &Gpu, effects: &EffectRegistry, frames: &mut MediaFrames, job: Job, copy: bool) -> Outcome {
     let started = Instant::now();
-    let rendered =
-        kino_render::render_sequence(gpu, &job.project, effects, job.sequence_id, job.at, job.preview.scale(), frames);
+    let mut frames = job.frames(frames);
+    let rendered = kino_render::render_sequence(
+        gpu,
+        &job.project,
+        effects,
+        job.sequence_id,
+        job.at,
+        job.preview.scale(),
+        &mut frames,
+    );
+    drop(frames);
     let rendered = match rendered {
         Ok(r) => r,
         Err(e) => {

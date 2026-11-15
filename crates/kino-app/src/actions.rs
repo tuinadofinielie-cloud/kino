@@ -73,6 +73,7 @@ actions! {
     PreviewFull = "preview_full", [], false;
     PreviewHalf = "preview_half", [], false;
     PreviewQuarter = "preview_quarter", [], false;
+    ToggleProxies = "proxies", [], false;
     ToggleLang = "language", [], false;
 }
 
@@ -117,6 +118,7 @@ impl Action {
             Action::PreviewFull => "action.preview_full",
             Action::PreviewHalf => "action.preview_half",
             Action::PreviewQuarter => "action.preview_quarter",
+            Action::ToggleProxies => "action.proxies",
             Action::ToggleLang => "action.language",
         }
     }

@@ -21,7 +21,14 @@ fn main() {
     let rate = engine.shared().rate();
     println!("sortie : {} à {rate} Hz", engine.device());
     let project = Arc::new(Project::new("silence"));
-    let job = Job { sequence_id: project.main().id, project, revision: 0, at: Time::ZERO, preview: Preview::Full };
+    let job = Job {
+        sequence_id: project.main().id,
+        project,
+        revision: 0,
+        at: Time::ZERO,
+        preview: Preview::Full,
+        proxies: None,
+    };
     let clock = engine.play(&job, 1);
     let started = Instant::now();
     std::thread::sleep(Duration::from_millis(500));

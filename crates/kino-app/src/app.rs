@@ -35,6 +35,9 @@ pub struct KinoApp {
     gpu: String,
     viewer: ViewerPanel,
     library: LibraryPanel,
+    proxies: crate::proxies::Proxies,
+    /// Le contexte egui, pour que le fil des proxys fasse redessiner.
+    proxy_repaint: Arc<std::sync::Mutex<Option<egui::Context>>>,
     timeline: TimelinePanel,
     inspector: InspectorPanel,
     keymap: Keymap,
@@ -76,7 +79,18 @@ impl KinoApp {
             tracing::error!("effet intégré refusé : {problem}");
         }
         let effects = Arc::new(effects);
+        let proxy_repaint: Arc<std::sync::Mutex<Option<egui::Context>>> = Arc::default();
+        let proxies = {
+            let repaint = Arc::clone(&proxy_repaint);
+            crate::proxies::Proxies::start(Box::new(move || {
+                if let Some(ctx) = repaint.lock().ok().and_then(|c| c.clone()) {
+                    ctx.request_repaint();
+                }
+            }))
+        };
         KinoApp {
+            proxies,
+            proxy_repaint,
             session,
             snapshot,
             lang,
@@ -175,6 +189,7 @@ impl KinoApp {
             self.message = Some(problems.join(" ; "));
         }
         self.keymap = keymap;
+        self.proxies.set_enabled(settings.proxies);
         self.settings = settings;
         self.settings_path = Some(path);
         self
@@ -193,6 +208,16 @@ impl KinoApp {
     pub fn with_thumb_cache(self, dir: PathBuf) -> KinoApp {
         self.library.set_cache(Some(dir));
         self
+    }
+
+    /// Range les proxys dans `dir` (sans cela, l'option ne fait rien).
+    pub fn with_proxy_cache(mut self, dir: PathBuf) -> KinoApp {
+        self.proxies.set_dir(Some(dir));
+        self
+    }
+
+    pub fn proxies(&self) -> &crate::proxies::Proxies {
+        &self.proxies
     }
 
     /// Ouvre la sortie son du système pour la lecture. Sans carte son (ou si
@@ -230,6 +255,11 @@ impl KinoApp {
         self.receive_picks(ui.ctx());
         self.keyboard(ui.ctx());
         self.handle_close(ui.ctx());
+        if let Ok(mut repaint) = self.proxy_repaint.lock() {
+            repaint.get_or_insert_with(|| ui.ctx().clone());
+        }
+        self.proxies.update(&self.snapshot.project);
+        self.viewer.set_proxies(self.proxies.ready());
         self.viewer.update(ui.ctx(), &self.snapshot);
         for commands in self.library.update(ui.ctx(), &self.snapshot) {
             self.session.apply(commands);
@@ -387,6 +417,12 @@ impl KinoApp {
             Action::PreviewFull => self.viewer.preview = Preview::Full,
             Action::PreviewHalf => self.viewer.preview = Preview::Half,
             Action::PreviewQuarter => self.viewer.preview = Preview::Quarter,
+            Action::ToggleProxies => {
+                let on = !self.proxies.enabled();
+                self.proxies.set_enabled(on);
+                self.settings.proxies = on;
+                self.save_settings();
+            }
             Action::ToggleLang => self.lang = if self.lang == Lang::Fr { Lang::En } else { Lang::Fr },
         }
         if !batch.is_empty() {
@@ -400,6 +436,9 @@ impl KinoApp {
         let mut button = egui::Button::new(action.label(self.lang));
         if let Some(keys) = self.keymap.text(action, self.lang) {
             button = button.shortcut_text(keys);
+        }
+        if action == Action::ToggleProxies {
+            button = button.selected(self.proxies.enabled());
         }
         ui.add_enabled(self.enabled(action), button).clicked()
     }
@@ -427,7 +466,10 @@ impl KinoApp {
                 "menu.edit",
                 &[Action::Undo, Action::Redo, Action::Split, Action::Delete, Action::RippleDelete, Action::SelectAll],
             ),
-            ("menu.view", &[Action::Palette, Action::Shortcuts, Action::ZoomFit, Action::ToggleLang]),
+            (
+                "menu.view",
+                &[Action::Palette, Action::Shortcuts, Action::ZoomFit, Action::ToggleProxies, Action::ToggleLang],
+            ),
         ];
         let mut chosen = None;
         let mut next = None;
@@ -460,7 +502,7 @@ impl KinoApp {
                 ui.menu_button(self.t(title), |ui| {
                     for &action in actions {
                         // Un trait avant les gestes de montage et la langue.
-                        if matches!(action, Action::Split | Action::ToggleLang) {
+                        if matches!(action, Action::Split | Action::ToggleProxies) {
                             ui.separator();
                         }
                         if self.menu_item(ui, action) {
@@ -495,6 +537,18 @@ impl KinoApp {
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.label(egui::RichText::new(&self.gpu).weak());
+                let p = self.proxies.progress();
+                if self.proxies.enabled() && p.total > 0 {
+                    ui.separator();
+                    let mut text = format!("{} {}/{}", self.t("status.proxies"), p.ready, p.total);
+                    if let Some(part) = p.current {
+                        text += &format!(" · {:.0} %", part * 100.0);
+                    }
+                    if p.failed > 0 {
+                        text += &format!(" · {} {}", p.failed, self.t("status.proxies_failed"));
+                    }
+                    ui.label(egui::RichText::new(text).weak());
+                }
             });
         });
     }

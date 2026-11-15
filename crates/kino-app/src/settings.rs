@@ -17,6 +17,9 @@ pub struct Settings {
     /// Projets ouverts ou enregistrés récemment, le plus récent d'abord.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub recent: Vec<String>,
+    /// Lire les vidéos dans leurs proxys (fabriqués en fond).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub proxies: bool,
     /// Les champs que cette version ne connaît pas, gardés tels quels.
     #[serde(flatten)]
     pub other: BTreeMap<String, serde_json::Value>,

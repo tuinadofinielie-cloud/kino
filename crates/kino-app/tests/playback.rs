@@ -65,7 +65,8 @@ fn effects() -> Arc<EffectRegistry> {
 
 fn start(project: Project, from: Time, clock: Arc<ManualClock>, notified: Arc<AtomicUsize>) -> Playback {
     let project = Arc::new(project);
-    let job = Job { sequence_id: project.main().id, project, revision: 1, at: from, preview: Preview::Full };
+    let job =
+        Job { sequence_id: project.main().id, project, revision: 1, at: from, preview: Preview::Full, proxies: None };
     let notify = Box::new(move || {
         notified.fetch_add(1, Ordering::SeqCst);
     });

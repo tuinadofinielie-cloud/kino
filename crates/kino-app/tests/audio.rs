@@ -87,6 +87,7 @@ fn job(project: &Arc<Project>, at: f64) -> Job {
         sequence_id: project.main().id,
         at: Time::from_secs(at),
         preview: Preview::Full,
+        proxies: None,
     }
 }
 

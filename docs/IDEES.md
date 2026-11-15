@@ -37,3 +37,4 @@
   anglais, l'interface est traduite mais un refus du cœur s'affiche encore en français.
 - Rééchantillonnage de meilleure qualité que l'interpolation linéaire pour les clips ralentis ou accélérés (filtre
   sinc fenêtré), si Elix entend la différence.
+- Nettoyage du cache (`%LOCALAPPDATA%\Kino\cache`) : proxys et vignettes des fichiers disparus ou modifiés, taille maximale réglable, bouton « Vider le cache » (noté en 4.6).

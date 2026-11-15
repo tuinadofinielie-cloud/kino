@@ -30,6 +30,8 @@ pub struct ViewerPanel {
     /// La tête de lecture telle que la lecture l'a posée : si elle a bougé
     /// d'ailleurs (clic sur la règle, image suivante…), on repart de là.
     played_to: Time,
+    /// Les proxys prêts, si l'option est active.
+    proxies: Option<Arc<kino_render::ProxyMap>>,
     /// Le son et l'horloge de la lecture.
     transport: Arc<dyn Transport>,
     /// Vitesse de la lecture en cours (négatif : à l'envers).
@@ -73,6 +75,7 @@ impl ViewerPanel {
             playing: None,
             played_to: Time::ZERO,
             transport: Arc::new(WallTransport),
+            proxies: None,
             speed: 1,
             levels: [0.0; 2],
             render_state,
@@ -102,6 +105,11 @@ impl ViewerPanel {
     }
 
     /// Change ce qui donne le son et l'horloge (le moteur audio, ou un faux pour les tests).
+    /// Les proxys à utiliser pour les images suivantes (`None` : les originaux).
+    pub fn set_proxies(&mut self, proxies: Option<Arc<kino_render::ProxyMap>>) {
+        self.proxies = proxies;
+    }
+
     pub fn set_transport(&mut self, transport: Arc<dyn Transport>) {
         self.stop();
         self.transport = transport;
@@ -183,6 +191,7 @@ impl ViewerPanel {
             sequence_id: snapshot.project.main().id,
             at: from,
             preview: self.preview,
+            proxies: self.proxies.clone(),
         };
         let repaint = Arc::clone(&self.repaint);
         let notify = Box::new(move || {
@@ -265,6 +274,7 @@ impl ViewerPanel {
             sequence_id: sequence.id,
             at: self.playhead,
             preview: self.preview,
+            proxies: self.proxies.clone(),
         });
         if let Some(outcome) = self.viewer.poll() {
             self.accept(ctx, outcome);

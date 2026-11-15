@@ -12,6 +12,7 @@ pub mod library_ui;
 pub mod log;
 pub mod palette;
 pub mod playback;
+pub mod proxies;
 pub mod settings;
 pub mod shortcuts_ui;
 pub mod theme;

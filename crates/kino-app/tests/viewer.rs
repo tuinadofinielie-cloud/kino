@@ -53,7 +53,14 @@ fn project() -> Arc<Project> {
 }
 
 fn job(project: &Arc<Project>, revision: u64, at: f64, preview: Preview) -> Job {
-    Job { project: Arc::clone(project), revision, sequence_id: project.main().id, at: Time::from_secs(at), preview }
+    Job {
+        project: Arc::clone(project),
+        revision,
+        sequence_id: project.main().id,
+        at: Time::from_secs(at),
+        preview,
+        proxies: None,
+    }
 }
 
 fn next(viewer: &Viewer) -> kino_app::viewer::Shown {

@@ -414,7 +414,7 @@ fn make_thumb(path: &Path) -> Result<Thumb, String> {
 /// Clé de cache : le chemin, la taille et la date de modification du fichier
 /// (un fichier remplacé a une autre vignette). FNV-1a : stable d'une version
 /// de Rust à l'autre, contrairement au hachage de la bibliothèque standard.
-fn cache_key(path: &str, meta: &std::fs::Metadata) -> u64 {
+pub(crate) fn cache_key(path: &str, meta: &std::fs::Metadata) -> u64 {
     let modified = meta.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map_or(0, |d| d.as_nanos());
     let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
     let bytes = path.bytes().chain(meta.len().to_le_bytes()).chain(modified.to_le_bytes());
