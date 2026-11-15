@@ -2,7 +2,9 @@
 
 _Mis à jour après chaque commit._
 
-- **Jalon en cours** : 4 (lecture et export), plan à écrire dans `docs/plans/jalon-4.md`.
+- **Jalon en cours** : 4 (lecture et export), plan dans `docs/plans/jalon-4.md`.
+  Fait : 4.1 (`VideoStream` et `AudioStream` : décodeurs ffmpeg qui restent ouverts, relancés pour aller ailleurs,
+  processus tué à la fin).
 - **Jalon 3** (application `kino-app`), étiquette `jalon-3`, plan dans `docs/plans/jalon-3.md`.
   Fait : 3.1 (`kino-session` : propriétaire unique du projet, sauvegarde automatique, récupération) ; 3.2
   (`kino-app` : fenêtre sur la carte partagée, thème, textes FR/EN, panneaux, journal, premier instantané) ; 3.3 (visionneuse
@@ -21,8 +23,8 @@ _Mis à jour après chaque commit._
   transitions, repères, montage en décalage, copier-coller, chemins relatifs) ; 2b.1 à 2b.7 (espace de couleur,
   `kino-render`, composition, registre d'effets, quatorze effets, `list_effects` et `render_frame`, relecture,
   format 2 figé). Détails et mesures dans `DECISIONS.md`.
-- **Prochaine action** : écrire `docs/plans/jalon-4.md` (lecture temps réel, moteur audio `cpal`, proxys,
-  export en tâche de fond) en vérifiant les crates, puis l'étape 4.1.
+- **Prochaine action** : étape 4.2 : mixage d'une séquence (`kino-render::mix`) : pistes non muettes, volume et
+  panoramique animés, vitesse, imbrication ; tests par mesure (niveau, panoramique, durée, position d'un clic).
 - **Points ouverts** :
   - Le workflow `.github/workflows/ci.yml` n'a jamais tourné (pas de dépôt distant).
   - Le code du jalon 1 n'a pas été lancé sous Linux.

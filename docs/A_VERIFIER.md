@@ -86,3 +86,8 @@ Tout ce chemin est couvert par des tests en simulant souris et clavier ; seul El
 3. Choisir un clip, « Ajouter un effet… » → Flou gaussien, régler le rayon : la visionneuse le montre.
 4. Ctrl+Z, Ctrl+Maj+Z ; Ctrl+S ; fermer et rouvrir par Fichier → Projets récents : tout est là.
 5. Pendant l'import d'un dossier de vidéos lourdes, l'interface doit rester fluide (critère du jalon) : le dire.
+
+## Pilote NVIDIA (pour l'export matériel, jalon 4)
+FFmpeg annonce NVENC mais il refuse de s'ouvrir avec le pilote 581.80 (« Required: 13.1 Found: 13.0 »). Un pilote
+NVIDIA 610 ou plus récent le rendrait utilisable ; en attendant, l'export utilisera libx264 (plus lent, même
+qualité). Rien à faire si la vitesse d'export convient.

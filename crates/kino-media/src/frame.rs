@@ -98,32 +98,10 @@ pub fn frame_at(path: &Path, info: &MediaInfo, t: Time, size: Option<(u32, u32)>
 
 /// Lance ffmpeg pour une image ; renvoie un tampon vide si ffmpeg n'a rien sorti.
 fn decode(path: &Path, info: &MediaInfo, index: i64, size: Option<(u32, u32)>, w: u32, h: u32) -> Res<Vec<u8>> {
-    let mut args: Vec<OsString> = ["-nostdin", "-v", "error"].map(OsString::from).to_vec();
-    if let (MediaKind::Video, Some(fps)) = (info.kind, info.fps) {
-        // Avec -ss avant -i, ffmpeg décode depuis l'image clé précédente et
-        // rend la première image dont l'horodatage est ≥ à la cible. Viser
-        // pile sur l'image n risque, à un arrondi près, de tomber sur n + 1 :
-        // on vise donc une demi-image avant.
-        let secs = (index as f64 - 0.5) * fps.den as f64 / fps.num as f64;
-        args.extend(["-ss".into(), tool::secs_arg(secs.max(0.0)).into()]);
-    }
-    args.extend(["-i".into(), path.as_os_str().to_owned()]);
-    // `V` majuscule : flux vidéo hors pochettes d'album.
-    args.extend(["-map", "0:V:0", "-frames:v", "1"].map(OsString::from));
-    // Conversion en RGB avec la bonne formule de couleur (sans étiquette,
-    // ffmpeg supposerait BT.601), à la taille d'origine ; puis seulement le
-    // redimensionnement, en RGB. Faire les deux d'un coup décale les couleurs
-    // de quelques niveaux.
-    let mut filter = String::from("format=rgba");
-    if let Some(c) = info.color {
-        let range = if c.full_range { "pc" } else { "tv" };
-        filter = format!("scale=in_color_matrix={}:in_range={range}:out_range=pc,{filter}", c.matrix.ffmpeg_name());
-    }
-    if size.is_some() {
-        filter += &format!(",scale={w}:{h}:flags=bicubic");
-    }
-    args.extend(["-vf".into(), filter.into()]);
-    args.extend(["-f", "rawvideo", "-pix_fmt", "rgba", "pipe:1"].map(OsString::from));
+    let mut args = decode_args(path, info, index, size, w, h);
+    // Une seule image ; les options de sortie vont avant le nom de la sortie.
+    let at = args.len() - 1;
+    args.splice(at..at, ["-frames:v", "1"].map(OsString::from));
 
     let pixels = tool::run("ffmpeg", &tool::ffmpeg(), &args, path)?;
     let expected = w as usize * h as usize * 4;
@@ -137,4 +115,48 @@ fn decode(path: &Path, info: &MediaInfo, index: i64, size: Option<(u32, u32)>, w
         });
     }
     Ok(pixels)
+}
+
+/// Les arguments de ffmpeg pour décoder à partir de l'image `index`, en RGBA
+/// (`w`×`h` si `size`), vers la sortie standard. Partagé avec `VideoStream` :
+/// une image lue en flux est identique à celle de `frame_at`.
+pub(crate) fn decode_args(
+    path: &Path,
+    info: &MediaInfo,
+    index: i64,
+    size: Option<(u32, u32)>,
+    w: u32,
+    h: u32,
+) -> Vec<OsString> {
+    let mut args: Vec<OsString> = ["-nostdin", "-v", "error"].map(OsString::from).to_vec();
+    if let (MediaKind::Video, Some(fps)) = (info.kind, info.fps) {
+        // Avec -ss avant -i, ffmpeg décode depuis l'image clé précédente et
+        // rend la première image dont l'horodatage est ≥ à la cible. Viser
+        // pile sur l'image n risque, à un arrondi près, de tomber sur n + 1 :
+        // on vise donc une demi-image avant.
+        let secs = (index as f64 - 0.5) * fps.den as f64 / fps.num as f64;
+        args.extend(["-ss".into(), tool::secs_arg(secs.max(0.0)).into()]);
+    }
+    args.extend(["-i".into(), path.as_os_str().to_owned()]);
+    // `V` majuscule : flux vidéo hors pochettes d'album.
+    args.extend(["-map", "0:V:0"].map(OsString::from));
+    // Conversion en RGB avec la bonne formule de couleur (sans étiquette,
+    // ffmpeg supposerait BT.601), à la taille d'origine ; puis seulement le
+    // redimensionnement, en RGB. Faire les deux d'un coup décale les couleurs
+    // de quelques niveaux.
+    let mut filter = String::from("format=rgba");
+    if let Some(c) = info.color {
+        let range = if c.full_range { "pc" } else { "tv" };
+        filter = format!("scale=in_color_matrix={}:in_range={range}:out_range=pc,{filter}", c.matrix.ffmpeg_name());
+    }
+    if size.is_some() {
+        filter += &format!(",scale={w}:{h}:flags=bicubic");
+    }
+    args.extend(["-vf".into(), filter.into()]);
+    // Les images telles que décodées : à cadence constante, ffmpeg doublerait la
+    // première image après un saut (départ une demi-image avant), et un flux
+    // continu serait décalé d'une image.
+    args.extend(["-fps_mode", "passthrough"].map(OsString::from));
+    args.extend(["-f", "rawvideo", "-pix_fmt", "rgba", "pipe:1"].map(OsString::from));
+    args
 }

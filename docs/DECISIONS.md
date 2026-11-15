@@ -595,3 +595,16 @@ Les plus récentes en bas.
   possibles n'est plus recalculée à chaque image quand la palette est fermée. Deux bogues trouvés et corrigés en
   3.9 (copie de récupération effacée, instantané de l'ancien projet), un test fragile en 3.9 (image prise avant
   la visionneuse).
+
+## 2026-11-15 : décodeurs en flux (4.1)
+- **`VideoStream` / `AudioStream`** : un ffmpeg lancé une fois, lu au fil de l'eau ; mêmes arguments que
+  `frame_at` et `audio` (fonctions `decode_args` partagées), donc mêmes pixels et mêmes échantillons, vérifié par
+  les tests. Aller en arrière ou à plus d'une seconde devant = relancer le processus (en deçà d'une seconde, décoder les images intermédiaires
+  coûte moins qu'une relance). La dernière image est gardée : redemandée (pause), elle
+  revient sans relancer. Le processus est tué au `Drop` ; ses erreurs sont lues par un petit fil pour qu'il ne
+  bloque jamais sur un tuyau plein. Alternative écartée : lier libav (FFI, `unsafe`, licence et compilation).
+- **Bogue trouvé** : à cadence constante (le défaut), ffmpeg doublait la première image après un saut (départ
+  visé une demi-image avant). Invisible pour `frame_at`, qui ne lit qu'une image, mais un flux aurait été décalé
+  d'une image. Correction : `-fps_mode passthrough` dans les arguments communs. Conséquence : pour un fichier à
+  cadence variable, le flux compte les images telles que décodées ; les proxys (4.6) seront à cadence constante.
+  Retour arrière : retirer l'option et sauter la première image après chaque relance.

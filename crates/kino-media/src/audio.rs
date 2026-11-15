@@ -57,10 +57,33 @@ pub fn audio(
     }
     tool::check_exists(path)?;
 
+    let mut args = decode_args(path, start, source_channels, sample_rate, channels);
+    // `-t` après `-i` : durée de la sortie, coupée à l'échantillon près.
+    let at = args.len() - 1;
+    args.splice(at..at, ["-t".into(), OsString::from(tool::secs_arg(duration.as_secs()))]);
+    let bytes = tool::run("ffmpeg", &tool::ffmpeg(), &args, path)?;
+
+    // Les ticks sont divisibles par 44 100 et 48 000 : la division tombe
+    // juste pour les fréquences usuelles.
+    let frames = (duration.0 as i128 * sample_rate as i128 / TICKS_PER_SECOND as i128) as usize;
+    let mut samples: Vec<f32> = bytes.as_chunks::<4>().0.iter().map(|b| f32::from_le_bytes(*b)).collect();
+    samples.resize(frames * channels as usize, 0.0);
+    Ok(AudioBuffer { sample_rate, channels, samples })
+}
+
+/// Les arguments de ffmpeg pour sortir le son à partir de `start`, en
+/// flottants 32 bits entrelacés, vers la sortie standard. Partagé avec
+/// `AudioStream`.
+pub(crate) fn decode_args(
+    path: &Path,
+    start: Time,
+    source_channels: u16,
+    sample_rate: u32,
+    channels: u16,
+) -> Vec<OsString> {
     let mut args: Vec<OsString> = ["-nostdin", "-v", "error", "-ss"].map(OsString::from).to_vec();
     args.extend([tool::secs_arg(start.as_secs()).into(), "-i".into(), path.as_os_str().to_owned()]);
-    // `-t` après `-i` : durée de la sortie, coupée à l'échantillon près.
-    args.extend(["-map".into(), "0:a:0".into(), "-t".into(), tool::secs_arg(duration.as_secs()).into()]);
+    args.extend(["-map", "0:a:0"].map(OsString::from));
     if source_channels == 1 && channels > 1 {
         // `-ac` baisserait chaque canal de 3 dB (loi de panoramique de
         // FFmpeg, non réglable pour le mono) : on duplique avec `pan`.
@@ -71,12 +94,5 @@ pub fn audio(
     }
     args.extend(["-ar".into(), sample_rate.to_string().into()]);
     args.extend(["-f", "f32le", "pipe:1"].map(OsString::from));
-    let bytes = tool::run("ffmpeg", &tool::ffmpeg(), &args, path)?;
-
-    // Les ticks sont divisibles par 44 100 et 48 000 : la division tombe
-    // juste pour les fréquences usuelles.
-    let frames = (duration.0 as i128 * sample_rate as i128 / TICKS_PER_SECOND as i128) as usize;
-    let mut samples: Vec<f32> = bytes.as_chunks::<4>().0.iter().map(|b| f32::from_le_bytes(*b)).collect();
-    samples.resize(frames * channels as usize, 0.0);
-    Ok(AudioBuffer { sample_rate, channels, samples })
+    args
 }
