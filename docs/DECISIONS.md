@@ -470,3 +470,32 @@ Les plus récentes en bas.
 - **Écarté** : un widget egui par clip (simple pour l'interaction, mais lent et lourd à défiler) ; la molette
   pour les pistes (DaVinci Resolve) : avancer dans le temps sert plus souvent.
 - **Retour arrière** : retirer `timeline.rs`, `timeline_ui.rs`, `waveform.rs` et `Job::Waveform`.
+
+## 2026-11-15 : timeline, montage (3.6)
+- **Choix** : ce qu'un geste devient en commandes vit dans `timeline_edit.rs`, sans interface, testé en appliquant
+  les lots à un vrai `Editor` ; le panneau ne fait que suivre la souris et dessiner l'aperçu. Un geste = un lot =
+  un seul undo. Aucune commande nouvelle dans le cœur : `MoveClip`, `TrimClip`, `SplitClip`, `RemoveClip`,
+  `RippleDelete`, `AddClip`, `AddTrack` et `SetTrackFlags` suffisent, et le cœur revérifie tout (un lot refusé
+  ne change rien, son message va dans la barre d'état).
+- **Sélection** : un clip choisi entraîne ses clips liés. Ctrl+clic ajoute ou retire, Maj+clic ajoute, glisser sur
+  le fond trace un cadre, Ctrl+A choisit tout, Échap vide le choix (ou abandonne le geste en cours).
+- **Déplacement** : calé sur les images, aimanté (8 px) sur 0, la tête de lecture, les bords des autres clips et
+  les repères ; jamais avant 0. Les clips sont envoyés dans un ordre qui évite qu'ils se heurtent entre eux (vers la
+  droite, le plus à droite d'abord). Changer de piste : seulement pour un clip et ses liés, vers une piste du même
+  type non verrouillée. Un chevauchement est refusé par le cœur (pas d'écrasement : à venir, voir `IDEES.md`).
+- **Rognage** : le bord saisi (6 px, moins pour un clip étroit) est borné par les voisins, une image de durée, et la
+  source disponible (vitesse et sens compris) ; les clips liés suivent.
+- **Couper** (Ctrl+B, comme DaVinci Resolve ; Ctrl+K reste à la palette de commandes) : les clips choisis sous la
+  tête de lecture, ou tous ceux des pistes non verrouillées sans choix.
+- **Supprimer en refermant le trou** (Maj+Suppr) : sur les pistes des clips supprimés, ou sur toutes les pistes non
+  verrouillées si un clip qui glisse est lié à une autre piste (sinon l'image et le son se décaleraient). S'il y a
+  conflit malgré tout, le cœur refuse.
+- **Dépôt depuis la bibliothèque** : glisser-déposer d'egui (`dnd_drag_source`, charge `MediaDrag`). Une vidéo avec
+  du son emporte son son, lié, sur la première piste audio non verrouillée ; un son ne va que sur une piste audio,
+  une image ou une vidéo que sur une piste vidéo. Sans piste, la timeline dit d'en ajouter (« + Vidéo », « + Audio »).
+- **Test** : l'aide `drop_at` de kittest retire le curseur dans la même image que le lâcher ; les tests lâchent
+  le bouton sans le retirer. Pendant un glisser-déposer, egui ne tient pas la timeline pour « survolée » : la
+  position vient de `pointer.latest_pos()`.
+- **Écarté** : un mode « écraser » par défaut (Premiere) : refuser est plus sûr tant qu'on ne voit pas ce qui serait
+  écrasé ; des commandes de cœur « déplacer plusieurs clips » (le lot ordonné suffit).
+- **Retour arrière** : retirer `timeline_edit.rs` et les gestes de `timeline_ui.rs` (affichage seul, comme en 3.5).

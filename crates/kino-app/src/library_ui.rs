@@ -22,6 +22,10 @@ use std::time::Duration;
 /// Taille d'une vignette dans la liste.
 const ROW_THUMB: egui::Vec2 = egui::vec2(64.0, 36.0);
 
+/// Ce que porte un média glissé de la bibliothèque vers la timeline.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MediaDrag(pub kino_core::Id);
+
 /// Ce que l'on sait d'un fichier du projet.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FileStatus {
@@ -295,58 +299,63 @@ impl LibraryPanel {
         let state = self.files.get(&media.path);
         let status = state.map_or(FileStatus::Checking, |s| s.status);
         let mut relink = false;
-        ui.horizontal(|ui| {
-            let (rect, _) = ui.allocate_exact_size(ROW_THUMB, egui::Sense::hover());
-            match state.and_then(|s| s.thumb.as_ref()) {
-                Some(thumb) => {
-                    let size = thumb.size_vec2();
-                    let scale = (ROW_THUMB.x / size.x).min(ROW_THUMB.y / size.y);
-                    let shown = egui::Rect::from_center_size(rect.center(), size * scale);
-                    ui.painter().rect_filled(rect, 2.0, theme::VIEWER_BACKGROUND);
-                    ui.painter().image(
-                        thumb.id(),
-                        shown,
-                        egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
-                        Color32::WHITE,
-                    );
+        // Toute la ligne se glisse vers la timeline ; le bouton « Relier… » reste cliquable.
+        let drag = ui.scope_id().with(("media", media.id));
+        ui.dnd_drag_source(drag, MediaDrag(media.id), |ui| {
+            ui.horizontal(|ui| {
+                let (rect, _) = ui.allocate_exact_size(ROW_THUMB, egui::Sense::hover());
+                match state.and_then(|s| s.thumb.as_ref()) {
+                    Some(thumb) => {
+                        let size = thumb.size_vec2();
+                        let scale = (ROW_THUMB.x / size.x).min(ROW_THUMB.y / size.y);
+                        let shown = egui::Rect::from_center_size(rect.center(), size * scale);
+                        ui.painter().rect_filled(rect, 2.0, theme::VIEWER_BACKGROUND);
+                        ui.painter().image(
+                            thumb.id(),
+                            shown,
+                            egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
+                            Color32::WHITE,
+                        );
+                    }
+                    None => {
+                        let fill = if status == FileStatus::Missing {
+                            theme::MISSING.linear_multiply(0.25)
+                        } else {
+                            ui.visuals().extreme_bg_color
+                        };
+                        ui.painter().rect_filled(rect, 2.0, fill);
+                        let letter = match media.kind {
+                            MediaKind::Video => "V",
+                            MediaKind::Audio => "A",
+                            MediaKind::Image => "I",
+                        };
+                        ui.painter().text(
+                            rect.center(),
+                            egui::Align2::CENTER_CENTER,
+                            letter,
+                            egui::FontId::proportional(14.0),
+                            ui.visuals().weak_text_color(),
+                        );
+                    }
                 }
-                None => {
-                    let fill = if status == FileStatus::Missing {
-                        theme::MISSING.linear_multiply(0.25)
-                    } else {
-                        ui.visuals().extreme_bg_color
-                    };
-                    ui.painter().rect_filled(rect, 2.0, fill);
-                    let letter = match media.kind {
-                        MediaKind::Video => "V",
-                        MediaKind::Audio => "A",
-                        MediaKind::Image => "I",
-                    };
-                    ui.painter().text(
-                        rect.center(),
-                        egui::Align2::CENTER_CENTER,
-                        letter,
-                        egui::FontId::proportional(14.0),
-                        ui.visuals().weak_text_color(),
-                    );
-                }
-            }
-            ui.vertical(|ui| {
-                ui.label(file_name(&media.path)).on_hover_text(&media.path);
-                let mut info = kind_text(lang, media.kind).to_owned();
-                if let Some(d) = media.duration {
-                    info.push_str(&format!(" · {}", duration_text(d.as_secs())));
-                }
-                if let (Some(w), Some(h)) = (media.width, media.height) {
-                    info.push_str(&format!(" · {w}×{h}"));
-                }
-                ui.label(egui::RichText::new(info).weak().small());
-                if status == FileStatus::Missing {
-                    ui.horizontal(|ui| {
-                        ui.colored_label(theme::MISSING, t("library.missing"));
-                        relink = ui.small_button(t("library.relink")).on_hover_text(t("library.relink_hint")).clicked();
-                    });
-                }
+                ui.vertical(|ui| {
+                    ui.label(file_name(&media.path)).on_hover_text(&media.path);
+                    let mut info = kind_text(lang, media.kind).to_owned();
+                    if let Some(d) = media.duration {
+                        info.push_str(&format!(" · {}", duration_text(d.as_secs())));
+                    }
+                    if let (Some(w), Some(h)) = (media.width, media.height) {
+                        info.push_str(&format!(" · {w}×{h}"));
+                    }
+                    ui.label(egui::RichText::new(info).weak().small());
+                    if status == FileStatus::Missing {
+                        ui.horizontal(|ui| {
+                            ui.colored_label(theme::MISSING, t("library.missing"));
+                            relink =
+                                ui.small_button(t("library.relink")).on_hover_text(t("library.relink_hint")).clicked();
+                        });
+                    }
+                });
             });
         });
         relink

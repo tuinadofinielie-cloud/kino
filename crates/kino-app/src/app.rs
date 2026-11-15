@@ -81,6 +81,11 @@ impl KinoApp {
         &mut self.viewer
     }
 
+    /// Le dernier refus ou échec affiché dans la barre d'état.
+    pub fn message(&self) -> Option<&str> {
+        self.message.as_deref()
+    }
+
     pub fn timeline(&self) -> &TimelinePanel {
         &self.timeline
     }
@@ -131,7 +136,13 @@ impl KinoApp {
         egui::Panel::bottom("etat").show(ui, |ui| self.status(ui));
         egui::Panel::bottom("timeline").resizable(true).default_size(290.0).size_range(120.0..=600.0).show(ui, |ui| {
             let before = self.viewer.playhead;
-            self.timeline.show(ui, self.lang, &self.snapshot, &self.library, &mut self.viewer.playhead);
+            let out = self.timeline.show(ui, self.lang, &self.snapshot, &self.library, &mut self.viewer.playhead);
+            for commands in out.batches {
+                self.session.apply(commands);
+            }
+            if out.message.is_some() {
+                self.message = out.message;
+            }
             if self.viewer.playhead != before {
                 // La visionneuse demande l'image à la prochaine image de l'interface.
                 ui.ctx().request_repaint();

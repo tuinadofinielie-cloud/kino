@@ -38,3 +38,11 @@ Vérifié par tests et captures ; le confort ne se mesure pas.
    les pistes.
 3. Glisser sur la règle : l'image suit-elle assez vite ? Les couleurs des clips et les formes d'onde sont-elles
    lisibles ?
+
+## Montage à la souris (jalon 3, 3.6)
+Tous les gestes sont testés en simulant la souris ; la sensation ne l'est pas.
+1. Monter trois clips : glisser deux vidéos et une musique de la bibliothèque sur la timeline.
+2. Déplacer un clip, le rogner par ses bords, le passer sur une autre piste vidéo ; couper à la tête de lecture
+   (Ctrl+B) ; supprimer (Suppr) et supprimer en refermant le trou (Maj+Suppr) ; annuler chaque geste (Ctrl+Z).
+3. Juger : la prise des bords (6 px) est-elle facile ? L'aimantation (8 px, S pour la couper) gêne-t-elle ou
+   aide-t-elle ? Le refus d'un chevauchement (message dans la barre d'état) est-il clair, ou faut-il écraser ?

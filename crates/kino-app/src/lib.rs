@@ -9,6 +9,7 @@ pub mod library_ui;
 pub mod log;
 pub mod theme;
 pub mod timeline;
+pub mod timeline_edit;
 pub mod timeline_ui;
 pub mod viewer;
 pub mod viewer_ui;

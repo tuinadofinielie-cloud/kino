@@ -22,3 +22,6 @@
 - Timeline : bande de vignettes sur toute la longueur d'un clip vidéo ; hauteur des pistes réglable.
 - Timeline : nœuds d'accessibilité (accesskit) pour les pistes et les clips, aussi utiles aux tests.
 - Formes d'onde en échelle logarithmique (dB) au choix, et par canal.
+- Timeline : mode « écraser » (Premiere) en option ; défilement automatique quand on glisse près du bord.
+- Timeline : montage roulant (coupe entre deux clips), glissement du contenu (slip), rognage avec fermeture du trou.
+- Timeline : un média lâché sous les pistes crée la piste qu'il faut ; changer de piste avec plusieurs clips choisis.
