@@ -42,8 +42,9 @@ Fichiers de suivi (dossier `docs/`) :
 ## État actuel
 
 L'état détaillé est dans `docs/ETAT.md`. En bref : `kino-core` (modèle, commandes, undo/redo),
-`kino-media` (ffmpeg en sous-processus : `probe`, `frame_at`, `audio`, `FrameCache`), `kino-mcp`
-(serveur MCP stdio écrit à la main). Vérifié sous Windows 11 ; seule la v0.1 d'origine l'a été sous Linux.
+`kino-media` (ffmpeg en sous-processus : `probe`, `frame_at`, `audio`, `FrameCache`), `kino-render`
+(rendu wgpu, effets WGSL), `kino-mcp` (serveur MCP stdio écrit à la main), `kino-session` (fil propriétaire
+du projet) et `kino-app` (l'application egui, `kino.exe`). Mesures : `docs/MESURES.md`. Vérifié sous Windows 11 ; seule la v0.1 d'origine l'a été sous Linux.
 
 ## Commandes utiles
 

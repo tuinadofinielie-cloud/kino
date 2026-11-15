@@ -119,6 +119,12 @@ impl Gpu {
         self.device.limits().max_texture_dimension_2d
     }
 
+    /// Attend que la carte ait fini tout ce qu'on lui a envoyé (chronométrer
+    /// un rendu, sinon on ne mesure que l'envoi des ordres).
+    pub fn finish(&self) -> Res<()> {
+        self.wait()
+    }
+
     /// Attend que la carte ait fini tout ce qu'on lui a envoyé.
     pub(crate) fn wait(&self) -> Res<()> {
         self.device

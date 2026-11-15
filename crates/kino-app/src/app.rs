@@ -262,9 +262,11 @@ impl KinoApp {
         if self.shortcuts.show(&ctx, self.lang, &mut self.keymap) {
             self.save_settings();
         }
-        let enabled: Vec<Action> = Action::ALL.iter().copied().filter(|&a| self.enabled(a)).collect();
-        if let Some(action) = self.palette.show(&ctx, self.lang, &self.keymap, |a| enabled.contains(&a)) {
-            self.run(action, &ctx);
+        if self.palette.is_open() {
+            let enabled: Vec<Action> = Action::ALL.iter().copied().filter(|&a| self.enabled(a)).collect();
+            if let Some(action) = self.palette.show(&ctx, self.lang, &self.keymap, |a| enabled.contains(&a)) {
+                self.run(action, &ctx);
+            }
         }
         self.prompt_window(&ctx);
     }

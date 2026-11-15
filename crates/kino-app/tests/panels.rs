@@ -99,6 +99,12 @@ fn every_text_has_both_languages() {
     for (key, fr, en) in TEXTS {
         assert!(keys.insert(*key), "clé en double : {key}");
         assert!(!fr.trim().is_empty() && !en.trim().is_empty(), "texte vide pour {key}");
+        // Un texte anglais oublié en français se trahit par ses accents ou ses guillemets.
+        let english = en.replace("Français", "");
+        assert!(
+            !english.contains(['é', 'è', 'à', 'ê', 'ç', 'ù', 'ô', '«', '»']),
+            "texte anglais en français pour {key} : {en}"
+        );
     }
 }
 

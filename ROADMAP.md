@@ -109,6 +109,8 @@ Ces points coûtent peu aujourd'hui et très cher s'ils arrivent tard.
 
 Chaque jalon liste ses critères de réussite. Un jalon est fini quand tous ses critères sont vérifiés
 et la barrière verte. Jalon 1 (`kino-media`) : fait. Jalon 2 (modèle et rendu GPU) : fait, étiquette `jalon-2`.
+Jalon 3 (application) : fait, étiquette `jalon-3` (le montage de trois clips par Elix reste à confirmer dans
+`docs/A_VERIFIER.md`).
 
 ### Jalon 2 : fondations du modèle et rendu GPU (fait)
 
@@ -154,7 +156,7 @@ Critères : images de référence avec tolérance ; un fondu entre blanc et noir
 en lumière linéaire ; un effet ajouté dans le dossier utilisateur apparaît sans recompiler ; un
 fichier v0.1 s'ouvre toujours.
 
-### Jalon 3 : application (`kino-app`, egui/eframe)
+### Jalon 3 : application (`kino-app`, egui/eframe) (fait)
 
 - Disposition : bibliothèque de médias, visionneuse, timeline, inspecteur, panneaux redimensionnables.
 - Import par glisser-déposer et par dialogue ; vignettes et formes d'onde calculées en fond.

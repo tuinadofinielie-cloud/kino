@@ -77,3 +77,12 @@ Testé sans les dialogues natifs (ils ne se pilotent pas) ; la récupération es
 4. Plantage : modifier un projet enregistré, attendre 30 s (sauvegarde automatique), tuer Kino dans le
    gestionnaire des tâches, le relancer sur ce projet : « Reprendre la copie » doit rendre les modifications.
    Refaire avec un projet jamais enregistré : la copie est proposée au lancement de Kino sans projet.
+
+## Critère du jalon 3 : monter trois clips avec un effet sans terminal
+Tout ce chemin est couvert par des tests en simulant souris et clavier ; seul Elix peut dire s'il est confortable.
+1. Lancer `target\release\kino.exe` (sans argument). Fichier → Enregistrer sous… : choisir un dossier et un nom.
+2. Glisser trois fichiers (deux vidéos, une musique) de l'Explorateur sur la fenêtre, puis de la bibliothèque sur
+   la timeline (« + Vidéo » et « + Audio » s'il n'y a pas de piste).
+3. Choisir un clip, « Ajouter un effet… » → Flou gaussien, régler le rayon : la visionneuse le montre.
+4. Ctrl+Z, Ctrl+Maj+Z ; Ctrl+S ; fermer et rouvrir par Fichier → Projets récents : tout est là.
+5. Pendant l'import d'un dossier de vidéos lourdes, l'interface doit rester fluide (critère du jalon) : le dire.

@@ -33,3 +33,5 @@
 - Palette : actions récentes en tête ; chercher aussi les effets (« ajouter flou » sur le clip choisi) et les médias.
 - Raccourcis : séquences de touches (J/K/L de lecture au jalon 4), profils tout faits (Premiere, Resolve).
 - Fichier : épingler des projets récents ; vignette et date dans la liste ; date de la copie dans la question de récupération.
+- Messages d'erreur du cœur et des fichiers traduits (codes d'erreur dans `kino-core`, texte dans `i18n`) : en
+  anglais, l'interface est traduite mais un refus du cœur s'affiche encore en français.

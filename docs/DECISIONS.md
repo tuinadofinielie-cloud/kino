@@ -580,3 +580,18 @@ Les plus récentes en bas.
   projets ouverts à la fois (un seul propriétaire de l'`Editor`, principe 4).
 - **Retour arrière** : retirer `app/files.rs`, remettre `quit_dialog` (commit 3e91de8) ; dans `kino-session`,
   retirer `owns_recovery` rend l'ancien comportement.
+
+## 2026-11-15 : fin du jalon 3 (3.10)
+- **Mesures** : programme `crates/kino-app/examples/mesures.rs` (compilé par `cargo test`, lancé en `--release`),
+  résultats dans `docs/MESURES.md`. Mémoire comptée par un allocateur global de l'exemple seulement (aucun `unsafe`
+  dans les crates). Temps GPU arrêtés par `Gpu::finish` (rendue publique), sinon on ne mesure que l'envoi.
+- **Undo** : 259 Ko par étape pour 500 clips, 51 Mo pour l'historique plein : la copie entière reste (principe 10 :
+  le partage de structure n'est dû qu'au-delà de quelques Mo par étape).
+- **Textes** : toute l'interface existe en anglais, et un test refuse un texte anglais resté en français (accents,
+  guillemets). Les messages techniques (refus du cœur, erreurs de fichiers et de réglages) restent en français :
+  noté dans `IDEES.md`.
+- **Relecture du jalon** (49 fichiers, 9 000 lignes) : accès par index de piste vérifiés (mise en page refaite
+  sur l'instantané courant avant chaque clic) ; aucun `unwrap` sur une donnée extérieure ; la liste des actions
+  possibles n'est plus recalculée à chaque image quand la palette est fermée. Deux bogues trouvés et corrigés en
+  3.9 (copie de récupération effacée, instantané de l'ancien projet), un test fragile en 3.9 (image prise avant
+  la visionneuse).

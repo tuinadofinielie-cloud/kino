@@ -2,7 +2,8 @@
 
 _Mis à jour après chaque commit._
 
-- **Jalon en cours** : 3 (application `kino-app`, egui/eframe), plan dans `docs/plans/jalon-3.md`.
+- **Jalon en cours** : 4 (lecture et export), plan à écrire dans `docs/plans/jalon-4.md`.
+- **Jalon 3** (application `kino-app`), étiquette `jalon-3`, plan dans `docs/plans/jalon-3.md`.
   Fait : 3.1 (`kino-session` : propriétaire unique du projet, sauvegarde automatique, récupération) ; 3.2
   (`kino-app` : fenêtre sur la carte partagée, thème, textes FR/EN, panneaux, journal, premier instantané) ; 3.3 (visionneuse
   rendue dans un fil, affichage sans copie, aperçu réduit, avertissements) ; 3.4 (bibliothèque : import par
@@ -13,14 +14,15 @@ _Mis à jour après chaque commit._
   fermer le trou, aimantation, dépôt depuis la bibliothèque, pistes ajoutées, muettes, verrouillées) ; 3.7
   (inspecteur : propriétés, effets aux contrôles tirés du manifeste, images clés à la tête de lecture, transitions) ;
   3.8 (palette de commandes Ctrl+K, raccourcis modifiables dans une fenêtre et gardés dans `%APPDATA%\Kino\settings.json`) ; 3.9 (menu Fichier : nouveau, ouvrir,
-  enregistrer sous, projets récents, question avant de fermer un projet modifié, récupération proposée).
+  enregistrer sous, projets récents, question avant de fermer un projet modifié, récupération proposée) ;
+  3.10 (mesures dans `docs/MESURES.md`, tous les budgets tenus ; textes anglais vérifiés ; relecture).
 - **Fait** : jalon 1 (`kino-media`), étiquette `jalon-1`. Jalon 2 (modèle élargi, rendu GPU, effets), étiquette
   `jalon-2` : 2a.1 à 2a.10 (format 2, séquences, sources, paramètres typés, propriétés, vitesse, liaisons,
   transitions, repères, montage en décalage, copier-coller, chemins relatifs) ; 2b.1 à 2b.7 (espace de couleur,
   `kino-render`, composition, registre d'effets, quatorze effets, `list_effects` et `render_frame`, relecture,
   format 2 figé). Détails et mesures dans `DECISIONS.md`.
-- **Prochaine action** : étape 3.10 : mesure de la mémoire de l'undo (projet de 500 clips), budgets de
-  performance, textes anglais complets, relecture du diff du jalon, `A_VERIFIER.md`, README, étiquette `jalon-3`.
+- **Prochaine action** : écrire `docs/plans/jalon-4.md` (lecture temps réel, moteur audio `cpal`, proxys,
+  export en tâche de fond) en vérifiant les crates, puis l'étape 4.1.
 - **Points ouverts** :
   - Le workflow `.github/workflows/ci.yml` n'a jamais tourné (pas de dépôt distant).
   - Le code du jalon 1 n'a pas été lancé sous Linux.
