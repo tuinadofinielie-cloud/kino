@@ -104,10 +104,23 @@ fn every_text_has_both_languages() {
 
 #[test]
 fn every_key_used_in_the_code_exists() {
-    let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    // Tous les fichiers de `src/`, sous-dossiers compris.
+    let mut files = Vec::new();
+    let mut dirs = vec![std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src")];
+    while let Some(dir) = dirs.pop() {
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                dirs.push(path);
+            } else {
+                files.push(path);
+            }
+        }
+    }
+    assert!(files.iter().any(|f| f.ends_with("app/files.rs")), "sous-dossier non lu");
     let mut used = 0;
-    for entry in std::fs::read_dir(src).unwrap() {
-        let code = std::fs::read_to_string(entry.unwrap().path()).unwrap();
+    for file in files {
+        let code = std::fs::read_to_string(file).unwrap();
         // `self.t("clé")` ou `t("clé")`, pas `fmt("…")` ni `set("…")`.
         for (at, _) in code.match_indices("t(\"") {
             let before = code[..at].chars().next_back().unwrap_or(' ');

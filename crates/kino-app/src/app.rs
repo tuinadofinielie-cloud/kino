@@ -3,6 +3,10 @@
 //! L'interface lit l'instantané du projet que la session lui envoie et ne
 //! modifie jamais le projet elle-même : chaque action devient une requête.
 
+mod files;
+
+pub use files::{Answer, Next, Picked, Prompt, SessionSetup, RECENT_MAX};
+
 use crate::actions::{Action, Keymap};
 use crate::i18n::{self, Lang};
 use crate::inspector::InspectorPanel;
@@ -17,9 +21,10 @@ use crate::viewer::Preview;
 use crate::viewer_ui::ViewerPanel;
 use eframe::egui::{self, ViewportCommand};
 use kino_core::{Project, TrackKind};
-use kino_render::Gpu;
+use kino_render::{EffectRegistry, Gpu};
 use kino_session::{Event, Request, Session, Snapshot};
 use std::path::PathBuf;
+use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::Arc;
 
 pub struct KinoApp {
@@ -39,12 +44,18 @@ pub struct KinoApp {
     /// rien n'est alors écrit).
     settings: Settings,
     settings_path: Option<PathBuf>,
+    /// Le registre des effets, partagé par la visionneuse et l'inspecteur.
+    effects: Arc<EffectRegistry>,
+    /// Comment ouvrir une session (récupération sans titre, réveil de la fenêtre).
+    setup: SessionSetup,
     /// Dernier refus ou échec, affiché dans la barre d'état jusqu'au suivant.
     message: Option<String>,
-    /// Fermeture demandée alors que le projet est modifié : on demande quoi faire.
-    asking_to_quit: bool,
-    /// Enregistrement lancé depuis la question de fermeture : fermer quand il est fait.
-    quit_after_save: bool,
+    /// La question posée (projet modifié, copie de récupération…).
+    prompt: Option<Prompt>,
+    /// Ce qui attend la fin de l'enregistrement demandé depuis une question.
+    after_save: Option<Next>,
+    /// Réponses des dialogues natifs, chacun dans son fil.
+    picks: (Sender<Picked>, Receiver<Picked>),
     /// Fermeture acceptée : ne plus l'intercepter.
     closing: bool,
     title: String,
@@ -71,7 +82,12 @@ impl KinoApp {
             lang,
             gpu: gpu.adapter().to_owned(),
             viewer: ViewerPanel::new(gpu, Arc::clone(&effects), render_state),
-            inspector: InspectorPanel::new(effects),
+            inspector: InspectorPanel::new(Arc::clone(&effects)),
+            effects,
+            setup: SessionSetup::default(),
+            prompt: None,
+            after_save: None,
+            picks: mpsc::channel(),
             library: LibraryPanel::new(None),
             timeline: TimelinePanel::default(),
             keymap: Keymap::default(),
@@ -80,8 +96,6 @@ impl KinoApp {
             settings: Settings::default(),
             settings_path: None,
             message: None,
-            asking_to_quit: false,
-            quit_after_save: false,
             closing: false,
             title: String::new(),
         }
@@ -197,6 +211,7 @@ impl KinoApp {
     /// Une image de l'interface.
     pub fn show(&mut self, ui: &mut egui::Ui) {
         self.receive(ui.ctx());
+        self.receive_picks(ui.ctx());
         self.keyboard(ui.ctx());
         self.handle_close(ui.ctx());
         self.viewer.update(ui.ctx(), &self.snapshot);
@@ -251,13 +266,12 @@ impl KinoApp {
         if let Some(action) = self.palette.show(&ctx, self.lang, &self.keymap, |a| enabled.contains(&a)) {
             self.run(action, &ctx);
         }
-        if self.asking_to_quit {
-            self.quit_dialog(&ctx);
-        }
+        self.prompt_window(&ctx);
     }
 
     /// Lit les réponses de la session.
     fn receive(&mut self, ctx: &egui::Context) {
+        let mut saved = None;
         for event in self.session.poll() {
             match event {
                 Event::Changed(snapshot) => self.snapshot = snapshot,
@@ -269,17 +283,19 @@ impl KinoApp {
                 Event::Saved { path } => {
                     tracing::info!("enregistré : {}", path.display());
                     self.message = None;
-                    if self.quit_after_save {
-                        self.closing = true;
-                        ctx.send_viewport_cmd(ViewportCommand::Close);
-                    }
+                    saved = Some(path);
                 }
                 Event::SaveFailed { message } => {
                     tracing::warn!("{message}");
-                    self.quit_after_save = false;
+                    self.after_save = None;
                     self.message = Some(message);
                 }
             }
+        }
+        // Après tous les événements : la suite peut remplacer la session, et
+        // l'instantané qui suit `Saved` ne doit pas écraser celui du nouveau projet.
+        if let Some(path) = saved {
+            self.saved(&path, ctx);
         }
     }
 
@@ -289,7 +305,7 @@ impl KinoApp {
         if self.shortcuts.take_keys(ctx, &mut self.keymap, self.lang) {
             self.save_settings();
         }
-        let busy = self.palette.is_open() || self.asking_to_quit;
+        let busy = self.palette.is_open() || self.prompt.is_some();
         for action in self.keymap.pressed(ctx, |a| !busy || a == Action::Palette) {
             self.run(action, ctx);
         }
@@ -302,7 +318,6 @@ impl KinoApp {
         match action {
             Action::Undo => s.can_undo,
             Action::Redo => s.can_redo,
-            Action::Save => s.path.is_some(),
             Action::Split => !self.timeline.split_commands(sequence, self.viewer.playhead).is_empty(),
             Action::Delete | Action::RippleDelete | Action::Deselect => !self.timeline.selection().is_empty(),
             Action::SelectAll => sequence.tracks.iter().any(|t| !t.clips.is_empty()),
@@ -320,7 +335,11 @@ impl KinoApp {
         match action {
             Action::Palette => self.palette.toggle(),
             Action::Shortcuts => self.shortcuts.open = true,
+            Action::New => self.request(Next::New, ctx),
+            Action::Open => self.request(Next::OpenDialog, ctx),
             Action::Save => self.save(),
+            Action::SaveAs => self.pick_save_path(),
+            // La fermeture d'un projet modifié est interceptée par `handle_close`.
             Action::Quit => ctx.send_viewport_cmd(ViewportCommand::Close),
             Action::Undo => self.session.send(Request::Undo),
             Action::Redo => self.session.send(Request::Redo),
@@ -361,19 +380,11 @@ impl KinoApp {
         ui.add_enabled(self.enabled(action), button).clicked()
     }
 
-    fn save(&mut self) {
-        if self.snapshot.path.is_some() {
-            self.session.send(Request::Save);
-        } else {
-            self.message = Some(self.t("status.no_path").to_owned());
-        }
-    }
-
     /// Fermer un projet modifié demande confirmation.
     fn handle_close(&mut self, ctx: &egui::Context) {
         if ctx.input(|i| i.viewport().close_requested()) && !self.closing && self.snapshot.dirty {
             ctx.send_viewport_cmd(ViewportCommand::CancelClose);
-            self.asking_to_quit = true;
+            self.prompt = Some(Prompt::Unsaved(Next::Quit));
         }
         let title = format!(
             "{}{} — Kino",
@@ -386,41 +397,8 @@ impl KinoApp {
         }
     }
 
-    fn quit_dialog(&mut self, ctx: &egui::Context) {
-        let response = egui::Modal::new(egui::Id::unique("quitter")).show(ctx, |ui| {
-            ui.set_max_width(360.0);
-            ui.heading(self.t("quit.title"));
-            ui.label(self.t("quit.body"));
-            if self.snapshot.path.is_none() {
-                ui.label(egui::RichText::new(self.t("status.no_path")).weak());
-            }
-            ui.add_space(8.0);
-            ui.horizontal(|ui| {
-                let can_save = self.snapshot.path.is_some();
-                if ui.add_enabled(can_save, egui::Button::new(self.t("quit.save"))).clicked() {
-                    self.quit_after_save = true;
-                    self.asking_to_quit = false;
-                    self.session.send(Request::Save);
-                }
-                if ui.button(self.t("quit.discard")).clicked() {
-                    tracing::info!("fermeture sans enregistrer");
-                    self.closing = true;
-                    self.asking_to_quit = false;
-                    ui.ctx().send_viewport_cmd(ViewportCommand::Close);
-                }
-                if ui.button(self.t("quit.cancel")).clicked() {
-                    self.asking_to_quit = false;
-                }
-            });
-        });
-        if response.should_close() {
-            self.asking_to_quit = false;
-        }
-    }
-
     fn menus(&mut self, ui: &mut egui::Ui) {
-        let menus: [(&str, &[Action]); 3] = [
-            ("menu.file", &[Action::Import, Action::ImportFolder, Action::Save, Action::Quit]),
+        let menus: [(&str, &[Action]); 2] = [
             (
                 "menu.edit",
                 &[Action::Undo, Action::Redo, Action::Split, Action::Delete, Action::RippleDelete, Action::SelectAll],
@@ -428,12 +406,37 @@ impl KinoApp {
             ("menu.view", &[Action::Palette, Action::Shortcuts, Action::ZoomFit, Action::ToggleLang]),
         ];
         let mut chosen = None;
+        let mut next = None;
         egui::MenuBar::new().ui(ui, |ui| {
+            ui.menu_button(self.t("menu.file"), |ui| {
+                for action in [Action::New, Action::Open] {
+                    if self.menu_item(ui, action) {
+                        chosen = Some(action);
+                    }
+                }
+                next = self.recent_menu(ui);
+                ui.separator();
+                for action in [Action::Save, Action::SaveAs] {
+                    if self.menu_item(ui, action) {
+                        chosen = Some(action);
+                    }
+                }
+                ui.separator();
+                for action in [Action::Import, Action::ImportFolder] {
+                    if self.menu_item(ui, action) {
+                        chosen = Some(action);
+                    }
+                }
+                ui.separator();
+                if self.menu_item(ui, Action::Quit) {
+                    chosen = Some(Action::Quit);
+                }
+            });
             for (title, actions) in menus {
                 ui.menu_button(self.t(title), |ui| {
                     for &action in actions {
-                        // Un trait avant « Quitter », les gestes de montage et la langue.
-                        if matches!(action, Action::Quit | Action::Split | Action::ToggleLang) {
+                        // Un trait avant les gestes de montage et la langue.
+                        if matches!(action, Action::Split | Action::ToggleLang) {
                             ui.separator();
                         }
                         if self.menu_item(ui, action) {
@@ -445,6 +448,9 @@ impl KinoApp {
         });
         if let Some(action) = chosen {
             self.run(action, ui.ctx());
+        }
+        if let Some(next) = next {
+            self.request(next, ui.ctx());
         }
     }
 

@@ -3,11 +3,13 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use eframe::egui;
+use kino_app::app::SessionSetup;
 use kino_app::i18n::Lang;
 use kino_app::{log, settings, theme, KinoApp};
 use kino_core::Project;
-use kino_session::{recovery_for, Options, Session};
+use kino_session::Session;
 use std::path::PathBuf;
+use std::sync::Arc;
 
 fn main() -> eframe::Result {
     let _log = log::init();
@@ -46,35 +48,21 @@ fn main() -> eframe::Result {
         Box::new(move |cc| {
             theme::apply(&cc.egui_ctx);
             let ctx = cc.egui_ctx.clone();
-            let session_options = Options {
+            let setup = SessionSetup {
                 untitled_recovery: Some(log::local_dir().join("sans-titre.kino.recovery")),
-                notify: Some(Box::new(move || ctx.request_repaint())),
-                ..Options::default()
+                notify: Some(Arc::new(move || ctx.request_repaint())),
             };
-            let (session, snapshot) = open(project_path, session_options)?;
+            // Un projet vide d'abord ; celui de la ligne de commande s'ouvre
+            // ensuite comme par le menu (copie de récupération proposée, erreur
+            // dans la barre d'état plutôt qu'un arrêt).
+            let (session, snapshot) = Session::new(Project::new(""), None, setup.options());
             let render_state = cc.wgpu_render_state.clone();
             let app = KinoApp::new(session, snapshot, gpu, render_state, Lang::from_env())
                 .with_thumb_cache(log::local_dir().join("cache").join("vignettes"))
-                .with_settings(settings::default_path());
+                .with_settings(settings::default_path())
+                .with_session_setup(setup)
+                .startup(project_path);
             Ok(Box::new(app))
         }),
     )
-}
-
-/// Le projet passé en argument, ou un projet vide.
-fn open(
-    path: Option<PathBuf>,
-    options: Options,
-) -> Result<(Session, kino_session::Snapshot), Box<dyn std::error::Error + Send + Sync>> {
-    let Some(path) = path else {
-        return Ok(Session::new(Project::new(""), None, options));
-    };
-    if let Some(recovery) = recovery_for(&path) {
-        // La proposition de reprise arrive avec le menu Fichier (étape 3.9).
-        tracing::warn!("fichier de récupération présent, non repris : {}", recovery.display());
-    }
-    Session::open(&path, options).map_err(|e| {
-        tracing::error!("ouverture de {} impossible : {e}", path.display());
-        format!("ouverture de {} impossible : {e}", path.display()).into()
-    })
 }

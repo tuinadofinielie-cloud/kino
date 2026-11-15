@@ -42,7 +42,10 @@ macro_rules! actions {
 actions! {
     Palette = "palette", ["Ctrl+K"], true;
     Shortcuts = "shortcuts", [], false;
+    New = "new", ["Ctrl+N"], false;
+    Open = "open", ["Ctrl+O"], false;
     Save = "save", ["Ctrl+S"], true;
+    SaveAs = "save_as", ["Ctrl+Shift+S"], true;
     Quit = "quit", [], false;
     Undo = "undo", ["Ctrl+Z"], false;
     Redo = "redo", ["Ctrl+Shift+Z", "Ctrl+Y"], false;
@@ -79,7 +82,10 @@ impl Action {
         match self {
             Action::Palette => "action.palette",
             Action::Shortcuts => "action.shortcuts",
+            Action::New => "action.new",
+            Action::Open => "action.open",
             Action::Save => "action.save",
+            Action::SaveAs => "action.save_as",
             Action::Quit => "action.quit",
             Action::Undo => "action.undo",
             Action::Redo => "action.redo",

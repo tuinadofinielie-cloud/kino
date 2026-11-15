@@ -553,3 +553,30 @@ Les plus récentes en bas.
   un éditeur de raccourcis dans la palette (moins lisible qu'une fenêtre qui montre tout).
 - **Retour arrière** : retirer `actions.rs`, `palette.rs`, `shortcuts_ui.rs`, `settings.rs` et remettre les
   fonctions `keys` de la timeline et `shortcuts` de la visionneuse et de `app.rs` (commit 23092f7).
+
+## 2026-11-15 : menu Fichier et récupération (jalon 3, 3.9)
+- **Une « suite » pour tout ce qui ferme le projet** (`Next` : quitter, nouveau, dialogue d'ouverture, ouvrir un
+  fichier). Projet modifié : une question d'abord (« Enregistrer / Ne pas enregistrer / Annuler ») ; « Enregistrer »
+  garde la suite jusqu'à l'événement `Saved`, et l'abandonne si l'enregistrement échoue ou si le dialogue est fermé.
+  La suite a lieu après la lecture de tous les événements de la session : sinon l'instantané qui suit `Saved`
+  (ancien projet) écrasait celui du nouveau, bogue trouvé par le test.
+- **Changer de projet = changer de session** : l'ancienne se ferme (fil arrêté), la nouvelle part de zéro ; timeline,
+  inspecteur et tête de lecture aussi. La bibliothèque garde son cache (indexé par chemin de fichier).
+- **Visionneuse** : une demande se compare maintenant par l'instantané lui-même (`Arc::ptr_eq`) et plus seulement
+  par la révision, qui repart de zéro dans un autre projet (l'image de l'ancien projet restait affichée). Prix : une
+  image refaite après chaque enregistrement (nouvel `Arc`, même contenu).
+- **Récupération (kino-session)** : une session ne retire que la copie qu'elle a écrite ou reprise. Avant, fermer
+  une session sans titre effaçait la copie laissée par un plantage, avant même qu'on la propose. Nouveau :
+  `Session::recover_untitled`. Ouvrir un projet dont la copie est plus récente le propose (« Reprendre la copie »,
+  « Ouvrir le fichier enregistré » qui supprime la copie, « Annuler ») ; au lancement sans projet, la copie d'un
+  projet sans titre est proposée, et Échap ne suffit pas (une modification l'écraserait).
+- **Enregistrer** sans fichier ouvre « Enregistrer sous » (plus de message « pas encore de fichier ») ; « .kino »
+  ajouté s'il manque. Dialogues `rfd` dans leur fil, réponse par canal, fenêtre réveillée par `notify`.
+- **Récents** : dix, dans `settings.json` (`recent`), chemins absolus, sans doublon (casse ignorée sous Windows),
+  ajoutés à l'ouverture et à l'enregistrement ; un fichier introuvable est retiré avec un message.
+- **Lancement** : `kino projet.kino` crée d'abord un projet vide puis ouvre le fichier comme le menu : une erreur va
+  dans la barre d'état au lieu d'arrêter Kino, et la copie de récupération est proposée.
+- **Écarté** : fermer un projet sans en ouvrir un autre (pas d'écran vide : « Nouveau » en tient lieu) ; plusieurs
+  projets ouverts à la fois (un seul propriétaire de l'`Editor`, principe 4).
+- **Retour arrière** : retirer `app/files.rs`, remettre `quit_dialog` (commit 3e91de8) ; dans `kino-session`,
+  retirer `owns_recovery` rend l'ancien comportement.

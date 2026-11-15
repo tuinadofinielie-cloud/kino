@@ -32,3 +32,4 @@
 - Sélecteur de couleur en 16 bits et au-delà du blanc (valeurs > 1).
 - Palette : actions récentes en tête ; chercher aussi les effets (« ajouter flou » sur le clip choisi) et les médias.
 - Raccourcis : séquences de touches (J/K/L de lecture au jalon 4), profils tout faits (Premiere, Resolve).
+- Fichier : épingler des projets récents ; vignette et date dans la liste ; date de la copie dans la question de récupération.

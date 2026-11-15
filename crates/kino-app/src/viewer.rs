@@ -54,9 +54,12 @@ pub struct Job {
 }
 
 impl Job {
+    /// Même image : même instantané (le même `Arc`, car les révisions
+    /// repartent de zéro quand on ouvre un autre projet), même instant, même aperçu.
     fn same_as(&self, other: &Job) -> bool {
-        (self.revision, self.sequence_id, self.at, self.preview)
-            == (other.revision, other.sequence_id, other.at, other.preview)
+        Arc::ptr_eq(&self.project, &other.project)
+            && (self.revision, self.sequence_id, self.at, self.preview)
+                == (other.revision, other.sequence_id, other.at, other.preview)
     }
 }
 

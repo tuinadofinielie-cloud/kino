@@ -14,6 +14,9 @@ pub struct Settings {
     /// → raccourcis (« Ctrl+Shift+Z »). Une liste vide : aucun raccourci.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub shortcuts: BTreeMap<String, Vec<String>>,
+    /// Projets ouverts ou enregistrés récemment, le plus récent d'abord.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub recent: Vec<String>,
     /// Les champs que cette version ne connaît pas, gardés tels quels.
     #[serde(flatten)]
     pub other: BTreeMap<String, serde_json::Value>,

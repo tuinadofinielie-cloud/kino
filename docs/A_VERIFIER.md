@@ -66,3 +66,14 @@ Testé en simulant le clavier ; un vrai clavier AZERTY ne l'est pas.
 3. Affichage → Raccourcis clavier… : « Modifier » sur « Couper à la tête de lecture », appuyer sur Alt+C. Fermer
    Kino, le relancer : Alt+C coupe toujours, Ctrl+B ne fait plus rien. « Par défaut » remet Ctrl+B.
 4. Juger : les noms des actions sont-ils ceux qu'on chercherait ? Manque-t-il une action dans la palette ?
+
+## Menu Fichier et récupération (jalon 3, 3.9)
+Testé sans les dialogues natifs (ils ne se pilotent pas) ; la récupération est testée par copie simulée.
+1. Fichier → Enregistrer sous… : le dialogue Windows s'ouvre-t-il dans le bon dossier, avec le nom du projet ?
+   Taper un nom sans « .kino » : le fichier doit quand même finir en `.kino`.
+2. Fichier → Ouvrir un projet… (Ctrl+O) avec un projet modifié : la question doit venir avant le dialogue.
+3. Fichier → Projets récents : la liste survit-elle à un redémarrage ? Un projet supprimé du disque disparaît-il
+   de la liste avec un message quand on le choisit ?
+4. Plantage : modifier un projet enregistré, attendre 30 s (sauvegarde automatique), tuer Kino dans le
+   gestionnaire des tâches, le relancer sur ce projet : « Reprendre la copie » doit rendre les modifications.
+   Refaire avec un projet jamais enregistré : la copie est proposée au lancement de Kino sans projet.

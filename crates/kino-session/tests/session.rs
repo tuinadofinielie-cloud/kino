@@ -191,3 +191,39 @@ fn the_caller_is_notified() {
     assert_eq!(count.load(Ordering::SeqCst), 1, "un appel par requête traitée");
     assert_eq!(session.poll().len(), 0);
 }
+
+#[test]
+fn a_session_leaves_alone_a_recovery_it_did_not_write() {
+    let dir = folder("pas-a-moi");
+    let untitled = dir.join("sans-nom.kino.recovery");
+    // Laissée par un plantage : un projet avec une piste.
+    let mut crashed = Editor::new(Project::new("perdu"));
+    crashed.apply(add_track()).unwrap();
+    crashed.save(&untitled).unwrap();
+
+    // Une session sans nom qui ne modifie rien se ferme sans y toucher.
+    let options = || Options { untitled_recovery: Some(untitled.clone()), ..Options::default() };
+    let (session, _) = Session::new(Project::new(""), None, options());
+    session.close();
+    assert!(untitled.exists(), "la copie d'un plantage ne doit pas disparaître");
+
+    // Reprise : projet modifié, sans fichier, et la copie appartient à la session.
+    let (session, snap) = Session::recover_untitled(&untitled, Options::default()).unwrap();
+    assert_eq!(snap.project.name, "perdu");
+    assert_eq!(snap.project.main().tracks.len(), 1);
+    assert!(snap.dirty && snap.path.is_none());
+    // L'enregistrer ailleurs la retire.
+    let path = dir.join("retrouve.kino");
+    session.send(Request::SaveAs(path.clone()));
+    assert!(matches!(next(&session), Event::Saved { .. }));
+    assert!(!untitled.exists());
+    assert_eq!(Editor::load(&path).unwrap().project().main().tracks.len(), 1);
+    session.close();
+
+    // Une copie reprise puis fermée sans enregistrer disparaît aussi (fermeture voulue).
+    crashed.save(&untitled).unwrap();
+    let (session, _) = Session::recover_untitled(&untitled, Options::default()).unwrap();
+    session.close();
+    assert!(!untitled.exists());
+    std::fs::remove_dir_all(dir).unwrap();
+}

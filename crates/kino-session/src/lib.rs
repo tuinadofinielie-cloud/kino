@@ -7,7 +7,9 @@
 //! aussi la sauvegarde automatique : un fichier de récupération écrit à
 //! intervalles réguliers tant que des modifications ne sont pas enregistrées,
 //! retiré à l'enregistrement et à la fermeture normale. S'il reste après un
-//! plantage, [`recovery_for`] le signale à la prochaine ouverture.
+//! plantage, [`recovery_for`] le signale à la prochaine ouverture. Une session
+//! ne retire que le fichier de récupération qu'elle a écrit ou repris : ouvrir
+//! un autre projet n'efface jamais la copie laissée par un plantage.
 
 use kino_core::{Command, Editor, Id, Project};
 use std::io;
@@ -129,19 +131,31 @@ impl Session {
         Ok(Session::start(editor, Some(path.to_path_buf()), true, options))
     }
 
+    /// Reprend le fichier de récupération d'un projet jamais enregistré. Il
+    /// devient le fichier de récupération de la session (remplacé par les
+    /// sauvegardes automatiques, retiré à la fermeture).
+    pub fn recover_untitled(recovery: &Path, mut options: Options) -> io::Result<(Session, Snapshot)> {
+        let editor = Editor::load(recovery)?;
+        options.untitled_recovery = Some(recovery.to_path_buf());
+        Ok(Session::start(editor, None, true, options))
+    }
+
     /// Un projet en mémoire ; `path` : où l'enregistrer, s'il est connu.
     pub fn new(project: Project, path: Option<PathBuf>, options: Options) -> (Session, Snapshot) {
         Session::start(Editor::new(project), path, false, options)
     }
 
-    fn start(editor: Editor, path: Option<PathBuf>, dirty: bool, options: Options) -> (Session, Snapshot) {
+    /// `recovered` : le projet vient du fichier de récupération (à enregistrer,
+    /// et ce fichier appartient désormais à la session).
+    fn start(editor: Editor, path: Option<PathBuf>, recovered: bool, options: Options) -> (Session, Snapshot) {
         let (req_tx, req_rx) = mpsc::channel();
         let (ev_tx, ev_rx) = mpsc::channel();
         let mut owner = Owner {
             editor,
             path,
             revision: 0,
-            saved_revision: if dirty { None } else { Some(0) },
+            saved_revision: if recovered { None } else { Some(0) },
+            owns_recovery: recovered,
             autosaved_revision: 0,
             last_autosave: Instant::now(),
             events: ev_tx,
@@ -211,6 +225,9 @@ struct Owner {
     /// Révision enregistrée ; `None` si le contenu n'a jamais été enregistré tel quel.
     saved_revision: Option<u64>,
     autosaved_revision: u64,
+    /// Le fichier de récupération actuel a été écrit (ou repris) par cette
+    /// session : elle seule peut le retirer.
+    owns_recovery: bool,
     last_autosave: Instant,
     events: Sender<Event>,
     options: Options,
@@ -229,9 +246,7 @@ impl Owner {
             }
         }
         // Fermeture voulue : la récupération n'a plus lieu d'être.
-        if let Some(recovery) = self.recovery() {
-            let _ = std::fs::remove_file(recovery);
-        }
+        self.drop_recovery();
     }
 
     fn dirty(&self) -> bool {
@@ -295,12 +310,18 @@ impl Owner {
             }];
         }
         // L'ancienne récupération (autre fichier, ou projet sans nom) ne sert plus.
-        if let Some(old) = self.recovery() {
-            let _ = std::fs::remove_file(old);
-        }
+        self.drop_recovery();
         self.path = Some(path.clone());
         self.saved_revision = Some(self.revision);
         vec![Event::Saved { path }, Event::Changed(self.snapshot())]
+    }
+
+    /// Retire le fichier de récupération, s'il est à cette session.
+    fn drop_recovery(&mut self) {
+        if let (true, Some(recovery)) = (self.owns_recovery, self.recovery()) {
+            let _ = std::fs::remove_file(recovery);
+        }
+        self.owns_recovery = false;
     }
 
     fn recovery(&self) -> Option<PathBuf> {
@@ -320,6 +341,7 @@ impl Owner {
         // Un échec n'est pas grave (le projet reste en mémoire) : on réessaiera.
         if self.editor.save(&recovery).is_ok() {
             self.autosaved_revision = self.revision;
+            self.owns_recovery = true;
         }
     }
 }

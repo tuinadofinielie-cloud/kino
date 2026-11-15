@@ -482,6 +482,10 @@ fn the_drag_preview_shows_where_clips_go() {
     // Les vignettes et formes d'onde arrivent de leur fil : l'image doit les attendre.
     let (rush, voice) = (shown(&fixtures().rush), shown(&fixtures().voice));
     until(&mut harness, "vignettes", |app| app.library().has_thumb(&rush) && app.library().waveform(&voice).is_some());
+    // Et l'image de la visionneuse aussi (lente quand toute la suite tourne).
+    until(&mut harness, "image de la visionneuse", |app| {
+        app.viewer().shown().is_some_and(|s| s.job.at == app.viewer().playhead)
+    });
     let px = harness.state().timeline().view.px_per_sec;
     // a choisi, puis c glissé (sans touche) : c seul est choisi et se déplace.
     let at = clip_rect(&harness, ids.a).center();
