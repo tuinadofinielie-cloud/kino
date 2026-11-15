@@ -62,6 +62,7 @@ actions! {
     ZoomIn = "zoom_in", ["Ctrl+Plus", "Ctrl+Equals"], false;
     ZoomOut = "zoom_out", ["Ctrl+Minus"], false;
     ZoomFit = "zoom_fit", ["Shift+Z"], false;
+    PlayPause = "play_pause", ["Space"], false;
     PreviousFrame = "previous_frame", ["Left"], false;
     NextFrame = "next_frame", ["Right"], false;
     GoToStart = "go_to_start", ["Home"], false;
@@ -102,6 +103,7 @@ impl Action {
             Action::ZoomIn => "action.zoom_in",
             Action::ZoomOut => "action.zoom_out",
             Action::ZoomFit => "action.zoom_fit",
+            Action::PlayPause => "action.play_pause",
             Action::PreviousFrame => "action.previous_frame",
             Action::NextFrame => "action.next_frame",
             Action::GoToStart => "action.go_to_start",

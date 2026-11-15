@@ -47,7 +47,7 @@ ceux qui marchent, et retombe sur libx264.
 | 4.1 | `kino-media` : `VideoStream` et `AudioStream` (flux, relance pour aller ailleurs, arrêt du processus à la fin). Tests : images identiques à `frame_at`, son identique à `audio`, processus disparu après `Drop`. |
 | 4.2 | Mixage d'une séquence (`kino-render::mix`) : volume et panoramique animés, muet, vitesse, imbrication. Tests par mesure (niveau, panoramique, durée, position d'un clic). |
 | 4.3 | `kino-export` : préréglages, détection des encodeurs, rendu image par image vers ffmpeg, progression, annulation. Outils MCP. Test du critère : séquence de 60 s, durée et nombre d'images, clap synchronisé à moins d'une image. |
-| 4.4 | `StreamFrames` et lecture des images : fil de rendu en avance, images sautées en retard, mesure des images par seconde. |
+| 4.4 | `StreamFrames` (faite en 4.3) et lecture des images : fil de rendu en avance, images sautées en retard, mesure des images par seconde. |
 | 4.5 | Moteur audio : cpal, tampon circulaire, horloge audio, lecture/pause (Espace), J/K/L, vumètres. |
 | 4.6 | Proxys : fabrication en fond, utilisation en lecture, option dans l'interface. |
 | 4.7 | Export dans l'interface : fenêtre de préréglages, barre de progression, annulation, fichier ouvert à la fin. |

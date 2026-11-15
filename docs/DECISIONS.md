@@ -653,3 +653,20 @@ Les plus récentes en bas.
   un export en tâche de fond avec suivi viendra avec l'interface (4.7) si le besoin se montre.
 - **Durée du test du critère** : environ 80 s en debug (encodage x264 1080p de 1 800 images). Gardé : c'est le
   critère du jalon, il doit tourner à chaque barrière.
+
+## 2026-11-15 : lecture des images (4.4)
+- **Fil `kino-lecture`** (`kino-app/src/playback.rs`), séparé de celui de la visionneuse : il compose les images
+  à la suite avec `StreamFrames` et les pousse dans un canal borné à six images (`AHEAD`), ce qui borne l'avance
+  et la mémoire sur la carte. La visionneuse fixe garde son fil et `MediaFrames` (accès au hasard).
+- **Rester à l'heure** : avant chaque image, le fil saute à l'image de l'horloge s'il est derrière (« jamais
+  rendues ») ; l'interface prend la plus récente image dont l'instant est passé et jette les plus anciennes
+  (« en retard »). Les deux sont comptées et affichées avec les images par seconde (sur la dernière seconde).
+- **Horloge** : un trait `Clock`. `WallClock` (montre du système) en attendant le son ; `ManualClock` pour les
+  tests ; la visionneuse prend une fabrique (`set_clock`), que le moteur audio remplacera en 4.5.
+- **Reprise** : si la tête de lecture bouge d'ailleurs (clic sur la règle, image suivante, inspecteur) ou si le
+  projet change pendant la lecture, la lecture repart de là avec le nouvel instantané. Simple et toujours juste ;
+  le coût (relancer les décodeurs) n'arrive qu'à ces moments-là.
+- **Fin** : arrêt sur la dernière image ; Espace au bout repart du début.
+- **Bouton Lecture en orange** : le triangle seul se confondait avec « image suivante ».
+- Mesuré dans les tests : une prise 160×90 lue en 6,9 ms par image en debug, décodeur ouvert. La mesure en
+  1080p est pour 4.8.

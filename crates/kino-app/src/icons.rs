@@ -13,6 +13,10 @@ pub enum Icon {
     Next,
     /// Aller à la fin.
     End,
+    /// Lecture : triangle vers la droite.
+    Play,
+    /// Pause : deux barres.
+    Pause,
     /// Image clé : losange, plein quand une clé est posée à la tête de lecture.
     Key { set: bool },
 }
@@ -65,6 +69,18 @@ fn paint(painter: &egui::Painter, r: Rect, icon: Icon, color: egui::Color32) {
         Icon::End => {
             painter.add(triangle(pos2(r.right() - 2.0, mid), r.left()));
             painter.rect_filled(bar(r.right() - 2.0), 0.0, color);
+        }
+        // En couleur d'accent : à ne pas confondre avec « image suivante ».
+        Icon::Play => {
+            let accent = crate::theme::ACCENT;
+            let points = vec![pos2(r.right(), mid), pos2(r.left(), r.top()), pos2(r.left(), r.bottom())];
+            painter.add(PathShape::convex_polygon(points, accent, Stroke::NONE));
+        }
+        Icon::Pause => {
+            let color = crate::theme::ACCENT;
+            let w = (r.width() / 3.0).max(2.0);
+            painter.rect_filled(Rect::from_min_max(r.min, pos2(r.left() + w, r.bottom())), 0.0, color);
+            painter.rect_filled(Rect::from_min_max(pos2(r.right() - w, r.top()), r.max), 0.0, color);
         }
         Icon::Key { set } => {
             let c = r.center();

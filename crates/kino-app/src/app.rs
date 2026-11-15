@@ -20,7 +20,7 @@ use crate::timeline_ui::TimelinePanel;
 use crate::viewer::Preview;
 use crate::viewer_ui::ViewerPanel;
 use eframe::egui::{self, ViewportCommand};
-use kino_core::{Project, TrackKind};
+use kino_core::{Project, Time, TrackKind};
 use kino_render::{EffectRegistry, Gpu};
 use kino_session::{Event, Request, Session, Snapshot};
 use std::path::PathBuf;
@@ -324,6 +324,7 @@ impl KinoApp {
             Action::Delete | Action::RippleDelete | Action::Deselect => !self.timeline.selection().is_empty(),
             Action::SelectAll => sequence.tracks.iter().any(|t| !t.clips.is_empty()),
             Action::ZoomIn | Action::ZoomOut | Action::ZoomFit => !sequence.tracks.is_empty(),
+            Action::PlayPause => sequence.duration() > Time::ZERO,
             _ => true,
         }
     }
@@ -358,6 +359,7 @@ impl KinoApp {
             Action::ZoomIn => self.timeline.zoom(true),
             Action::ZoomOut => self.timeline.zoom(false),
             Action::ZoomFit => self.timeline.fit(sequence),
+            Action::PlayPause => self.viewer.toggle_play(&self.snapshot),
             Action::PreviousFrame => self.viewer.step(&self.snapshot, -1),
             Action::NextFrame => self.viewer.step(&self.snapshot, 1),
             Action::GoToStart => self.viewer.go_to_start(),

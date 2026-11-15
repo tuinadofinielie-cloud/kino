@@ -4,6 +4,7 @@
 use crate::actions::{Action, Keymap};
 use crate::i18n::{self, Lang};
 use crate::icons::{self, Icon};
+use crate::playback::{ClockMaker, Playback, Stats, WallClock};
 use crate::theme;
 use crate::viewer::{timecode, Job, Outcome, Preview, Shown, Viewer};
 use eframe::egui::{self, Color32, Stroke};
@@ -22,6 +23,14 @@ enum Texture {
 
 pub struct ViewerPanel {
     viewer: Viewer,
+    gpu: Arc<Gpu>,
+    effects: Arc<EffectRegistry>,
+    /// La lecture en cours.
+    playing: Option<Playback>,
+    /// La tête de lecture telle que la lecture l'a posée : si elle a bougé
+    /// d'ailleurs (clic sur la règle, image suivante…), on repart de là.
+    played_to: Time,
+    clock: ClockMaker,
     render_state: Option<egui_wgpu::RenderState>,
     /// Le contexte egui, connu à la première image : le fil s'en sert pour
     /// demander un nouvel affichage quand une image est prête.
@@ -51,9 +60,14 @@ impl ViewerPanel {
                 }
             })
         };
-        let viewer = Viewer::start(gpu, effects, render_state.is_none(), notify);
+        let viewer = Viewer::start(Arc::clone(&gpu), Arc::clone(&effects), render_state.is_none(), notify);
         ViewerPanel {
             viewer,
+            gpu,
+            effects,
+            playing: None,
+            played_to: Time::ZERO,
+            clock: Arc::new(|from| Arc::new(WallClock::new(from))),
             render_state,
             repaint,
             playhead: Time::ZERO,
@@ -80,10 +94,103 @@ impl ViewerPanel {
         }
     }
 
+    /// Change l'horloge des lectures suivantes (tests ; plus tard, le son).
+    pub fn set_clock(&mut self, clock: ClockMaker) {
+        self.clock = clock;
+    }
+
+    pub fn is_playing(&self) -> bool {
+        self.playing.is_some()
+    }
+
+    /// Ce que compte la lecture en cours.
+    pub fn stats(&self) -> Option<Stats> {
+        self.playing.as_ref().map(Playback::stats)
+    }
+
+    /// Lance ou arrête la lecture. Au bout de la séquence, elle repart du début.
+    pub fn toggle_play(&mut self, snapshot: &Snapshot) {
+        if self.playing.take().is_some() {
+            return;
+        }
+        let sequence = snapshot.project.main();
+        let end = sequence.duration();
+        if end == Time::ZERO {
+            return;
+        }
+        if self.playhead >= sequence.settings.fps.snap_down(end - Time(1)) {
+            self.playhead = Time::ZERO;
+        }
+        self.start_playing(snapshot, self.playhead);
+    }
+
+    fn start_playing(&mut self, snapshot: &Snapshot, from: Time) {
+        self.playing = None;
+        let job = Job {
+            project: Arc::clone(&snapshot.project),
+            revision: snapshot.revision,
+            sequence_id: snapshot.project.main().id,
+            at: from,
+            preview: self.preview,
+        };
+        let repaint = Arc::clone(&self.repaint);
+        let notify = Box::new(move || {
+            if let Some(ctx) = repaint.lock().ok().and_then(|c| c.clone()) {
+                ctx.request_repaint();
+            }
+        });
+        let (gpu, effects) = (Arc::clone(&self.gpu), Arc::clone(&self.effects));
+        let copy = self.render_state.is_none();
+        self.playing = Some(Playback::start(gpu, effects, job, (self.clock)(from), copy, notify));
+        self.playhead = from;
+        self.played_to = from;
+    }
+
+    /// Pendant la lecture : la tête de lecture suit l'horloge, l'image de
+    /// l'instant est montrée. Vrai si la lecture continue.
+    fn advance(&mut self, ctx: &egui::Context, snapshot: &Snapshot) -> bool {
+        let Some(playing) = &self.playing else { return false };
+        let job = playing.job();
+        let moved = self.playhead != self.played_to;
+        let edited = !Arc::ptr_eq(&job.project, &snapshot.project) || job.revision != snapshot.revision;
+        if moved || edited || job.preview != self.preview {
+            // Repartir du nouvel endroit, ou du même avec le projet modifié.
+            let from = if moved { self.playhead } else { playing.now() };
+            self.start_playing(snapshot, from);
+        }
+        let fps = snapshot.project.main().settings.fps;
+        if let Some(shown) = self.playing.as_mut().and_then(Playback::take) {
+            self.accept(ctx, Outcome::Shown(shown));
+        }
+        let playing = self.playing.as_ref().expect("en cours");
+        if let Some(failure) = playing.failure() {
+            self.failure = Some(failure.to_owned());
+        }
+        if playing.finished() {
+            // La dernière image reste à l'écran.
+            let end = snapshot.project.main().duration();
+            self.playhead = fps.snap_down(end - Time(1)).max(Time::ZERO);
+            self.playing = None;
+            return false;
+        }
+        let now = playing.now();
+        self.playhead = fps.snap_down(now);
+        self.played_to = self.playhead;
+        // Redessiner pour l'image suivante (le fil réveille aussi l'interface).
+        let wait = (playing.next_frame_after(now) - now).as_secs();
+        ctx.request_repaint_after(Duration::from_secs_f64(wait.clamp(0.001, 0.1)));
+        true
+    }
+
     /// Demande l'image de la tête de lecture et prend celles qui sont arrivées.
     pub fn update(&mut self, ctx: &egui::Context, snapshot: &Snapshot) {
         if let Ok(mut repaint) = self.repaint.lock() {
             repaint.get_or_insert_with(|| ctx.clone());
+        }
+        if self.advance(ctx, snapshot) {
+            // Les images fixes demandées avant la lecture ne servent plus.
+            let _ = self.viewer.poll();
+            return;
         }
         let sequence = snapshot.project.main();
         let end = sequence.duration();
@@ -172,6 +279,12 @@ impl ViewerPanel {
                         .weak(),
                 );
                 ui.add_space(12.0);
+                let (icon, key) =
+                    if self.playing.is_some() { (Icon::Pause, "viewer.pause") } else { (Icon::Play, "viewer.play") };
+                if icons::button(ui, icon, &hint(key, Action::PlayPause)).clicked() {
+                    self.toggle_play(snapshot);
+                }
+                ui.add_space(6.0);
                 if icons::button(ui, Icon::Start, &hint("viewer.start", Action::GoToStart)).clicked() {
                     self.playhead = Time::ZERO;
                 }
@@ -183,6 +296,17 @@ impl ViewerPanel {
                 }
                 if icons::button(ui, Icon::End, &hint("viewer.end", Action::GoToEnd)).clicked() {
                     self.playhead = sequence.duration();
+                }
+                if let Some(stats) = self.stats() {
+                    ui.add_space(8.0);
+                    let dropped = stats.skipped + stats.late;
+                    let mut text = format!("{:.1} {}", stats.fps, t("viewer.fps"));
+                    if dropped > 0 {
+                        text += &format!(" · {dropped} {}", t("viewer.dropped"));
+                    }
+                    let detail =
+                        format!("{} {} · {} {}", stats.skipped, t("viewer.skipped"), stats.late, t("viewer.late"));
+                    ui.label(egui::RichText::new(text).monospace().weak()).on_hover_text(detail);
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     egui::ComboBox::from_label(t("viewer.preview")).selected_text(t(self.preview.key())).show_ui(
