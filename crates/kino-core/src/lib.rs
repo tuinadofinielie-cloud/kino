@@ -14,7 +14,7 @@ mod time;
 mod value;
 
 pub use command::{Command, EditError};
-pub use editor::{Editor, UNDO_LIMIT};
+pub use editor::{Editor, History, Step, UNDO_LIMIT, USER};
 pub use format::{LoadError, FORMAT_VERSION};
 pub use model::*;
 pub use props::{PropGroup, PropSpec, BLEND_MODES, CLIP_PROPS};

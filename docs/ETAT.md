@@ -4,7 +4,9 @@ _Mis à jour après chaque commit._
 
 - **Jalon en cours** : 5 (agents dans l'application), plan dans `docs/plans/jalon-5.md`.
   Fait : 5.1 (crate `kino-agent` : le serveur MCP en bibliothèque derrière le trait `Backend`, `FileBackend` ;
-  `kino-mcp` réduit à la boucle stdio ; premiers tests du protocole et du binaire).
+  `kino-mcp` réduit à la boucle stdio ; premiers tests du protocole et du binaire) ; 5.2 (auteur et commandes de
+  chaque étape d'historique, `Editor::apply_batch_as` et `go_to`, `Request::GoTo`, outil `get_history`, fenêtre
+  Historique, Ctrl+H).
 - **Jalon 4** (lecture et export), étiquette `jalon-4`, plan dans `docs/plans/jalon-4.md`.
   Fait : 4.1 (`VideoStream` et `AudioStream` : décodeurs ffmpeg qui restent ouverts, relancés pour aller ailleurs,
   processus tué à la fin) ; 4.2 (mixage d'une séquence, `kino-render::mix_sequence`, son lu par morceaux de 2 s
@@ -35,8 +37,9 @@ _Mis à jour après chaque commit._
   transitions, repères, montage en décalage, copier-coller, chemins relatifs) ; 2b.1 à 2b.7 (espace de couleur,
   `kino-render`, composition, registre d'effets, quatorze effets, `list_effects` et `render_frame`, relecture,
   format 2 figé). Détails et mesures dans `DECISIONS.md`.
-- **Prochaine action** : étape 5.2 : auteur et résumé de chaque étape d'historique (`Editor::apply_batch_as`,
-  `kino-session`), outil `get_history`, panneau Historique dans l'application.
+- **Prochaine action** : étape 5.3 : serveur local dans l'application (`SessionBackend` au-dessus de la session,
+  TCP `127.0.0.1` + jeton `getrandom`, `%LOCALAPPDATA%\Kino\agent.json`, un fil par client), testé avec un faux
+  client TCP.
 - **Points ouverts** :
   - Le workflow `.github/workflows/ci.yml` n'a jamais tourné (pas de dépôt distant).
   - Le code du jalon 1 n'a pas été lancé sous Linux.

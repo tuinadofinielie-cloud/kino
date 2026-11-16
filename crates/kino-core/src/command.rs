@@ -287,6 +287,46 @@ pub enum Command {
     },
 }
 
+impl Command {
+    /// Le nom de la commande, celui du champ `type` en JSON (et de l'outil MCP).
+    pub fn name(&self) -> &'static str {
+        match self {
+            Command::ImportMedia { .. } => "import_media",
+            Command::RelinkMedia { .. } => "relink_media",
+            Command::AddSequence { .. } => "add_sequence",
+            Command::RemoveSequence { .. } => "remove_sequence",
+            Command::SetSequence { .. } => "set_sequence",
+            Command::AddTrack { .. } => "add_track",
+            Command::RemoveTrack { .. } => "remove_track",
+            Command::SetTrackFlags { .. } => "set_track_flags",
+            Command::AddClip { .. } => "add_clip",
+            Command::InsertClip { .. } => "insert_clip",
+            Command::DuplicateClip { .. } => "duplicate_clip",
+            Command::PasteClip { .. } => "paste_clip",
+            Command::RemoveClip { .. } => "remove_clip",
+            Command::RippleDelete { .. } => "ripple_delete",
+            Command::MoveClip { .. } => "move_clip",
+            Command::TrimClip { .. } => "trim_clip",
+            Command::SplitClip { .. } => "split_clip",
+            Command::AddEffect { .. } => "add_effect",
+            Command::RemoveEffect { .. } => "remove_effect",
+            Command::SetParam { .. } => "set_param",
+            Command::SetKeyframe { .. } => "set_keyframe",
+            Command::RemoveKeyframe { .. } => "remove_keyframe",
+            Command::SetClipSpeed { .. } => "set_clip_speed",
+            Command::SetClipProp { .. } => "set_clip_prop",
+            Command::SetClipKeyframe { .. } => "set_clip_keyframe",
+            Command::RemoveClipKeyframe { .. } => "remove_clip_keyframe",
+            Command::LinkClips { .. } => "link_clips",
+            Command::UnlinkClips { .. } => "unlink_clips",
+            Command::AddTransition { .. } => "add_transition",
+            Command::RemoveTransition { .. } => "remove_transition",
+            Command::AddMarker { .. } => "add_marker",
+            Command::RemoveMarker { .. } => "remove_marker",
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct EditError(pub String);
 

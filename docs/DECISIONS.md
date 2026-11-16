@@ -753,3 +753,18 @@ Les plus récentes en bas.
   `apply` ; le mode fichier l'ignore jusqu'à 5.2.
 - **Skills** : plusieurs dossiers possibles, le premier gagne à nom égal (prépare le dossier global de 5.8).
 - `git mv` de `tools.rs` et `effects.rs` : leur historique suit. `CLAUDE.md` pointe le nouveau chemin des outils.
+
+## 2026-11-15 : historique avec auteurs (5.2)
+- **Dans `Editor`** : chaque état de la pile d'annulation emporte son `Step` (auteur, noms des commandes du lot).
+  `apply_batch` = `apply_batch_as(…, USER)` : rien ne change pour les appelants existants. Pas d'écriture dans le
+  fichier du projet : l'historique vit le temps de la session, comme avant.
+- **`Command::name`** : un `match` complet écrit une fois (le compilateur exige une ligne pour chaque nouvelle
+  commande) ; un test vérifie qu'il donne le `type` JSON. Le cœur ne traduit rien : l'application affiche
+  « Ajouter un clip » à partir de `cmd.add_clip` dans `i18n`, le nom brut si la traduction manque.
+- **`go_to(n)`** (un clic dans la fenêtre) annule ou rétablit d'un coup et ne produit qu'un instantané. Au plafond
+  de 200 étapes, rétablir fait tomber la plus ancienne : `go_to` refuse d'aller au-delà plutôt que de boucler.
+- **Auteur** : `user` pour Elix (affiché « Vous »), le `clientInfo.name` du client MCP pour un agent, en bleu.
+  `undo` d'un agent annule la dernière étape quel qu'en soit l'auteur ; sa description lui dit de vérifier
+  `get_history` avant.
+- **Fenêtre plutôt que panneau** : l'historique se consulte de temps en temps ; une fenêtre (Ctrl+H) ne prend pas
+  de place à l'écran le reste du temps.

@@ -5,6 +5,7 @@ pub mod actions;
 pub mod app;
 pub mod audio;
 pub mod export_ui;
+pub mod history_ui;
 pub mod i18n;
 pub mod icons;
 pub mod inspector;

@@ -227,3 +227,33 @@ fn a_session_leaves_alone_a_recovery_it_did_not_write() {
     assert!(!untitled.exists());
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn snapshots_carry_the_history_with_its_authors() {
+    let (mut session, first) = Session::new(Project::new("auteurs"), None, Options::default());
+    assert!(first.history.done.is_empty());
+    session.apply(vec![add_track()]);
+    next(&session);
+    changed(&session);
+    session.apply_as(vec![add_track(), add_track()], "claude-code");
+    next(&session);
+    let snap = changed(&session);
+    let authors: Vec<&str> = snap.history.done.iter().map(|s| s.author.as_str()).collect();
+    assert_eq!(authors, [USER, "claude-code"]);
+    assert_eq!(snap.history.done[1].summary(), "add_track ×2");
+
+    // Aller à une étape : un seul instantané, quel que soit le nombre d'étapes franchies.
+    session.send(Request::GoTo(0));
+    let snap = changed(&session);
+    assert!(snap.project.main().tracks.is_empty());
+    assert_eq!((snap.history.done.len(), snap.history.undone.len()), (0, 2));
+    session.send(Request::GoTo(2));
+    let snap = changed(&session);
+    assert_eq!(snap.project.main().tracks.len(), 3);
+    // Déjà là : rien ne se passe.
+    session.send(Request::GoTo(2));
+    assert!(session.wait(Duration::from_millis(100)).is_none());
+    // Hors de l'historique : refusé.
+    session.send(Request::GoTo(9));
+    assert!(matches!(next(&session), Event::Refused { .. }));
+}

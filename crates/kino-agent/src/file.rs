@@ -2,7 +2,7 @@
 //! modification (l'agent travaille seul, sans application ouverte).
 
 use crate::Backend;
-use kino_core::{Command, Editor, Id, Project};
+use kino_core::{Command, Editor, History, Id, Project};
 use kino_render::{EffectRegistry, Gpu};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -56,8 +56,8 @@ impl Backend for FileBackend {
         Arc::clone(&self.project)
     }
 
-    fn apply(&mut self, commands: Vec<Command>, _author: &str) -> Result<Vec<Id>, String> {
-        let created = self.editor.apply_batch(&commands).map_err(|e| e.to_string())?;
+    fn apply(&mut self, commands: Vec<Command>, author: &str) -> Result<Vec<Id>, String> {
+        let created = self.editor.apply_batch_as(&commands, author).map_err(|e| e.to_string())?;
         self.changed()?;
         Ok(created)
     }
@@ -82,6 +82,10 @@ impl Backend for FileBackend {
 
     fn can_redo(&self) -> bool {
         self.editor.can_redo()
+    }
+
+    fn history(&self) -> History {
+        self.editor.history()
     }
 
     fn effects(&self) -> (Arc<EffectRegistry>, Vec<String>) {

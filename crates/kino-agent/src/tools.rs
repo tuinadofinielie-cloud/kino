@@ -531,6 +531,12 @@ pub fn list() -> Vec<Value> {
         ),
         tool("undo", "Annule la dernière modification.", none.clone(), &[]),
         tool("redo", "Rétablit la dernière modification annulée.", none.clone(), &[]),
+        tool(
+            "get_history",
+            "L'historique des modifications : `done` (faites, la plus ancienne d'abord) et `undone` (annulées,              la prochaine à rétablir d'abord). Chaque étape : `author` (\"user\" pour l'utilisateur, sinon le nom              de l'agent) et `commands` (noms des commandes du lot). `undo` annule la dernière de `done`, quel qu'en              soit l'auteur : vérifie-la avant d'annuler.",
+            none.clone(),
+            &[],
+        ),
         tool("list_skills", "Liste les guides .md du projet (styles de montage, recettes d'effets).", none.clone(), &[]),
         tool("read_skill", "Lit un guide .md.", json!({ "name": { "type": "string" } }), &["name"]),
         tool(

@@ -9,7 +9,7 @@
 //! sur un fichier (le binaire `kino-mcp` seul) ; l'application fournit le sien,
 //! qui passe par la session du projet ouvert.
 
-use kino_core::{Command, Id, MediaKind, Project, Time};
+use kino_core::{Command, History, Id, MediaKind, Project, Step, Time};
 use kino_render::{EffectRegistry, Gpu, MediaFrames};
 use serde_json::{json, Value};
 use std::io::{BufRead, Write};
@@ -41,6 +41,8 @@ pub trait Backend {
     fn redo(&mut self) -> Result<(), String>;
     fn can_undo(&self) -> bool;
     fn can_redo(&self) -> bool;
+    /// Les étapes faites et annulées, avec leurs auteurs.
+    fn history(&self) -> History;
     /// Le registre des effets, et ce qui n'a pas pu y entrer.
     fn effects(&self) -> (Arc<EffectRegistry>, Vec<String>);
     /// Dossiers des skills, du plus prioritaire au moins prioritaire.
@@ -140,6 +142,13 @@ impl<B: Backend> Server<B> {
                 }))
             }
             "undo" => self.backend.undo().map(|_| json!({ "ok": true })),
+            "get_history" => {
+                let history = self.backend.history();
+                let steps = |steps: &[Step]| -> Vec<Value> {
+                    steps.iter().map(|s| json!({ "author": s.author, "commands": s.commands })).collect()
+                };
+                Ok(json!({ "done": steps(&history.done), "undone": steps(&history.undone) }))
+            }
             "redo" => self.backend.redo().map(|_| json!({ "ok": true })),
             "batch" => {
                 let items = args.get("commands").and_then(Value::as_array).ok_or("`commands` (tableau) requis")?;

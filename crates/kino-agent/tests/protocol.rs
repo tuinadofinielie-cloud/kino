@@ -192,3 +192,26 @@ fn render_frame_writes_a_png_of_the_sequence() {
         .contains(".png"));
     assert!(call(&mut s, "render_frame", json!({ "time": -1.0 })).unwrap_err().contains("positif"));
 }
+
+#[test]
+fn the_history_names_the_agent_that_made_each_step() {
+    let dir = dir("historique");
+    let mut s = server(&dir);
+    request(&mut s, 1, "initialize", json!({ "clientInfo": { "name": "codex" } }));
+    call(&mut s, "add_track", json!({ "kind": "video" })).unwrap();
+    call(
+        &mut s,
+        "batch",
+        json!({ "commands": [ { "type": "add_track", "kind": "video" }, { "type": "add_track", "kind": "audio" } ] }),
+    )
+    .unwrap();
+    call(&mut s, "undo", json!({})).unwrap();
+    let history = call(&mut s, "get_history", json!({})).unwrap();
+    assert_eq!(
+        history,
+        json!({
+            "done": [ { "author": "codex", "commands": ["add_track"] } ],
+            "undone": [ { "author": "codex", "commands": ["add_track", "add_track"] } ],
+        })
+    );
+}

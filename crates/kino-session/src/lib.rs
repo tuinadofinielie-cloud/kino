@@ -11,7 +11,7 @@
 //! ne retire que le fichier de récupération qu'elle a écrit ou repris : ouvrir
 //! un autre projet n'efface jamais la copie laissée par un plantage.
 
-use kino_core::{Command, Editor, Id, Project};
+use kino_core::{Command, Editor, History, Id, Project, USER};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
@@ -31,6 +31,8 @@ pub struct Snapshot {
     pub dirty: bool,
     /// Fichier du projet ; `None` tant qu'il n'a jamais été enregistré.
     pub path: Option<PathBuf>,
+    /// Les étapes faites et annulées, avec leur auteur.
+    pub history: Arc<History>,
 }
 
 /// Ce qu'on demande au propriétaire de l'`Editor`.
@@ -41,9 +43,13 @@ pub enum Request {
     Apply {
         commands: Vec<Command>,
         tag: u64,
+        /// [`USER`] pour l'utilisateur, sinon le nom de l'agent.
+        author: String,
     },
     Undo,
     Redo,
+    /// Annule ou rétablit jusqu'à ce que ce nombre d'étapes soient faites.
+    GoTo(usize),
     /// Enregistre là où le projet a été ouvert ou enregistré la dernière fois.
     Save,
     /// Enregistre ailleurs ; ce fichier devient celui du projet.
@@ -181,9 +187,14 @@ impl Session {
     /// Envoie des commandes ; renvoie l'étiquette qui reviendra dans
     /// `Applied` ou `Refused`.
     pub fn apply(&mut self, commands: Vec<Command>) -> u64 {
+        self.apply_as(commands, USER)
+    }
+
+    /// Comme [`Session::apply`], au nom de `author` (un agent).
+    pub fn apply_as(&mut self, commands: Vec<Command>, author: &str) -> u64 {
         let tag = self.next_tag;
         self.next_tag += 1;
-        self.send(Request::Apply { commands, tag });
+        self.send(Request::Apply { commands, tag, author: author.to_owned() });
         tag
     }
 
@@ -261,6 +272,7 @@ impl Owner {
             can_redo: self.editor.can_redo(),
             dirty: self.dirty(),
             path: self.path.clone(),
+            history: Arc::new(self.editor.history()),
         }
     }
 
@@ -280,7 +292,7 @@ impl Owner {
 
     fn handle(&mut self, request: Request) {
         let events = match request {
-            Request::Apply { commands, tag } => match self.editor.apply_batch(&commands) {
+            Request::Apply { commands, tag, author } => match self.editor.apply_batch_as(&commands, &author) {
                 Ok(created) => vec![Event::Applied { tag, created }, self.changed()],
                 Err(e) => vec![Event::Refused { tag, message: e.to_string() }],
             },
@@ -292,6 +304,16 @@ impl Owner {
                 } else {
                     let what = if undo { "rien à annuler" } else { "rien à rétablir" };
                     vec![Event::Refused { tag: 0, message: what.into() }]
+                }
+            }
+            Request::GoTo(done) => {
+                let before = self.editor.history().done.len();
+                if done == before {
+                    vec![]
+                } else if self.editor.go_to(done) {
+                    vec![self.changed()]
+                } else {
+                    vec![Event::Refused { tag: 0, message: format!("étape {done} hors de l'historique") }]
                 }
             }
             Request::Save => match self.path.clone() {

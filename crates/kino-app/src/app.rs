@@ -46,6 +46,7 @@ pub struct KinoApp {
     keymap: Keymap,
     palette: Palette,
     shortcuts: ShortcutsWindow,
+    history: crate::history_ui::HistoryWindow,
     /// Les réglages lus au démarrage, et leur fichier (aucun dans les tests :
     /// rien n'est alors écrit).
     settings: Settings,
@@ -112,6 +113,7 @@ impl KinoApp {
             keymap: Keymap::default(),
             palette: Palette::default(),
             shortcuts: ShortcutsWindow::default(),
+            history: Default::default(),
             settings: Settings::default(),
             settings_path: None,
             message: None,
@@ -171,6 +173,10 @@ impl KinoApp {
 
     pub fn palette(&self) -> &Palette {
         &self.palette
+    }
+
+    pub fn history_window_mut(&mut self) -> &mut crate::history_ui::HistoryWindow {
+        &mut self.history
     }
 
     pub fn shortcuts_window(&self) -> &ShortcutsWindow {
@@ -268,6 +274,11 @@ impl KinoApp {
         self.session.apply(commands)
     }
 
+    /// Comme [`KinoApp::apply`], au nom d'un agent (son nom dans l'historique).
+    pub fn apply_as(&mut self, commands: Vec<kino_core::Command>, author: &str) -> u64 {
+        self.session.apply_as(commands, author)
+    }
+
     /// Une image de l'interface.
     pub fn show(&mut self, ui: &mut egui::Ui) {
         self.receive(ui.ctx());
@@ -332,6 +343,9 @@ impl KinoApp {
             if let Some(action) = self.palette.show(&ctx, self.lang, &self.keymap, |a| enabled.contains(&a)) {
                 self.run(action, &ctx);
             }
+        }
+        if let Some(done) = self.history.show(&ctx, self.lang, &self.snapshot) {
+            self.session.send(kino_session::Request::GoTo(done));
         }
         let (gpu, effects) = (Arc::clone(&self.gpu_handle), Arc::clone(&self.effects));
         if let Some(message) = self.export.show(&ctx, self.lang, &self.snapshot, &gpu, &effects) {
@@ -409,6 +423,7 @@ impl KinoApp {
         match action {
             Action::Palette => self.palette.toggle(),
             Action::Shortcuts => self.shortcuts.open = true,
+            Action::History => self.history.open = true,
             Action::New => self.request(Next::New, ctx),
             Action::Open => self.request(Next::OpenDialog, ctx),
             Action::Save => self.save(),
@@ -496,7 +511,14 @@ impl KinoApp {
             ),
             (
                 "menu.view",
-                &[Action::Palette, Action::Shortcuts, Action::ZoomFit, Action::ToggleProxies, Action::ToggleLang],
+                &[
+                    Action::Palette,
+                    Action::Shortcuts,
+                    Action::History,
+                    Action::ZoomFit,
+                    Action::ToggleProxies,
+                    Action::ToggleLang,
+                ],
             ),
         ];
         let mut chosen = None;
