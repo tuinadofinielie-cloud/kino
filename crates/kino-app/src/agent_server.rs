@@ -248,6 +248,11 @@ impl AgentServer {
         std::fs::rename(&partial, path).map_err(|e| format!("{} : {e}", path.display()))
     }
 
+    /// Le fichier `agent.json` de ce serveur (aucun dans les tests qui n'en veulent pas).
+    pub fn info_path(&self) -> Option<&std::path::Path> {
+        self.info_path.as_deref()
+    }
+
     pub fn port(&self) -> u16 {
         self.addr.port()
     }

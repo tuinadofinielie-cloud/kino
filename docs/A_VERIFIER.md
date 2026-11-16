@@ -133,3 +133,13 @@ Mesuré : 100 % des images en 1080p, avec ou sans proxy (`docs/MESURES.md`). À 
 2. Le compteur d'images par seconde reste à la cadence de la vidéo ; « sautées » reste à 0 ou presque.
 3. Une vidéo 4K : sans proxy, elle saccade (attendu) ; avec Affichage → Lire dans les proxys, elle est fluide une fois
    le proxy fait.
+
+## Le terminal intégré avec un vrai agent (jalon 5, étape 5.6)
+Vérifié avec cmd (sortie, saisie, couleurs, Ctrl+Z envoyé au programme, Ctrl+T pour revenir) ; pas avec l'interface
+plein écran d'un agent, que seul l'œil peut juger.
+1. Lancer `kino.exe`, ouvrir un projet enregistré, Ctrl+T (ou l'onglet Terminal).
+2. Choisir « Claude Code » (ou Codex, Gemini CLI s'ils sont installés) puis « Lancer ».
+3. Juger : les couleurs, les cadres et les menus de l'agent s'affichent-ils bien ? Le curseur est-il au bon endroit ?
+   Les flèches, Entrée, Échap, Ctrl+C et le collage (Ctrl+V) font-ils ce qu'on attend ?
+4. Agrandir ou réduire le panneau : le texte se remet-il en place ?
+5. Noter ce qui s'affiche mal (une capture aide) : `vt100` peut être remplacé par `alacritty_terminal` s'il ne suffit pas.

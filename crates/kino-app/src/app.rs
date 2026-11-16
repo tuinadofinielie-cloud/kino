@@ -27,6 +27,23 @@ use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::Arc;
 
+/// Les onglets du panneau du bas, à la taille d'un titre.
+fn bottom_tabs(ui: &mut egui::Ui, lang: Lang, bottom: &mut Bottom) {
+    for (tab, key) in [(Bottom::Timeline, "panel.timeline"), (Bottom::Terminal, "bottom.terminal")] {
+        let text = egui::RichText::new(i18n::text(lang, key)).heading();
+        if ui.selectable_label(*bottom == tab, text).clicked() {
+            *bottom = tab;
+        }
+    }
+}
+
+/// Le panneau du bas : la timeline ou le terminal.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Bottom {
+    Timeline,
+    Terminal,
+}
+
 pub struct KinoApp {
     session: Session,
     snapshot: Snapshot,
@@ -47,6 +64,9 @@ pub struct KinoApp {
     palette: Palette,
     shortcuts: ShortcutsWindow,
     history: crate::history_ui::HistoryWindow,
+    terminal: crate::terminal_ui::TerminalPanel,
+    /// Ce que montre le panneau du bas.
+    bottom: Bottom,
     /// Le serveur local des agents (aucun dans les tests qui ne le demandent pas).
     agent: Option<crate::agent_server::AgentServer>,
     /// Les réglages lus au démarrage, et leur fichier (aucun dans les tests :
@@ -116,6 +136,8 @@ impl KinoApp {
             palette: Palette::default(),
             shortcuts: ShortcutsWindow::default(),
             history: Default::default(),
+            terminal: Default::default(),
+            bottom: Bottom::Timeline,
             agent: None,
             settings: Settings::default(),
             settings_path: None,
@@ -178,6 +200,47 @@ impl KinoApp {
         &self.palette
     }
 
+    pub fn terminal_panel(&self) -> &crate::terminal_ui::TerminalPanel {
+        &self.terminal
+    }
+
+    pub fn terminal_panel_mut(&mut self) -> &mut crate::terminal_ui::TerminalPanel {
+        &mut self.terminal
+    }
+
+    pub fn bottom(&self) -> Bottom {
+        self.bottom
+    }
+
+    /// Change le panneau du bas : le terminal prend la main en arrivant et la rend en partant.
+    pub fn set_bottom(&mut self, bottom: Bottom, ctx: &egui::Context) {
+        if bottom == self.bottom {
+            return;
+        }
+        match bottom {
+            Bottom::Terminal => self.terminal.want_focus = true,
+            Bottom::Timeline => self.terminal.blur(ctx),
+        }
+        self.bottom = bottom;
+    }
+
+    /// Où et comment lancer un programme du terminal : dans le dossier du
+    /// projet (sinon le dossier personnel), avec `KINO_AGENT` pour se brancher.
+    pub fn terminal_launch(&self, ctx: &egui::Context) -> crate::terminal_ui::Launch {
+        let cwd = self
+            .snapshot
+            .path
+            .as_ref()
+            .and_then(|p| p.parent().map(PathBuf::from))
+            .or_else(|| std::env::var_os("USERPROFILE").map(PathBuf::from));
+        let mut env = Vec::new();
+        if let Some(info) = self.agent.as_ref().and_then(|a| a.info_path()) {
+            env.push((kino_agent::local::ENV.to_string(), info.display().to_string()));
+        }
+        let ctx = ctx.clone();
+        crate::terminal_ui::Launch { cwd, env, notify: Arc::new(move || ctx.request_repaint()) }
+    }
+
     pub fn history_window_mut(&mut self) -> &mut crate::history_ui::HistoryWindow {
         &mut self.history
     }
@@ -204,6 +267,9 @@ impl KinoApp {
         }
         self.keymap = keymap;
         self.proxies.set_enabled(settings.proxies);
+        if !settings.terminal_programs.is_empty() {
+            self.terminal.programs = settings.terminal_programs.clone();
+        }
         self.settings = settings;
         self.settings_path = Some(path);
         self
@@ -307,6 +373,11 @@ impl KinoApp {
     pub fn show(&mut self, ui: &mut egui::Ui) {
         self.receive(ui.ctx());
         self.receive_picks(ui.ctx());
+        // Le terminal prend son clavier avant les raccourcis de Kino.
+        if self.bottom == Bottom::Terminal {
+            let reserved = self.keymap.shortcuts(Action::Terminal).to_vec();
+            self.terminal.take_input(ui.ctx(), &reserved);
+        }
         self.keyboard(ui.ctx());
         self.handle_close(ui.ctx());
         if let Ok(mut repaint) = self.proxy_repaint.lock() {
@@ -323,6 +394,15 @@ impl KinoApp {
         egui::Panel::top("menus").show(ui, |ui| self.menus(ui));
         egui::Panel::bottom("etat").show(ui, |ui| self.status(ui));
         egui::Panel::bottom("timeline").resizable(true).default_size(290.0).size_range(120.0..=600.0).show(ui, |ui| {
+            let lang = self.lang;
+            let mut bottom = self.bottom;
+            if bottom == Bottom::Terminal {
+                ui.horizontal(|ui| bottom_tabs(ui, lang, &mut bottom));
+                let launch = self.terminal_launch(ui.ctx());
+                self.terminal.show(ui, self.lang, || launch);
+                self.set_bottom(bottom, ui.ctx());
+                return;
+            }
             let before = self.viewer.playhead;
             let out = self.timeline.show(
                 ui,
@@ -331,7 +411,9 @@ impl KinoApp {
                 &self.library,
                 &self.keymap,
                 &mut self.viewer.playhead,
+                &mut |ui| bottom_tabs(ui, lang, &mut bottom),
             );
+            self.set_bottom(bottom, ui.ctx());
             for commands in out.batches {
                 self.session.apply(commands);
             }
@@ -471,6 +553,10 @@ impl KinoApp {
             Action::Palette => self.palette.toggle(),
             Action::Shortcuts => self.shortcuts.open = true,
             Action::History => self.history.open = true,
+            Action::Terminal => {
+                let next = if self.bottom == Bottom::Terminal { Bottom::Timeline } else { Bottom::Terminal };
+                self.set_bottom(next, ctx);
+            }
             Action::New => self.request(Next::New, ctx),
             Action::Open => self.request(Next::OpenDialog, ctx),
             Action::Save => self.save(),
@@ -562,6 +648,7 @@ impl KinoApp {
                     Action::Palette,
                     Action::Shortcuts,
                     Action::History,
+                    Action::Terminal,
                     Action::ZoomFit,
                     Action::ToggleProxies,
                     Action::ToggleLang,

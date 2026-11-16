@@ -20,6 +20,9 @@ pub struct Settings {
     /// Lire les vidéos dans leurs proxys (fabriqués en fond).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub proxies: bool,
+    /// Programmes proposés dans le terminal (vide : ceux par défaut).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub terminal_programs: Vec<crate::terminal::Program>,
     /// Les champs que cette version ne connaît pas, gardés tels quels.
     #[serde(flatten)]
     pub other: BTreeMap<String, serde_json::Value>,

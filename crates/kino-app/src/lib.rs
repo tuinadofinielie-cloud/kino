@@ -18,6 +18,8 @@ pub mod playback;
 pub mod proxies;
 pub mod settings;
 pub mod shortcuts_ui;
+pub mod terminal;
+pub mod terminal_ui;
 pub mod theme;
 pub mod timeline;
 pub mod timeline_edit;

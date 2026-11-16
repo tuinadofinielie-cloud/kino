@@ -43,6 +43,7 @@ actions! {
     Palette = "palette", ["Ctrl+K"], true;
     Shortcuts = "shortcuts", [], false;
     History = "history", ["Ctrl+H"], false;
+    Terminal = "terminal", ["Ctrl+T"], true;
     New = "new", ["Ctrl+N"], false;
     Open = "open", ["Ctrl+O"], false;
     Save = "save", ["Ctrl+S"], true;
@@ -90,6 +91,7 @@ impl Action {
             Action::Palette => "action.palette",
             Action::Shortcuts => "action.shortcuts",
             Action::History => "action.history",
+            Action::Terminal => "action.terminal",
             Action::New => "action.new",
             Action::Open => "action.open",
             Action::Save => "action.save",

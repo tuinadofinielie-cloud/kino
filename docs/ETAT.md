@@ -11,7 +11,9 @@ _Mis à jour après chaque commit._
   `agent.json` et fait la poignée de main, mode application ou autonome selon le projet demandé, `--standalone`,
   `--agent-file` ; test de bout en bout : application de test, vrai `kino-mcp`, client MCP en stdio, Ctrl+Z) ; 5.5 (outils pour voir : `timeline_summary`, `contact_sheet`, et dans
   l'application `get_playhead` / `set_playhead`, `get_selection` / `select_clips`, publiés par l'interface à chaque
-  image ; en mode autonome, ces quatre-là répondent « seulement dans l'application »).
+  image ; en mode autonome, ces quatre-là répondent « seulement dans l'application ») ; 5.6 (terminal intégré :
+  `terminal.rs` avec `portable-pty` et `vt100`, `terminal_ui.rs`, onglets Timeline / Terminal, Ctrl+T, clavier pris
+  par le programme sauf Ctrl+T, `KINO_AGENT` passé au programme, programmes dans `settings.json`).
 - **Jalon 4** (lecture et export), étiquette `jalon-4`, plan dans `docs/plans/jalon-4.md`.
   Fait : 4.1 (`VideoStream` et `AudioStream` : décodeurs ffmpeg qui restent ouverts, relancés pour aller ailleurs,
   processus tué à la fin) ; 4.2 (mixage d'une séquence, `kino-render::mix_sequence`, son lu par morceaux de 2 s
@@ -42,9 +44,12 @@ _Mis à jour après chaque commit._
   transitions, repères, montage en décalage, copier-coller, chemins relatifs) ; 2b.1 à 2b.7 (espace de couleur,
   `kino-render`, composition, registre d'effets, quatorze effets, `list_effects` et `render_frame`, relecture,
   format 2 figé). Détails et mesures dans `DECISIONS.md`.
-- **Prochaine action** : étape 5.6 : terminal intégré (`portable-pty` + `vt100`, panneau à côté de la timeline,
-  clavier, couleurs, défilement, programmes proposés, `KINO_AGENT` passé au programme).
+- **Prochaine action** : étape 5.7 : « Brancher Kino » (configuration MCP proposée pour Claude Code, Codex,
+  Gemini CLI, écrite après confirmation, avec le chemin de `kino-mcp.exe`).
 - **Points ouverts** :
+  - Disque C: presque plein le 2026-11-16 (0 Mo libre, puis 4 Go après avoir vidé `target/debug/incremental`
+    avec l'accord d'Elix). Les compilations se font désormais avec `CARGO_INCREMENTAL=0`. Si la place manque encore :
+    demander avant un `cargo clean` (44 Go de `target`).
   - Le workflow `.github/workflows/ci.yml` n'a jamais tourné (pas de dépôt distant).
   - Le code du jalon 1 n'a pas été lancé sous Linux.
   - Les tests de `kino-render` n'ont tourné que sous Windows (Quadro en Vulkan, et WARP) ; le workflow prévoit

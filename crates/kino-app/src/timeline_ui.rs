@@ -158,6 +158,7 @@ impl TimelinePanel {
         self.gesture.is_some()
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn show(
         &mut self,
         ui: &mut egui::Ui,
@@ -166,6 +167,7 @@ impl TimelinePanel {
         library: &LibraryPanel,
         keymap: &Keymap,
         playhead: &mut Time,
+        tabs: &mut dyn FnMut(&mut egui::Ui),
     ) -> TimelineOutput {
         let t = |key| i18n::text(lang, key);
         let hint = |key, action| keymap.hint(lang, key, action);
@@ -176,7 +178,8 @@ impl TimelinePanel {
         self.selection.retain(|id| edit::locate(sequence, *id).is_some());
 
         ui.horizontal(|ui| {
-            ui.heading(t("panel.timeline"));
+            // Les onglets du panneau du bas (Timeline, Terminal) tiennent lieu de titre.
+            tabs(ui);
             ui.label(egui::RichText::new(&sequence.name).weak());
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui.button(t("timeline.fit")).on_hover_text(hint("timeline.fit_hint", Action::ZoomFit)).clicked() {

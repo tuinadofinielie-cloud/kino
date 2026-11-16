@@ -829,3 +829,25 @@ Les plus récentes en bas.
   (ouverte au premier rendu, gardée ensuite), comme l'application qui partage déjà la sienne. Résultat : 0 sur 40.
   Préféré à un verrou dans les tests, qui cachait le problème au lieu de l'enlever.
 - **Retour arrière** : `FileBackend::gpu` ouvre de nouveau `Gpu::new()` à chaque serveur.
+
+## 2026-11-16 : le terminal intégré (5.6)
+- **`portable-pty` 0.9 (ConPTY) + `vt100` 0.18**, comme prévu au plan ; toutes les dépendances indirectes sont sous
+  MIT, Apache-2.0 ou BSD. Un fil lit la sortie et la passe à `vt100` (5 000 lignes d'historique) ; un autre attend la
+  fin du programme (sous Windows, la sortie ne se ferme pas toujours à sa fin). Le terminal répond lui-même à la
+  demande de position du curseur (`ESC[6n`), que ConPTY et beaucoup de programmes envoient au démarrage.
+- **Dessin** : une `LayoutJob` par ligne en police à chasse fixe, fonds par cellule, palette proche du terminal de
+  Windows, 256 couleurs et RVB, curseur plein quand le panneau a la main.
+- **Clavier** : quand le terminal a la main, ses événements sont retirés de l'image avant le reste de l'interface :
+  aucun raccourci de Kino ne part, sauf Ctrl+T (action globale, réservée) pour revenir à la timeline. egui change
+  Ctrl+C et Ctrl+X en copier / couper : ils redeviennent 0x03 et 0x18. Ctrl+lettre est reconnu avec `ctrl` ou
+  `command` (hors macOS). Changer d'onglet donne ou retire la main au terminal.
+- **Onglets Timeline / Terminal** à la place du titre de la timeline (pas de ligne en plus). Le terminal demande au
+  moins 220 px : sans cela, le panneau du bas restait à sa hauteur minimale et le programme démarrait sur 2 lignes.
+- **Programme lancé** dans le dossier du projet (sinon le dossier personnel), avec `KINO_AGENT` (chemin d'`agent.json`)
+  et `TERM=xterm-256color`. Liste modifiable dans `settings.json` (`terminal_programs`), vide = PowerShell, Claude
+  Code, Codex, Gemini CLI.
+- **Tests** : un vrai `cmd.exe` dans le pseudo-terminal (sortie, saisie, `KINO_AGENT`, taille, fin, programme
+  absent), le dessin des couleurs en image de référence, et dans l'application : clic, saisie, Ctrl+Z qui va au
+  programme sans rien annuler, Ctrl+T, puis Ctrl+Z qui annule de nouveau. Pour cmd, Ctrl+Z marque la fin de la saisie :
+  le test efface la ligne avec Échap avant de taper.
+- **Retour arrière** : retirer l'onglet Terminal et l'action ; les deux modules sont indépendants du reste.
