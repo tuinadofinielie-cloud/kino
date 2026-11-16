@@ -2,6 +2,7 @@
 //! projet tenu par `kino-session`.
 
 pub mod actions;
+pub mod agent_server;
 pub mod app;
 pub mod audio;
 pub mod export_ui;

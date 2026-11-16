@@ -768,3 +768,22 @@ Les plus récentes en bas.
   `get_history` avant.
 - **Fenêtre plutôt que panneau** : l'historique se consulte de temps en temps ; une fenêtre (Ctrl+H) ne prend pas
   de place à l'écran le reste du temps.
+
+## 2026-11-16 : le serveur local dans l'application (5.3)
+- **Une poignée sur la session** (`Session::handle`) : le canal des requêtes plus le dernier instantané, partagé
+  sous un verrou que le fil du projet met à jour. Un agent lit le projet sans attendre l'interface, et ses
+  modifications (`Request::Call`) attendent leur réponse sur un canal à elles. L'instantané part avant la
+  réponse : l'agent qui relit aussitôt voit son changement. L'interface reçoit les mêmes `Changed` que pour ses
+  gestes : rien de spécial à afficher. Comme des poignées gardent le canal ouvert, la fermeture d'une session
+  envoie `Request::Close` au lieu de compter sur la fin du canal.
+- **TCP sur `127.0.0.1`, port choisi par le système, jeton de 32 octets (`getrandom`)**, écrits dans
+  `agent.json` du dossier local de l'utilisateur (écrit à côté puis renommé ; retiré à la fermeture s'il est
+  encore le nôtre). Alternative : un tube nommé Windows, plus fermé mais propre à Windows et sans
+  bibliothèque standard ; le jeton suffit à écarter les autres programmes de la machine qui ne lisent pas les
+  fichiers de l'utilisateur. Comparaison du jeton en temps constant ; 10 s pour l'envoyer.
+- **Un fil par client**, chacun avec son `Server` (son auteur). Arrêt : sous Windows, `shutdown` d'une copie du
+  socket ne réveille pas une lecture bloquée ; chaque client lit donc par attentes de 200 ms et regarde le
+  drapeau d'arrêt entre deux. Garder une copie du socket empêchait aussi le client refusé de voir la fermeture.
+- **Changement de projet** : `KinoApp::replace` donne au serveur la poignée de la nouvelle session ; les clients
+  connectés continuent sur le nouveau projet.
+- **Retour arrière** : retirer `.with_agent_server(...)` dans `main.rs` ; le reste est inerte sans lui.

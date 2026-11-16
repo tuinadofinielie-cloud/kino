@@ -180,6 +180,9 @@ impl KinoApp {
     fn replace(&mut self, session: Session, snapshot: Snapshot) {
         self.session = session;
         self.snapshot = snapshot;
+        if let Some(agent) = &self.agent {
+            agent.set_session(self.session.handle());
+        }
         self.timeline = TimelinePanel::default();
         self.inspector = InspectorPanel::new(Arc::clone(&self.effects));
         self.viewer.playhead = Time::ZERO;

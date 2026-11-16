@@ -15,7 +15,7 @@ use kino_core::{Command, Editor, History, Id, Project, USER};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
@@ -54,6 +54,49 @@ pub enum Request {
     Save,
     /// Enregistre ailleurs ; ce fichier devient celui du projet.
     SaveAs(PathBuf),
+    /// Une demande d'un autre fil (un agent), qui attend sa réponse sur `reply`.
+    /// L'interface reçoit l'instantané comme pour ses propres gestes.
+    Call {
+        call: Call,
+        reply: Sender<Result<Vec<Id>, String>>,
+    },
+    /// Arrête le fil (fermeture de la session ; des poignées peuvent encore exister).
+    Close,
+}
+
+/// Ce qu'une poignée peut demander.
+#[derive(Debug)]
+pub enum Call {
+    Apply { commands: Vec<Command>, author: String },
+    Undo,
+    Redo,
+}
+
+/// Une poignée sur la session, pour un autre fil (le serveur des agents) : lire
+/// le projet tel qu'il est, et modifier en attendant la réponse. Elle ne garde
+/// pas la session ouverte : une fois celle-ci fermée, ses demandes échouent.
+#[derive(Clone)]
+pub struct Handle {
+    requests: Sender<Request>,
+    latest: Arc<Mutex<Snapshot>>,
+}
+
+impl Handle {
+    /// Le dernier instantané (après la dernière modification, d'où qu'elle vienne).
+    pub fn snapshot(&self) -> Snapshot {
+        self.latest.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    /// Envoie la demande et attend la réponse (au plus `timeout`).
+    pub fn call(&self, call: Call, timeout: Duration) -> Result<Vec<Id>, String> {
+        let (reply, answer) = mpsc::channel();
+        self.requests.send(Request::Call { call, reply }).map_err(|_| "le projet a été fermé".to_string())?;
+        match answer.recv_timeout(timeout) {
+            Ok(result) => result,
+            Err(RecvTimeoutError::Timeout) => Err("le projet ne répond pas".into()),
+            Err(RecvTimeoutError::Disconnected) => Err("le projet a été fermé".into()),
+        }
+    }
 }
 
 /// Ce que le propriétaire répond.
@@ -121,9 +164,16 @@ pub struct Session {
     events: Receiver<Event>,
     thread: Option<JoinHandle<()>>,
     next_tag: u64,
+    latest: Arc<Mutex<Snapshot>>,
 }
 
 impl Session {
+    /// Une poignée pour un autre fil (voir [`Handle`]).
+    pub fn handle(&self) -> Option<Handle> {
+        let requests = self.requests.clone()?;
+        Some(Handle { requests, latest: Arc::clone(&self.latest) })
+    }
+
     /// Ouvre un projet existant.
     pub fn open(path: &Path, options: Options) -> io::Result<(Session, Snapshot)> {
         let editor = Editor::load(path)?;
@@ -156,6 +206,15 @@ impl Session {
     fn start(editor: Editor, path: Option<PathBuf>, recovered: bool, options: Options) -> (Session, Snapshot) {
         let (req_tx, req_rx) = mpsc::channel();
         let (ev_tx, ev_rx) = mpsc::channel();
+        let latest = Arc::new(Mutex::new(Snapshot {
+            project: Arc::new(Project::new("")),
+            revision: 0,
+            can_undo: false,
+            can_redo: false,
+            dirty: false,
+            path: None,
+            history: Arc::default(),
+        }));
         let mut owner = Owner {
             editor,
             path,
@@ -166,13 +225,15 @@ impl Session {
             last_autosave: Instant::now(),
             events: ev_tx,
             options,
+            latest: Arc::clone(&latest),
         };
         let first = owner.snapshot();
+        *latest.lock().unwrap_or_else(|e| e.into_inner()) = first.clone();
         let thread = std::thread::Builder::new()
             .name("kino-session".into())
             .spawn(move || owner.run(req_rx))
             .expect("impossible de lancer le fil du projet");
-        (Session { requests: Some(req_tx), events: ev_rx, thread: Some(thread), next_tag: 1 }, first)
+        (Session { requests: Some(req_tx), events: ev_rx, thread: Some(thread), next_tag: 1, latest }, first)
     }
 
     /// Envoie une requête, sans attendre.
@@ -215,7 +276,10 @@ impl Session {
     }
 
     fn shutdown(&mut self) {
-        self.requests = None;
+        // Des poignées gardent le canal ouvert : on demande l'arrêt.
+        if let Some(requests) = self.requests.take() {
+            let _ = requests.send(Request::Close);
+        }
         if let Some(thread) = self.thread.take() {
             let _ = thread.join();
         }
@@ -242,12 +306,15 @@ struct Owner {
     last_autosave: Instant,
     events: Sender<Event>,
     options: Options,
+    /// Le dernier instantané, lu par les poignées.
+    latest: Arc<Mutex<Snapshot>>,
 }
 
 impl Owner {
     fn run(&mut self, requests: Receiver<Request>) {
         loop {
             match requests.recv_timeout(self.options.autosave_every) {
+                Ok(Request::Close) => break,
                 Ok(request) => self.handle(request),
                 Err(RecvTimeoutError::Timeout) => {}
                 Err(RecvTimeoutError::Disconnected) => break,
@@ -277,6 +344,11 @@ impl Owner {
     }
 
     fn emit(&self, events: Vec<Event>) {
+        for event in &events {
+            if let Event::Changed(snapshot) = event {
+                *self.latest.lock().unwrap_or_else(|e| e.into_inner()) = snapshot.clone();
+            }
+        }
         for event in events {
             let _ = self.events.send(event);
         }
@@ -321,6 +393,27 @@ impl Owner {
                 None => vec![Event::SaveFailed { message: "choisir où enregistrer le projet".into() }],
             },
             Request::SaveAs(path) => self.save(path),
+            Request::Call { call, reply } => {
+                let (result, events) = match call {
+                    Call::Apply { commands, author } => match self.editor.apply_batch_as(&commands, &author) {
+                        Ok(created) => (Ok(created), vec![self.changed()]),
+                        Err(e) => (Err(e.to_string()), vec![]),
+                    },
+                    Call::Undo | Call::Redo => {
+                        let undo = matches!(call, Call::Undo);
+                        if if undo { self.editor.undo() } else { self.editor.redo() } {
+                            (Ok(vec![]), vec![self.changed()])
+                        } else {
+                            (Err(if undo { "rien à annuler" } else { "rien à rétablir" }.to_string()), vec![])
+                        }
+                    }
+                };
+                // L'instantané d'abord : quand l'appelant lit la réponse, le projet est à jour.
+                self.emit(events);
+                let _ = reply.send(result);
+                return;
+            }
+            Request::Close => return,
         };
         self.emit(events);
     }

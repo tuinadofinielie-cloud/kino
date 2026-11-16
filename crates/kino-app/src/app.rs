@@ -47,6 +47,8 @@ pub struct KinoApp {
     palette: Palette,
     shortcuts: ShortcutsWindow,
     history: crate::history_ui::HistoryWindow,
+    /// Le serveur local des agents (aucun dans les tests qui ne le demandent pas).
+    agent: Option<crate::agent_server::AgentServer>,
     /// Les réglages lus au démarrage, et leur fichier (aucun dans les tests :
     /// rien n'est alors écrit).
     settings: Settings,
@@ -114,6 +116,7 @@ impl KinoApp {
             palette: Palette::default(),
             shortcuts: ShortcutsWindow::default(),
             history: Default::default(),
+            agent: None,
             settings: Settings::default(),
             settings_path: None,
             message: None,
@@ -225,6 +228,27 @@ impl KinoApp {
     pub fn with_proxy_cache(mut self, dir: PathBuf) -> KinoApp {
         self.proxies.set_dir(Some(dir));
         self
+    }
+
+    /// Ouvre le serveur local des agents sur le projet ouvert ; son port et son
+    /// jeton vont dans `info_path` (rien d'écrit sans chemin). Un échec est
+    /// journalisé : l'application marche sans.
+    pub fn with_agent_server(mut self, info_path: Option<PathBuf>) -> KinoApp {
+        match crate::agent_server::AgentServer::start(
+            self.session.handle(),
+            Arc::clone(&self.effects),
+            Arc::clone(&self.gpu_handle),
+            Vec::new(),
+            info_path,
+        ) {
+            Ok(server) => self.agent = Some(server),
+            Err(e) => tracing::error!("{e}"),
+        }
+        self
+    }
+
+    pub fn agent_server(&self) -> Option<&crate::agent_server::AgentServer> {
+        self.agent.as_ref()
     }
 
     pub fn export_window(&self) -> &crate::export_ui::ExportWindow {

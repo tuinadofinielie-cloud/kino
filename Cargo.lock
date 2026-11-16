@@ -1700,6 +1700,8 @@ dependencies = [
  "eframe",
  "egui-wgpu",
  "egui_kittest",
+ "getrandom 0.4.3",
+ "kino-agent",
  "kino-core",
  "kino-export",
  "kino-media",

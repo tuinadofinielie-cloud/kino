@@ -13,6 +13,7 @@ kino-media = { path = "../kino-media" }
 kino-render = { path = "../kino-render" }
 kino-session = { path = "../kino-session" }
 kino-export = { path = "../kino-export" }
+kino-agent = { path = "../kino-agent" }
 # Fenêtre et interface, dessinées par wgpu sur la carte déjà ouverte par kino-render. MIT/Apache-2.0.
 eframe = { version = "0.37.0", default-features = false, features = ["accesskit", "clipboard", "default_fonts", "wgpu", "wayland", "x11"] }
 egui-wgpu = "0.37.0"
@@ -25,6 +26,8 @@ rfd = "0.18.0"
 # Fichier de réglages (raccourcis…). MIT/Apache-2.0.
 serde.workspace = true
 serde_json.workspace = true
+# Jeton du serveur local des agents. MIT/Apache-2.0.
+getrandom = "0.4.3"
 # Journal dans un fichier. MIT.
 tracing = "0.1.44"
 tracing-subscriber = "0.3.23"

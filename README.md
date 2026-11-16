@@ -95,6 +95,11 @@ Tout autre client MCP fonctionne pareil : la commande à lancer est `kino-mcp.ex
 `--effects dossier` (répétable) ajoute des effets écrits à la main ; ceux qui sont invalides sont signalés au
 lancement et dans `list_effects`.
 
+Quand `kino.exe` est ouvert, il écoute aussi les agents sur la machine même (`127.0.0.1`, jamais le réseau) :
+le port et un jeton tiré au hasard sont écrits dans `%LOCALAPPDATA%\Kino\agent.json` le temps que l'application
+reste ouverte. Un agent qui s'y branche travaille sur le projet affiché : chaque modification apparaît aussitôt,
+s'annule avec Ctrl+Z et porte son nom dans l'historique. (`kino-mcp` saura s'y relier tout seul à l'étape 5.4.)
+
 ## Skills
 
 Chaque fichier `.md` du dossier `skills/` est un guide que les agents peuvent lister et lire

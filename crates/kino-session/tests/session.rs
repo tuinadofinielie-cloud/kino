@@ -257,3 +257,32 @@ fn snapshots_carry_the_history_with_its_authors() {
     session.send(Request::GoTo(9));
     assert!(matches!(next(&session), Event::Refused { .. }));
 }
+
+#[test]
+fn a_handle_edits_from_another_thread_and_waits_for_the_answer() {
+    let (session, _) = Session::new(Project::new("poignée"), None, Options::default());
+    let handle = session.handle().unwrap();
+    let worker = std::thread::spawn(move || {
+        let wait = Duration::from_secs(10);
+        let created = handle.call(Call::Apply { commands: vec![add_track()], author: "agent".into() }, wait).unwrap();
+        // La réponse arrive après l'instantané : il est déjà à jour.
+        let after = handle.snapshot();
+        let refused = handle.call(Call::Redo, wait).unwrap_err();
+        handle.call(Call::Undo, wait).unwrap();
+        (created, after, refused, handle)
+    });
+    let (created, after, refused, handle) = worker.join().unwrap();
+    assert_eq!(created.len(), 1);
+    assert_eq!(after.project.main().tracks.len(), 1);
+    assert_eq!(after.history.done[0].author, "agent");
+    assert_eq!(refused, "rien à rétablir");
+    assert_eq!(handle.snapshot().project.main().tracks.len(), 0);
+    // L'interface a reçu les mêmes instantanés que pour ses propres gestes.
+    assert_eq!(changed(&session).project.main().tracks.len(), 1);
+    assert_eq!(changed(&session).project.main().tracks.len(), 0);
+
+    // La session fermée, la poignée qui reste ne fait plus rien.
+    drop(session);
+    let err = handle.call(Call::Undo, Duration::from_secs(10)).unwrap_err();
+    assert_eq!(err, "le projet a été fermé");
+}
