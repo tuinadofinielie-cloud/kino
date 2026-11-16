@@ -36,6 +36,14 @@ fn call(server: &mut Server<FileBackend>, name: &str, args: Value) -> Result<Val
     }
 }
 
+/// Les tests qui rendent passent l'un après l'autre : chaque serveur ouvre sa
+/// propre carte, et deux cartes WARP (rendu logiciel) qui rendent en même temps
+/// dans un processus le font parfois planter (3 fois sur 40, voir ETAT.md).
+fn one_render_at_a_time() -> std::sync::MutexGuard<'static, ()> {
+    static RENDER: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    RENDER.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 fn tracks(server: &Server<FileBackend>) -> usize {
     server.backend().project().main().tracks.len()
 }
@@ -178,6 +186,7 @@ fn skills_are_listed_and_read_but_never_outside_their_folder() {
 
 #[test]
 fn render_frame_writes_a_png_of_the_sequence() {
+    let _render = one_render_at_a_time();
     let dir = dir("rendu");
     let mut s = server(&dir);
     let track = call(&mut s, "add_track", json!({ "kind": "video" })).unwrap()["created_ids"][0].clone();
@@ -214,4 +223,86 @@ fn the_history_names_the_agent_that_made_each_step() {
             "undone": [ { "author": "codex", "commands": ["add_track", "add_track"] } ],
         })
     );
+}
+
+/// Deux plans de couleur unie : rouge de 0 à 2 s, bleu de 3 à 4 s (un trou entre).
+fn two_shots(s: &mut Server<FileBackend>) -> (Value, Value) {
+    let track = call(s, "add_track", json!({ "kind": "video" })).unwrap()["created_ids"][0].clone();
+    let mut shot = |start: f64, duration: f64, (r, g, b): (f64, f64, f64)| {
+        let clip = call(
+            s,
+            "add_clip",
+            json!({ "track_id": track, "generator": "solid", "start": start, "duration": duration }),
+        )
+        .unwrap()["created_ids"][0]
+            .clone();
+        let color = json!({ "r": r, "g": g, "b": b, "a": 1.0 });
+        call(s, "set_clip_prop", json!({ "clip_id": clip, "name": "color", "value": color })).unwrap();
+        clip
+    };
+    let red = shot(0.0, 2.0, (1.0, 0.0, 0.0));
+    let blue = shot(3.0, 1.0, (0.0, 0.0, 1.0));
+    (red, blue)
+}
+
+#[test]
+fn the_timeline_summary_lists_tracks_clips_and_gaps() {
+    let dir = dir("resume");
+    let mut s = server(&dir);
+    let (red, blue) = two_shots(&mut s);
+    call(&mut s, "add_track", json!({ "kind": "audio" })).unwrap();
+    call(&mut s, "add_marker", json!({ "time": 1.5, "name": "chute" })).unwrap();
+    let summary = call(&mut s, "timeline_summary", json!({})).unwrap()["summary"].as_str().unwrap().to_owned();
+    let lines: Vec<&str> = summary.lines().collect();
+    assert!(lines[0].contains("durée 4.00s") && lines[0].contains("2 piste(s)"), "{summary}");
+    assert!(lines[1].starts_with("V1 ") && lines[1].contains("2 clip(s)"), "{summary}");
+    assert_eq!(lines[2], format!("  clip {red} : 0.00s → 2.00s (2.00s), couleur unie depuis 0.00s"));
+    assert_eq!(lines[3], "  trou 2.00s → 3.00s (1.00s)");
+    assert!(lines[4].starts_with(&format!("  clip {blue} : 3.00s → 4.00s")), "{summary}");
+    assert!(lines[5].starts_with("A1 ") && lines[5].contains("0 clip(s)"), "{summary}");
+    assert_eq!(lines[6], "Repères : 1.50s chute");
+    assert!(call(&mut s, "timeline_summary", json!({ "sequence_id": 999 })).unwrap_err().contains("introuvable"));
+}
+
+#[test]
+fn a_contact_sheet_puts_frames_of_a_range_side_by_side() {
+    let _render = one_render_at_a_time();
+    let dir = dir("planche");
+    let mut s = server(&dir);
+    two_shots(&mut s);
+    let png = dir.join("planche.png");
+    let out =
+        call(&mut s, "contact_sheet", json!({ "count": 4, "columns": 2, "tile_width": 64, "path": png })).unwrap();
+    // 4 images d'une seconde chacune, au milieu de chaque seconde.
+    assert_eq!(out["times"], json!([0.5, 1.5, 2.5, 3.5]));
+    // 1920×1080 réduit à 64 de large : 36 de haut ; 2×2 avec des filets de 4 pixels.
+    assert_eq!((out["width"].as_u64(), out["height"].as_u64()), (Some(2 * 64 + 3 * 4), Some(2 * 36 + 3 * 4)));
+    let sheet = kino_render::read_png(&png).unwrap();
+    let center = |col: u32, row: u32| sheet.pixel(4 + col * 68 + 32, 4 + row * 40 + 18);
+    assert_eq!(center(0, 0)[..3], [255, 0, 0], "rouge à 0,5 s");
+    assert_eq!(center(1, 0)[..3], [255, 0, 0], "rouge à 1,5 s");
+    assert_eq!(center(0, 1)[..3], [0, 0, 0], "le trou est noir");
+    assert_eq!(center(1, 1)[..3], [0, 0, 255], "bleu à 3,5 s");
+    assert_eq!(sheet.pixel(1, 1)[..3], [24, 24, 24], "filet sombre");
+
+    let err = call(&mut s, "contact_sheet", json!({ "start": 3.0, "end": 1.0 })).unwrap_err();
+    assert!(err.contains("après"), "{err}");
+    assert!(call(&mut s, "contact_sheet", json!({ "count": 0 })).unwrap_err().contains("de 1 à 48"));
+    let empty = self::dir("planche-vide");
+    assert!(call(&mut server(&empty), "contact_sheet", json!({})).unwrap_err().contains("vide"));
+}
+
+#[test]
+fn interface_tools_say_they_need_the_application() {
+    let dir = dir("sans-interface");
+    let mut s = server(&dir);
+    for (tool, args) in [
+        ("get_playhead", json!({})),
+        ("set_playhead", json!({ "time": 1.0 })),
+        ("get_selection", json!({})),
+        ("select_clips", json!({ "clip_ids": [] })),
+    ] {
+        let err = call(&mut s, tool, args).unwrap_err();
+        assert!(err.starts_with("seulement dans l'application"), "{tool} : {err}");
+    }
 }

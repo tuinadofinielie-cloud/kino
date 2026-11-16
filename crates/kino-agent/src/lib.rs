@@ -20,6 +20,7 @@ mod effects;
 mod file;
 pub mod local;
 pub mod tools;
+pub mod view;
 
 pub use file::FileBackend;
 
@@ -29,7 +30,13 @@ séquences (des timelines) ; la première est la séquence principale. Tous les 
 d'images. Pour plusieurs modifications liées, utilise `batch` (tout ou rien, un seul undo). \
 `list_skills` donne les guides .md du projet : lis ceux qui concernent la tâche avant de monter. \
 `list_effects` donne les effets et transitions avec leurs paramètres ; `render_frame` écrit une image \
-PNG de la séquence à un instant, pour vérifier le résultat. `export` écrit le fichier final (vidéo, son ou \nimages) selon un préréglage de `list_export_presets`.";
+PNG de la séquence à un instant, pour vérifier le résultat ; `contact_sheet` en met plusieurs sur une planche, et \
+`timeline_summary` résume la timeline en quelques lignes. `export` écrit le fichier final (vidéo, son ou \
+images) selon un préréglage de `list_export_presets`.";
+
+/// Réponse des outils qui ont besoin de l'interface, en mode autonome.
+pub const ONLY_APP: &str = "seulement dans l'application Kino : ici, kino-mcp travaille seul sur un fichier, \
+sans tête de lecture ni sélection";
 
 /// Où vit le projet que les outils lisent et modifient.
 pub trait Backend {
@@ -52,6 +59,25 @@ pub trait Backend {
     fn gpu(&mut self) -> Result<Arc<Gpu>, String>;
     /// Une phrase pour l'agent : où il travaille (fichier, application).
     fn describe(&self) -> String;
+
+    // L'état de l'interface : seulement dans l'application. Le serveur vérifie
+    // les valeurs (instant aligné et dans la séquence principale, clips qui
+    // existent) avant de les passer.
+
+    /// La tête de lecture (sur la séquence principale), et si la lecture tourne.
+    fn playhead(&self) -> Result<(Time, bool), String> {
+        Err(ONLY_APP.into())
+    }
+    fn set_playhead(&mut self, _at: Time) -> Result<(), String> {
+        Err(ONLY_APP.into())
+    }
+    /// Les clips choisis dans la timeline.
+    fn selection(&self) -> Result<Vec<Id>, String> {
+        Err(ONLY_APP.into())
+    }
+    fn select(&mut self, _clips: Vec<Id>) -> Result<(), String> {
+        Err(ONLY_APP.into())
+    }
 }
 
 /// Un client MCP : le protocole, au-dessus d'un [`Backend`].
@@ -171,6 +197,46 @@ impl<B: Backend> Server<B> {
                 Ok(effects::describe(&registry, &problems))
             }
             "render_frame" => self.render_frame(&args),
+            "contact_sheet" => self.contact_sheet(&args),
+            "timeline_summary" => {
+                let project = self.backend.project();
+                let sequence = pick_sequence(&project, &args)?;
+                Ok(json!({ "summary": view::timeline_summary(&project, sequence) }))
+            }
+            "get_playhead" => {
+                let (at, playing) = self.backend.playhead()?;
+                let fps = self.backend.project().main().settings.fps;
+                Ok(json!({ "time": at, "frame": view::frame_index(at, fps), "playing": playing }))
+            }
+            "set_playhead" => {
+                let project = self.backend.project();
+                let main = project.main();
+                let secs = args.get("time").and_then(Value::as_f64).ok_or("`time` (secondes) requis")?;
+                if !(secs.is_finite() && secs >= 0.0) {
+                    return Err("`time` doit être un nombre de secondes positif".into());
+                }
+                let at = main.settings.fps.snap(Time::from_secs(secs)).min(main.duration());
+                self.backend.set_playhead(at)?;
+                Ok(json!({ "time": at, "frame": view::frame_index(at, main.settings.fps) }))
+            }
+            "get_selection" => Ok(json!({ "clip_ids": self.backend.selection()? })),
+            "select_clips" => {
+                let ids = args.get("clip_ids").and_then(Value::as_array).ok_or("`clip_ids` (tableau) requis")?;
+                let project = self.backend.project();
+                let main = project.main();
+                let mut clips = Vec::with_capacity(ids.len());
+                for id in ids {
+                    let id = id.as_u64().ok_or("`clip_ids` : des entiers")?;
+                    if !main.tracks.iter().flat_map(|t| &t.clips).any(|c| c.id == id) {
+                        return Err(format!("clip {id} introuvable dans la séquence principale"));
+                    }
+                    if !clips.contains(&id) {
+                        clips.push(id);
+                    }
+                }
+                self.backend.select(clips.clone())?;
+                Ok(json!({ "clip_ids": clips }))
+            }
             "export" => self.export(&args),
             "list_export_presets" => Ok(list_export_presets()),
             "read_skill" => {
@@ -245,6 +311,73 @@ impl<B: Backend> Server<B> {
             "height": frame.height,
             "warnings": rendered.warnings,
             "adapter": gpu.adapter(),
+        }))
+    }
+
+    /// Une planche-contact : plusieurs images d'une plage sur un seul PNG.
+    fn contact_sheet(&mut self, args: &Value) -> Result<Value, String> {
+        let project = self.backend.project();
+        let sequence = pick_sequence(&project, args)?;
+        let duration = sequence.duration();
+        if duration == Time::ZERO {
+            return Err("la séquence est vide : rien à montrer".into());
+        }
+        let time = |name: &str, default: Time| -> Result<Time, String> {
+            match args.get(name) {
+                None | Some(Value::Null) => Ok(default),
+                Some(v) => v
+                    .as_f64()
+                    .filter(|s| s.is_finite() && *s >= 0.0)
+                    .map(|s| Time::from_secs(s).min(duration))
+                    .ok_or(format!("`{name}` doit être un nombre de secondes positif")),
+            }
+        };
+        let (start, end) = (time("start", Time::ZERO)?, time("end", duration)?);
+        if end <= start {
+            return Err("`end` doit venir après `start`".into());
+        }
+        let int = |name: &str, default: u64, max: u64| -> Result<u32, String> {
+            match args.get(name) {
+                None | Some(Value::Null) => Ok(default as u32),
+                Some(v) => v
+                    .as_u64()
+                    .filter(|n| (1..=max).contains(n))
+                    .map(|n| n as u32)
+                    .ok_or(format!("`{name}` doit être un entier de 1 à {max}")),
+            }
+        };
+        let count = int("count", 12, 48)?;
+        let columns = int("columns", 4, 12)?;
+        let tile_width = int("tile_width", 320, 960)?;
+        let path = match args.get("path").and_then(Value::as_str) {
+            Some(p) => PathBuf::from(absolute(p.to_string())),
+            None => std::env::temp_dir().join("kino-rendus").join(format!(
+                "planche-{}-{:.3}-{:.3}s.png",
+                sequence.id,
+                start.as_secs(),
+                end.as_secs()
+            )),
+        };
+        if path.extension().and_then(|e| e.to_str()).map(str::to_lowercase).as_deref() != Some("png") {
+            return Err("`path` doit finir par .png".into());
+        }
+        let times = view::sheet_times(start, end, count, sequence.settings.fps);
+        let gpu = self.backend.gpu()?;
+        let (registry, _) = self.backend.effects();
+        let sheet =
+            view::contact_sheet(&gpu, &project, &registry, sequence, times, columns, tile_width, &mut self.frames)?;
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir).map_err(|e| format!("dossier {} impossible à créer : {e}", dir.display()))?;
+        }
+        kino_render::write_png(&path, &sheet.frame).map_err(|e| e.to_string())?;
+        Ok(json!({
+            "path": path.to_string_lossy(),
+            "sequence_id": sequence.id,
+            "times": sheet.times,
+            "columns": sheet.columns,
+            "width": sheet.frame.width,
+            "height": sheet.frame.height,
+            "warnings": sheet.warnings,
         }))
     }
 
@@ -335,6 +468,17 @@ impl<B: Backend> Server<B> {
 
 pub fn rpc_error(id: Value, code: i64, message: &str) -> Value {
     json!({ "jsonrpc": "2.0", "id": id, "error": { "code": code, "message": message } })
+}
+
+/// La séquence de `sequence_id`, ou la principale.
+fn pick_sequence<'a>(project: &'a Project, args: &Value) -> Result<&'a kino_core::Sequence, String> {
+    match args.get("sequence_id") {
+        None | Some(Value::Null) => Ok(project.main()),
+        Some(id) => {
+            let id = id.as_u64().ok_or("`sequence_id` doit être un entier")?;
+            project.sequence(id).ok_or(format!("séquence {id} introuvable"))
+        }
+    }
 }
 
 /// Durée de chaque séquence : l'agent n'a pas à la recalculer depuis les clips.

@@ -196,7 +196,7 @@ pub fn list() -> Vec<Value> {
         ),
         tool(
             "add_track",
-            "Crée une piste vidéo ou audio. Renvoie son identifiant. Les pistes vidéo se superposent dans \n             l'ordre de création : la première est tout en bas, la dernière passe par-dessus les autres.",
+            "Crée une piste vidéo ou audio. Renvoie son identifiant. Les pistes vidéo se superposent dans l'ordre de création : la première est tout en bas, la dernière passe par-dessus les autres.",
             json!({
                 "sequence_id": id("Séquence ; par défaut la séquence principale"),
                 "kind": { "type": "string", "enum": ["video", "audio"] },
@@ -533,7 +533,7 @@ pub fn list() -> Vec<Value> {
         tool("redo", "Rétablit la dernière modification annulée.", none.clone(), &[]),
         tool(
             "get_history",
-            "L'historique des modifications : `done` (faites, la plus ancienne d'abord) et `undone` (annulées,              la prochaine à rétablir d'abord). Chaque étape : `author` (\"user\" pour l'utilisateur, sinon le nom              de l'agent) et `commands` (noms des commandes du lot). `undo` annule la dernière de `done`, quel qu'en              soit l'auteur : vérifie-la avant d'annuler.",
+            "L'historique des modifications : `done` (faites, la plus ancienne d'abord) et `undone` (annulées, la prochaine à rétablir d'abord). Chaque étape : `author` (\"user\" pour l'utilisateur, sinon le nom de l'agent) et `commands` (noms des commandes du lot). `undo` annule la dernière de `done`, quel qu'en soit l'auteur : vérifie-la avant d'annuler.",
             none.clone(),
             &[],
         ),
@@ -561,14 +561,69 @@ pub fn list() -> Vec<Value> {
             &["time"],
         ),
         tool(
+            "contact_sheet",
+            "Planche-contact : `count` images régulièrement réparties dans une plage de la séquence, côte à côte \
+             sur un seul PNG (de gauche à droite, puis de haut en bas). Renvoie son chemin, les instants de chaque \
+             image dans l'ordre (`times`) et les avertissements. Pour juger d'un coup d'œil le rythme, les couleurs \
+             ou la suite des plans, au lieu de plusieurs render_frame.",
+            json!({
+                "start": secs("Début de la plage ; 0 par défaut"),
+                "end": secs("Fin de la plage ; fin de la séquence par défaut"),
+                "count": { "type": "integer", "description": "Nombre d'images, de 1 à 48 ; 12 par défaut" },
+                "columns": { "type": "integer", "description": "Images par ligne, de 1 à 12 ; 4 par défaut" },
+                "tile_width": { "type": "integer", "description": "Largeur de chaque image en pixels, de 1 à 960 ; 320 par défaut" },
+                "sequence_id": id("Séquence ; par défaut la séquence principale"),
+                "path": { "type": "string", "description": "Fichier .png à écrire ; par défaut dans le dossier temporaire" },
+            }),
+            &[],
+        ),
+        tool(
+            "timeline_summary",
+            "Résumé court d'une séquence en texte : réglages et durée, puis chaque piste (V1, V2… puis A1…) avec \
+             ses clips dans l'ordre (identifiant, début → fin, durée, source, point d'entrée, effets, liaison), les \
+             trous entre eux, les transitions et les repères. Plus léger que get_project pour se repérer.",
+            json!({ "sequence_id": id("Séquence ; par défaut la séquence principale") }),
+            &[],
+        ),
+        tool(
+            "get_playhead",
+            "La tête de lecture de l'application (séquence principale) : `time` en secondes, `frame` (numéro de \
+             l'image), `playing`. Seulement quand Kino est ouvert : c'est l'endroit que l'utilisateur regarde.",
+            none.clone(),
+            &[],
+        ),
+        tool(
+            "set_playhead",
+            "Place la tête de lecture de l'application (séquence principale), alignée sur l'image la plus proche \
+             et ramenée dans la séquence ; l'utilisateur voit l'image à cet endroit. Renvoie l'instant retenu. \
+             Seulement quand Kino est ouvert.",
+            json!({ "time": secs("Instant sur la timeline") }),
+            &["time"],
+        ),
+        tool(
+            "get_selection",
+            "Les clips choisis par l'utilisateur dans la timeline (`clip_ids`). Seulement quand Kino est ouvert. \
+             Quand l'utilisateur dit « ce clip » ou « ceux-là », c'est d'eux qu'il parle.",
+            none.clone(),
+            &[],
+        ),
+        tool(
+            "select_clips",
+            "Choisit des clips de la séquence principale dans la timeline (remplace le choix actuel ; [] pour tout \
+             désélectionner), pour montrer à l'utilisateur de quoi tu parles. Ne modifie pas le projet. Seulement \
+             quand Kino est ouvert.",
+            json!({ "clip_ids": { "type": "array", "items": { "type": "integer" }, "description": "Identifiants de clips" } }),
+            &["clip_ids"],
+        ),
+        tool(
             "list_export_presets",
-            "Liste les préréglages d'export (id, description, extension, taille, codecs) et les encodeurs vidéo              qui marchent vraiment sur cette machine (essayés, le premier est choisi par défaut).",
+            "Liste les préréglages d'export (id, description, extension, taille, codecs) et les encodeurs vidéo qui marchent vraiment sur cette machine (essayés, le premier est choisi par défaut).",
             none,
             &[],
         ),
         tool(
             "export",
-            "Exporte une séquence dans un fichier : son mixé et images composées comme à la lecture, synchronisés.              Peut prendre du temps (environ la durée de la séquence en 1080p) ; renvoie le chemin, le nombre              d'images, la durée, l'encodeur et les avertissements. Un export raté ne laisse aucun fichier et              n'abîme pas un fichier existant du même nom.",
+            "Exporte une séquence dans un fichier : son mixé et images composées comme à la lecture, synchronisés. Peut prendre du temps (environ la durée de la séquence en 1080p) ; renvoie le chemin, le nombre d'images, la durée, l'encodeur et les avertissements. Un export raté ne laisse aucun fichier et n'abîme pas un fichier existant du même nom.",
             json!({
                 "path": { "type": "string", "description": "Fichier à écrire, avec l'extension du préréglage (.mp4, .mov, .wav) ; un dossier pour png_sequence" },
                 "preset": { "type": "string", "description": "Id d'un préréglage de list_export_presets ; youtube_1080p par défaut" },

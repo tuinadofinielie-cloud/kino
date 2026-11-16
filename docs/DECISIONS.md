@@ -802,3 +802,23 @@ Les plus récentes en bas.
 - **Test de bout en bout dans `kino-mcp`** (dépendance de test vers `kino-app`) : c'est la seule crate où
   `CARGO_BIN_EXE_kino-mcp` existe.
 - **Retour arrière** : `--standalone` dans la configuration de l'agent ; ou retirer la branche `if !standalone`.
+
+## 2026-11-16 : les outils pour voir (5.5)
+- **Pas de `Command` pour la tête de lecture et la sélection** : elles ne changent pas le projet (rien à annuler,
+  rien dans le fichier), comme les clics de l'interface. La règle 1 ne vise que les modifications du `Project` ;
+  elles passent donc par le `Backend` (quatre méthodes, « seulement dans l'application » par défaut). Le serveur
+  vérifie avant de passer : instant aligné sur l'image la plus proche et ramené dans la séquence principale,
+  clips qui existent dans la séquence principale (celle que montre l'interface).
+- **Échange avec l'interface** : l'interface publie à chaque image (tête de lecture, lecture en cours,
+  sélection) ; un agent dépose sa demande, réveille l'interface, qui l'applique au début de l'image suivante comme
+  un geste. Une demande en attente compte déjà comme faite : l'agent qui relit aussitôt voit ce qu'il a demandé.
+  Alternative écartée : passer par le fil de la session, qui ne connaît pas l'interface.
+- **Planche-contact** : composée sur le processeur à partir des images rendues (filets de 4 pixels sombres),
+  sans texte dessus ; les instants sont rendus dans l'ordre de lecture (`times`). Chaque image est prise au
+  milieu de sa part de la plage, alignée sur la grille : ni la toute première ni la dernière image, souvent
+  noires. Bornes : 1 à 48 images, 1 à 12 colonnes, 1 à 960 pixels de large.
+- **`timeline_summary` en texte** plutôt qu'en JSON : c'est fait pour être lu d'un coup par l'agent ;
+  `get_project` reste là pour les détails. Secondes à deux décimales, avec point.
+- Au passage : trois descriptions d'outils (`get_history`, `list_export_presets`, `export`) contenaient de longues
+  suites d'espaces, et `add_track` et les instructions un `\n` au milieu d'une phrase ; corrigé.
+- **Retour arrière** : retirer les branches des six outils dans `Server::call` et leurs descriptions.

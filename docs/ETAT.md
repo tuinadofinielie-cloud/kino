@@ -9,7 +9,9 @@ _Mis à jour après chaque commit._
   Historique, Ctrl+H) ; 5.3 (serveur local dans l'application : `Handle` de session pour les autres fils,
   `SessionBackend`, `AgentServer` en TCP sur `127.0.0.1` avec jeton, `%LOCALAPPDATA%\Kino\agent.json`, un fil par client) ; 5.4 (`kino-mcp` relais : `kino_agent::local` lit
   `agent.json` et fait la poignée de main, mode application ou autonome selon le projet demandé, `--standalone`,
-  `--agent-file` ; test de bout en bout : application de test, vrai `kino-mcp`, client MCP en stdio, Ctrl+Z).
+  `--agent-file` ; test de bout en bout : application de test, vrai `kino-mcp`, client MCP en stdio, Ctrl+Z) ; 5.5 (outils pour voir : `timeline_summary`, `contact_sheet`, et dans
+  l'application `get_playhead` / `set_playhead`, `get_selection` / `select_clips`, publiés par l'interface à chaque
+  image ; en mode autonome, ces quatre-là répondent « seulement dans l'application »).
 - **Jalon 4** (lecture et export), étiquette `jalon-4`, plan dans `docs/plans/jalon-4.md`.
   Fait : 4.1 (`VideoStream` et `AudioStream` : décodeurs ffmpeg qui restent ouverts, relancés pour aller ailleurs,
   processus tué à la fin) ; 4.2 (mixage d'une séquence, `kino-render::mix_sequence`, son lu par morceaux de 2 s
@@ -40,8 +42,8 @@ _Mis à jour après chaque commit._
   transitions, repères, montage en décalage, copier-coller, chemins relatifs) ; 2b.1 à 2b.7 (espace de couleur,
   `kino-render`, composition, registre d'effets, quatorze effets, `list_effects` et `render_frame`, relecture,
   format 2 figé). Détails et mesures dans `DECISIONS.md`.
-- **Prochaine action** : étape 5.5 : outils pour voir (`get_playhead` / `set_playhead`, `get_selection` /
-  `select_clips`, `timeline_summary`, `contact_sheet`), l'état de l'interface passant par le `Backend`.
+- **Prochaine action** : étape 5.6 : terminal intégré (`portable-pty` + `vt100`, panneau à côté de la timeline,
+  clavier, couleurs, défilement, programmes proposés, `KINO_AGENT` passé au programme).
 - **Points ouverts** :
   - Le workflow `.github/workflows/ci.yml` n'a jamais tourné (pas de dépôt distant).
   - Le code du jalon 1 n'a pas été lancé sous Linux.
@@ -52,3 +54,8 @@ _Mis à jour après chaque commit._
     d'autres essais GPU tournaient en parallèle. Non reproduits ensuite : 14 suites complètes, 6 suites
     `kino-render` (dont 8 sous charge ffmpeg), 3 200 allers-retours sur 8 fils avec cartes neuves, tous justes.
     Si ça revient : sérialiser envoi et relecture dans `Gpu` (verrou, attente sur l'index de l'envoi).
+  - Rendu logiciel (WARP) : deux cartes ouvertes dans un même processus qui rendent en même temps le font parfois
+    planter (`STATUS_ACCESS_VIOLATION`, 3 fois sur 40 avec les tests `render_frame` et `contact_sheet` en
+    parallèle ; 0 sur 80 sinon ; jamais vu sur la Quadro). En usage réel, une seule carte par processus
+    (l'application partage la sienne, `kino-mcp` en ouvre une). Les deux tests passent donc l'un après l'autre
+    (`one_render_at_a_time`, 0 sur 40). Si ça touche l'application : une carte partagée par processus.

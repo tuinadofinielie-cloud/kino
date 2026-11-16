@@ -312,6 +312,7 @@ impl KinoApp {
         if let Ok(mut repaint) = self.proxy_repaint.lock() {
             repaint.get_or_insert_with(|| ui.ctx().clone());
         }
+        self.agent_asked();
         self.proxies.update(&self.snapshot.project);
         self.viewer.set_proxies(self.proxies.ready());
         self.viewer.update(ui.ctx(), &self.snapshot);
@@ -357,6 +358,7 @@ impl KinoApp {
         egui::CentralPanel::default()
             .frame(egui::Frame::new().fill(theme::VIEWER_BACKGROUND))
             .show(ui, |ui| self.viewer.show(ui, self.lang, &self.snapshot, &self.keymap));
+        self.agent_publish(ui.ctx());
 
         let ctx = ui.ctx().clone();
         if self.shortcuts.show(&ctx, self.lang, &mut self.keymap) {
@@ -379,6 +381,27 @@ impl KinoApp {
     }
 
     /// Lit les réponses de la session.
+    /// Ce que les agents ont demandé (tête de lecture, sélection), appliqué
+    /// comme un geste de l'interface.
+    fn agent_asked(&mut self) {
+        let Some(agent) = &self.agent else { return };
+        let asked = agent.take_asked();
+        if let Some(at) = asked.playhead {
+            self.viewer.playhead = at;
+        }
+        if let Some(clips) = asked.selection {
+            self.timeline.set_selection(clips);
+        }
+    }
+
+    /// Publie aux agents ce que l'interface montre, après les gestes de l'image.
+    fn agent_publish(&self, ctx: &egui::Context) {
+        if let Some(agent) = &self.agent {
+            let selection = self.timeline.selection().iter().copied().collect();
+            agent.publish(ctx, self.viewer.playhead, self.viewer.is_playing(), selection);
+        }
+    }
+
     fn receive(&mut self, ctx: &egui::Context) {
         let mut saved = None;
         for event in self.session.poll() {

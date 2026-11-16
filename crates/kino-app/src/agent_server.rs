@@ -8,8 +8,9 @@
 //! local de l'utilisateur) ; un client envoie d'abord le jeton sur une ligne,
 //! reçoit `{"ok":true,…}`, puis parle MCP (une requête JSON par ligne).
 
+use eframe::egui;
 use kino_agent::{Backend, Server};
-use kino_core::{Command, History, Id, Project};
+use kino_core::{Command, History, Id, Project, Time};
 use kino_render::{EffectRegistry, Gpu};
 use kino_session::{Call, Handle};
 use serde_json::json;
@@ -32,12 +33,43 @@ const POLL: Duration = Duration::from_millis(200);
 /// l'application ouvre un autre projet), les effets, la carte.
 pub struct Shared {
     session: Mutex<Option<Handle>>,
+    /// Ce que l'interface montre, et ce que les agents lui demandent.
+    view: Mutex<View>,
+    /// Pour réveiller l'interface quand un agent demande quelque chose.
+    wake: Mutex<Option<egui::Context>>,
     effects: Arc<EffectRegistry>,
     gpu: Arc<Gpu>,
     skills: Vec<PathBuf>,
 }
 
+/// L'état de l'interface vu par les agents, publié à chaque image.
+#[derive(Default)]
+struct View {
+    playhead: Time,
+    playing: bool,
+    selection: Vec<Id>,
+    asked_playhead: Option<Time>,
+    asked_selection: Option<Vec<Id>>,
+}
+
+/// Ce que les agents ont demandé à l'interface depuis la dernière image.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Asked {
+    pub playhead: Option<Time>,
+    pub selection: Option<Vec<Id>>,
+}
+
 impl Shared {
+    fn view(&self) -> std::sync::MutexGuard<'_, View> {
+        self.view.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn wake(&self) {
+        if let Some(ctx) = &*self.wake.lock().unwrap_or_else(|e| e.into_inner()) {
+            ctx.request_repaint();
+        }
+    }
+
     fn handle(&self) -> Result<Handle, String> {
         self.session.lock().unwrap_or_else(|e| e.into_inner()).clone().ok_or_else(|| "aucun projet ouvert".to_string())
     }
@@ -99,6 +131,29 @@ impl Backend for SessionBackend {
         Ok(Arc::clone(&self.shared.gpu))
     }
 
+    // Une demande en attente compte déjà : l'agent qui relit aussitôt voit ce qu'il a demandé.
+    fn playhead(&self) -> Result<(Time, bool), String> {
+        let view = self.shared.view();
+        Ok((view.asked_playhead.unwrap_or(view.playhead), view.playing))
+    }
+
+    fn set_playhead(&mut self, at: Time) -> Result<(), String> {
+        self.shared.view().asked_playhead = Some(at);
+        self.shared.wake();
+        Ok(())
+    }
+
+    fn selection(&self) -> Result<Vec<Id>, String> {
+        let view = self.shared.view();
+        Ok(view.asked_selection.clone().unwrap_or_else(|| view.selection.clone()))
+    }
+
+    fn select(&mut self, clips: Vec<Id>) -> Result<(), String> {
+        self.shared.view().asked_selection = Some(clips);
+        self.shared.wake();
+        Ok(())
+    }
+
     fn describe(&self) -> String {
         let place = match self.snapshot().and_then(|s| s.path) {
             Some(path) => format!("le projet {}", path.display()),
@@ -137,7 +192,14 @@ impl AgentServer {
         let listener = TcpListener::bind(("127.0.0.1", 0)).map_err(|e| format!("serveur des agents : {e}"))?;
         let addr = listener.local_addr().map_err(|e| e.to_string())?;
         let token = new_token()?;
-        let shared = Arc::new(Shared { session: Mutex::new(session), effects, gpu, skills });
+        let shared = Arc::new(Shared {
+            session: Mutex::new(session),
+            view: Mutex::default(),
+            wake: Mutex::new(None),
+            effects,
+            gpu,
+            skills,
+        });
         let stop = Arc::new(AtomicBool::new(false));
         let clients: Arc<Mutex<Vec<JoinHandle<()>>>> = Arc::default();
         let accept = {
@@ -197,6 +259,31 @@ impl AgentServer {
     /// La session que voient les agents (appelé quand l'application change de projet).
     pub fn set_session(&self, session: Option<Handle>) {
         *self.shared.session.lock().unwrap_or_else(|e| e.into_inner()) = session;
+    }
+
+    /// Ce que les agents demandent à l'interface (pris une fois : la demande est vidée).
+    pub fn take_asked(&self) -> Asked {
+        let mut view = self.shared.view();
+        let asked = Asked { playhead: view.asked_playhead.take(), selection: view.asked_selection.take() };
+        // Vu comme fait dès maintenant : un agent qui relit avant la fin de l'image ne voit pas l'ancien état.
+        if let Some(at) = asked.playhead {
+            view.playhead = at;
+        }
+        if let Some(clips) = &asked.selection {
+            view.selection = clips.clone();
+        }
+        asked
+    }
+
+    /// Publie ce que l'interface montre ; `ctx` servira à la réveiller.
+    pub fn publish(&self, ctx: &egui::Context, playhead: Time, playing: bool, selection: Vec<Id>) {
+        let mut wake = self.shared.wake.lock().unwrap_or_else(|e| e.into_inner());
+        wake.get_or_insert_with(|| ctx.clone());
+        drop(wake);
+        let mut view = self.shared.view();
+        view.playhead = playhead;
+        view.playing = playing;
+        view.selection = selection;
     }
 
     /// Nombre de clients encore connectés.

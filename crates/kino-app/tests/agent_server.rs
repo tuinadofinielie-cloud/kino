@@ -204,3 +204,47 @@ fn after_opening_another_project_the_agent_works_on_it() {
     let shown = std::path::absolute(&second).unwrap().display().to_string();
     assert_eq!(hello["project"], json!(shown));
 }
+
+#[test]
+fn an_agent_sees_and_moves_the_playhead_and_the_selection() {
+    let dir = dir("voir");
+    let info_path = dir.join("agent.json");
+    let mut harness = harness(&info_path);
+    let info = Info::read(&info_path).unwrap();
+    let (mut client, _) = Client::connect(&info, &info.token);
+    let track = client.call("add_track", json!({ "kind": "video" })).unwrap()["created_ids"][0].clone();
+    let clip = |client: &mut Client, start: f64| {
+        let args = json!({ "track_id": track, "generator": "solid", "start": start, "duration": 2.0 });
+        client.call("add_clip", args).unwrap()["created_ids"][0].as_u64().unwrap()
+    };
+    let (first, second) = (clip(&mut client, 0.0), clip(&mut client, 2.0));
+    until(&mut harness, "clips de l'agent", |app| {
+        app.snapshot().project.main().tracks.first().is_some_and(|t| t.clips.len() == 2)
+    });
+
+    // L'utilisateur clique : l'agent le voit.
+    harness.state_mut().viewer_mut().playhead = kino_core::Time::from_secs(1.0);
+    harness.state_mut().timeline_mut().set_selection([second]);
+    harness.step();
+    let playhead = client.call("get_playhead", json!({})).unwrap();
+    assert_eq!(playhead, json!({ "time": 1.0, "frame": 30, "playing": false }));
+    assert_eq!(client.call("get_selection", json!({})).unwrap(), json!({ "clip_ids": [second] }));
+
+    // L'agent montre : l'interface suit, et il relit tout de suite ce qu'il a demandé.
+    let moved = client.call("set_playhead", json!({ "time": 2.51 })).unwrap();
+    assert_eq!(moved["frame"], 75, "aligné sur l'image la plus proche : {moved}");
+    assert_eq!(client.call("get_playhead", json!({})).unwrap()["frame"], 75);
+    client.call("select_clips", json!({ "clip_ids": [first, second] })).unwrap();
+    assert_eq!(client.call("get_selection", json!({})).unwrap()["clip_ids"], json!([first, second]));
+    until(&mut harness, "tête de lecture déplacée", |app| app.viewer().playhead == kino_core::Time::from_secs(2.5));
+    until(&mut harness, "clips choisis", |app| app.timeline().selection().len() == 2);
+    // Au-delà de la fin : ramené à la fin de la séquence.
+    assert_eq!(client.call("set_playhead", json!({ "time": 99.0 })).unwrap()["time"], 4.0);
+
+    let err = client.call("select_clips", json!({ "clip_ids": [first, 424242] })).unwrap_err();
+    assert_eq!(err, "clip 424242 introuvable dans la séquence principale");
+    harness.step();
+    assert_eq!(harness.state().timeline().selection().len(), 2, "rien n'a changé après un refus");
+    // Aucune étape d'annulation pour avoir regardé.
+    assert_eq!(harness.state().snapshot().history.done.len(), 3);
+}

@@ -50,6 +50,11 @@ Ce que le modèle sait déjà faire :
   se chargent depuis un dossier (`--effects`), voir `docs/EFFETS.md`.
 - **Rendu d'une image** (`render_frame`) : compose une séquence à un instant sur la carte graphique et l'écrit
   en PNG, pour que l'agent (ou l'humain) vérifie le résultat ; `scale` pour un aperçu réduit.
+- **Voir le montage** : `contact_sheet` met plusieurs images d'une plage côte à côte sur un seul PNG (12 par
+  défaut) ; `timeline_summary` résume une séquence en quelques lignes (pistes, clips dans l'ordre, trous,
+  transitions, repères). Quand Kino est ouvert, l'agent lit et place la tête de lecture (`get_playhead`,
+  `set_playhead`) et les clips choisis (`get_selection`, `select_clips`) : « ce clip », c'est celui que tu as
+  choisi ; et il peut te montrer de quoi il parle.
 - **Export** (`list_export_presets`, `export`) : écrit la séquence (ou une plage) en MP4, MOV, WAV ou suite de
   PNG selon un préréglage ; `list_export_presets` dit aussi quels encodeurs vidéo marchent sur la machine.
 - **Paramètres typés** : un paramètre d'effet est un nombre, un booléen, un texte, un point
