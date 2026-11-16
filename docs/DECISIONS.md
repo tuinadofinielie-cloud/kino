@@ -822,3 +822,10 @@ Les plus récentes en bas.
 - Au passage : trois descriptions d'outils (`get_history`, `list_export_presets`, `export`) contenaient de longues
   suites d'espaces, et `add_track` et les instructions un `\n` au milieu d'une phrase ; corrigé.
 - **Retour arrière** : retirer les branches des six outils dans `Server::call` et leurs descriptions.
+
+## 2026-11-16 : une seule carte graphique par processus en mode fichier
+- Deux `Gpu` WARP qui rendent en même temps dans un processus plantent parfois (3 fois sur 40, deux tests de rendu
+  en parallèle ; 0 sur 80 sinon). `FileBackend` ouvrait sa propre carte ; il prend maintenant celle du processus
+  (ouverte au premier rendu, gardée ensuite), comme l'application qui partage déjà la sienne. Résultat : 0 sur 40.
+  Préféré à un verrou dans les tests, qui cachait le problème au lieu de l'enlever.
+- **Retour arrière** : `FileBackend::gpu` ouvre de nouveau `Gpu::new()` à chaque serveur.

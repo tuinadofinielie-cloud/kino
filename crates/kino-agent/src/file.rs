@@ -15,8 +15,18 @@ pub struct FileBackend {
     skills: PathBuf,
     effects: Arc<EffectRegistry>,
     problems: Vec<String>,
-    /// Ouverte au premier rendu seulement : la plupart des sessions n'en ont pas besoin.
-    gpu: Option<Arc<Gpu>>,
+}
+
+/// La carte du processus, ouverte au premier rendu seulement (la plupart des
+/// sessions n'en ont pas besoin), puis partagée : deux cartes WARP qui rendent
+/// en même temps dans un processus le font parfois planter.
+fn shared_gpu() -> Result<Arc<Gpu>, String> {
+    static GPU: std::sync::Mutex<Option<Arc<Gpu>>> = std::sync::Mutex::new(None);
+    let mut gpu = GPU.lock().unwrap_or_else(|e| e.into_inner());
+    if gpu.is_none() {
+        *gpu = Some(Arc::new(Gpu::new().map_err(|e| e.to_string())?));
+    }
+    Ok(Arc::clone(gpu.as_ref().expect("ouverte juste avant")))
 }
 
 impl FileBackend {
@@ -37,7 +47,6 @@ impl FileBackend {
             skills: skills.to_path_buf(),
             effects: Arc::new(effects),
             problems,
-            gpu: None,
         })
     }
 
@@ -97,10 +106,7 @@ impl Backend for FileBackend {
     }
 
     fn gpu(&mut self) -> Result<Arc<Gpu>, String> {
-        if self.gpu.is_none() {
-            self.gpu = Some(Arc::new(Gpu::new().map_err(|e| e.to_string())?));
-        }
-        Ok(Arc::clone(self.gpu.as_ref().expect("ouverte juste avant")))
+        shared_gpu()
     }
 
     fn describe(&self) -> String {

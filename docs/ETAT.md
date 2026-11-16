@@ -54,8 +54,7 @@ _Mis à jour après chaque commit._
     d'autres essais GPU tournaient en parallèle. Non reproduits ensuite : 14 suites complètes, 6 suites
     `kino-render` (dont 8 sous charge ffmpeg), 3 200 allers-retours sur 8 fils avec cartes neuves, tous justes.
     Si ça revient : sérialiser envoi et relecture dans `Gpu` (verrou, attente sur l'index de l'envoi).
-  - Rendu logiciel (WARP) : deux cartes ouvertes dans un même processus qui rendent en même temps le font parfois
-    planter (`STATUS_ACCESS_VIOLATION`, 3 fois sur 40 avec les tests `render_frame` et `contact_sheet` en
-    parallèle ; 0 sur 80 sinon ; jamais vu sur la Quadro). En usage réel, une seule carte par processus
-    (l'application partage la sienne, `kino-mcp` en ouvre une). Les deux tests passent donc l'un après l'autre
-    (`one_render_at_a_time`, 0 sur 40). Si ça touche l'application : une carte partagée par processus.
+  - Rendu logiciel (WARP) : deux cartes ouvertes dans un même processus qui rendent en même temps le faisaient
+    parfois planter (`STATUS_ACCESS_VIOLATION`, 3 fois sur 40 avec deux tests de rendu en parallèle ; jamais vu sur
+    la Quadro). Corrigé à la source : `FileBackend` partage une seule carte par processus, comme l'application
+    (0 sur 40 ensuite). Si ça revient ailleurs : chercher qui ouvre une deuxième carte.

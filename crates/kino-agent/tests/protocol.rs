@@ -36,14 +36,6 @@ fn call(server: &mut Server<FileBackend>, name: &str, args: Value) -> Result<Val
     }
 }
 
-/// Les tests qui rendent passent l'un après l'autre : chaque serveur ouvre sa
-/// propre carte, et deux cartes WARP (rendu logiciel) qui rendent en même temps
-/// dans un processus le font parfois planter (3 fois sur 40, voir ETAT.md).
-fn one_render_at_a_time() -> std::sync::MutexGuard<'static, ()> {
-    static RENDER: std::sync::Mutex<()> = std::sync::Mutex::new(());
-    RENDER.lock().unwrap_or_else(|e| e.into_inner())
-}
-
 fn tracks(server: &Server<FileBackend>) -> usize {
     server.backend().project().main().tracks.len()
 }
@@ -186,7 +178,6 @@ fn skills_are_listed_and_read_but_never_outside_their_folder() {
 
 #[test]
 fn render_frame_writes_a_png_of_the_sequence() {
-    let _render = one_render_at_a_time();
     let dir = dir("rendu");
     let mut s = server(&dir);
     let track = call(&mut s, "add_track", json!({ "kind": "video" })).unwrap()["created_ids"][0].clone();
@@ -266,7 +257,6 @@ fn the_timeline_summary_lists_tracks_clips_and_gaps() {
 
 #[test]
 fn a_contact_sheet_puts_frames_of_a_range_side_by_side() {
-    let _render = one_render_at_a_time();
     let dir = dir("planche");
     let mut s = server(&dir);
     two_shots(&mut s);
