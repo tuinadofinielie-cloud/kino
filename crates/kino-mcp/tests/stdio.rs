@@ -13,6 +13,8 @@ fn an_agent_talks_to_kino_mcp_over_stdio() {
     let project = dir.join("film.kino");
     let mut child = Command::new(env!("CARGO_BIN_EXE_kino-mcp"))
         .args(["--project".as_ref(), project.as_os_str(), "--skills".as_ref(), dir.join("skills").as_os_str()])
+        // Aucune application : même si Kino est ouvert sur la machine, le test reste sur son fichier.
+        .args(["--agent-file".as_ref(), dir.join("absent.json").as_os_str()])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()

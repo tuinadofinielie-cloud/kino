@@ -15,7 +15,7 @@ use kino_session::{Call, Handle};
 use serde_json::json;
 use std::io::{BufRead, BufReader, ErrorKind, Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
@@ -112,24 +112,7 @@ impl Backend for SessionBackend {
     }
 }
 
-/// Ce que contient `agent.json`.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub struct Info {
-    pub port: u16,
-    pub token: String,
-    pub pid: u32,
-}
-
-impl Info {
-    pub fn read(path: &Path) -> Option<Info> {
-        serde_json::from_slice(&std::fs::read(path).ok()?).ok()
-    }
-}
-
-/// Le fichier `agent.json` de l'utilisateur.
-pub fn default_info_path() -> PathBuf {
-    crate::log::local_dir().join("agent.json")
-}
+pub use kino_agent::local::{default_info_path, Info};
 
 pub struct AgentServer {
     addr: SocketAddr,

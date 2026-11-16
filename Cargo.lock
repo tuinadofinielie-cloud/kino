@@ -1738,7 +1738,14 @@ dependencies = [
 name = "kino-mcp"
 version = "0.1.0"
 dependencies = [
+ "eframe",
+ "egui-wgpu",
+ "egui_kittest",
  "kino-agent",
+ "kino-app",
+ "kino-core",
+ "kino-render",
+ "kino-session",
  "serde_json",
 ]
 

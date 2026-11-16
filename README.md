@@ -98,7 +98,11 @@ lancement et dans `list_effects`.
 Quand `kino.exe` est ouvert, il écoute aussi les agents sur la machine même (`127.0.0.1`, jamais le réseau) :
 le port et un jeton tiré au hasard sont écrits dans `%LOCALAPPDATA%\Kino\agent.json` le temps que l'application
 reste ouverte. Un agent qui s'y branche travaille sur le projet affiché : chaque modification apparaît aussitôt,
-s'annule avec Ctrl+Z et porte son nom dans l'historique. (`kino-mcp` saura s'y relier tout seul à l'étape 5.4.)
+s'annule avec Ctrl+Z et porte son nom dans l'historique. `kino-mcp` s'y relie tout seul : lancé sans
+`--project`, ou avec le projet ouvert dans l'application, il travaille dans l'application ; sinon (application
+fermée, autre projet demandé, ou `--standalone`), il travaille seul sur le fichier. La réponse à
+l'initialisation dit à l'agent dans quel mode il est. `--agent-file` (ou la variable `KINO_AGENT`) donne un autre
+chemin pour `agent.json`.
 
 ## Skills
 

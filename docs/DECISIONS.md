@@ -787,3 +787,18 @@ Les plus récentes en bas.
 - **Changement de projet** : `KinoApp::replace` donne au serveur la poignée de la nouvelle session ; les clients
   connectés continuent sur le nouveau projet.
 - **Retour arrière** : retirer `.with_agent_server(...)` dans `main.rs` ; le reste est inerte sans lui.
+
+## 2026-11-16 : `kino-mcp` relais (5.4)
+- **Le rendez-vous dans `kino-agent`** (`local` : `Info`, `Hello`, `connect`, `same_file`) : l'application et
+  `kino-mcp` partagent le même format sans que `kino-mcp` dépende de `kino-app`.
+- **Choix du mode** : sans `--project`, ou si le projet demandé est celui ouvert dans l'application (même fichier,
+  casse ignorée sous Windows), relais ; sinon travail seul sur le fichier. Le plan prévoyait de vérifier que le
+  processus de `agent.json` vit : la connexion au port suffit (une application plantée ne répond plus ; un autre
+  programme sur le même port ne connaît pas le jeton), sans appel propre à Windows. Si l'application a un projet
+  sans titre et qu'un fichier est demandé, travail seul : deux projets différents.
+- **Relais bête** : lignes recopiées dans les deux sens, aucun décodage ; le protocole reste entièrement dans
+  l'application. Fin de stdin → fermeture en écriture du socket → l'application ferme → `kino-mcp` sort ; fermeture
+  de l'application → `kino-mcp` sort (`exit`, le fil de stdin restant bloqué en lecture).
+- **Test de bout en bout dans `kino-mcp`** (dépendance de test vers `kino-app`) : c'est la seule crate où
+  `CARGO_BIN_EXE_kino-mcp` existe.
+- **Retour arrière** : `--standalone` dans la configuration de l'agent ; ou retirer la branche `if !standalone`.

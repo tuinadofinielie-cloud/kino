@@ -7,7 +7,9 @@ _Mis à jour après chaque commit._
   `kino-mcp` réduit à la boucle stdio ; premiers tests du protocole et du binaire) ; 5.2 (auteur et commandes de
   chaque étape d'historique, `Editor::apply_batch_as` et `go_to`, `Request::GoTo`, outil `get_history`, fenêtre
   Historique, Ctrl+H) ; 5.3 (serveur local dans l'application : `Handle` de session pour les autres fils,
-  `SessionBackend`, `AgentServer` en TCP sur `127.0.0.1` avec jeton, `%LOCALAPPDATA%\Kino\agent.json`, un fil par client).
+  `SessionBackend`, `AgentServer` en TCP sur `127.0.0.1` avec jeton, `%LOCALAPPDATA%\Kino\agent.json`, un fil par client) ; 5.4 (`kino-mcp` relais : `kino_agent::local` lit
+  `agent.json` et fait la poignée de main, mode application ou autonome selon le projet demandé, `--standalone`,
+  `--agent-file` ; test de bout en bout : application de test, vrai `kino-mcp`, client MCP en stdio, Ctrl+Z).
 - **Jalon 4** (lecture et export), étiquette `jalon-4`, plan dans `docs/plans/jalon-4.md`.
   Fait : 4.1 (`VideoStream` et `AudioStream` : décodeurs ffmpeg qui restent ouverts, relancés pour aller ailleurs,
   processus tué à la fin) ; 4.2 (mixage d'une séquence, `kino-render::mix_sequence`, son lu par morceaux de 2 s
@@ -38,8 +40,8 @@ _Mis à jour après chaque commit._
   transitions, repères, montage en décalage, copier-coller, chemins relatifs) ; 2b.1 à 2b.7 (espace de couleur,
   `kino-render`, composition, registre d'effets, quatorze effets, `list_effects` et `render_frame`, relecture,
   format 2 figé). Détails et mesures dans `DECISIONS.md`.
-- **Prochaine action** : étape 5.4 : `kino-mcp` relais (lit `agent.json`, envoie le jeton, relaie stdio ↔ TCP ;
-  mode fichier si `--project` ou si aucune application n'est ouverte), puis test de bout en bout.
+- **Prochaine action** : étape 5.5 : outils pour voir (`get_playhead` / `set_playhead`, `get_selection` /
+  `select_clips`, `timeline_summary`, `contact_sheet`), l'état de l'interface passant par le `Backend`.
 - **Points ouverts** :
   - Le workflow `.github/workflows/ci.yml` n'a jamais tourné (pas de dépôt distant).
   - Le code du jalon 1 n'a pas été lancé sous Linux.
