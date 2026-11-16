@@ -13,7 +13,9 @@ _Mis à jour après chaque commit._
   l'application `get_playhead` / `set_playhead`, `get_selection` / `select_clips`, publiés par l'interface à chaque
   image ; en mode autonome, ces quatre-là répondent « seulement dans l'application ») ; 5.6 (terminal intégré :
   `terminal.rs` avec `portable-pty` et `vt100`, `terminal_ui.rs`, onglets Timeline / Terminal, Ctrl+T, clavier pris
-  par le programme sauf Ctrl+T, `KINO_AGENT` passé au programme, programmes dans `settings.json`).
+  par le programme sauf Ctrl+T, `KINO_AGENT` passé au programme, programmes dans `settings.json`) ; 5.7 (« Brancher
+  un agent » : `connect.rs` calcule le fichier et le contenu pour Claude Code, Codex, Gemini CLI en gardant
+  l'existant, `connect_ui.rs` montre tout et n'écrit qu'après « Écrire »).
 - **Jalon 4** (lecture et export), étiquette `jalon-4`, plan dans `docs/plans/jalon-4.md`.
   Fait : 4.1 (`VideoStream` et `AudioStream` : décodeurs ffmpeg qui restent ouverts, relancés pour aller ailleurs,
   processus tué à la fin) ; 4.2 (mixage d'une séquence, `kino-render::mix_sequence`, son lu par morceaux de 2 s
@@ -44,8 +46,8 @@ _Mis à jour après chaque commit._
   transitions, repères, montage en décalage, copier-coller, chemins relatifs) ; 2b.1 à 2b.7 (espace de couleur,
   `kino-render`, composition, registre d'effets, quatorze effets, `list_effects` et `render_frame`, relecture,
   format 2 figé). Détails et mesures dans `DECISIONS.md`.
-- **Prochaine action** : étape 5.7 : « Brancher Kino » (configuration MCP proposée pour Claude Code, Codex,
-  Gemini CLI, écrite après confirmation, avec le chemin de `kino-mcp.exe`).
+- **Prochaine action** : étape 5.8 : skills (dossier global `%APPDATA%/Kino/skills` et dossier `skills` du projet,
+  le projet gagne à nom égal ; panneau pour lire, modifier, créer depuis un modèle).
 - **Points ouverts** :
   - Disque C: presque plein le 2026-11-16 (0 Mo libre, puis 4 Go après avoir vidé `target/debug/incremental`
     avec l'accord d'Elix). Les compilations se font désormais avec `CARGO_INCREMENTAL=0`. Si la place manque encore :

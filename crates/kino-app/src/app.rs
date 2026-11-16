@@ -65,6 +65,7 @@ pub struct KinoApp {
     shortcuts: ShortcutsWindow,
     history: crate::history_ui::HistoryWindow,
     terminal: crate::terminal_ui::TerminalPanel,
+    connect: crate::connect_ui::ConnectWindow,
     /// Ce que montre le panneau du bas.
     bottom: Bottom,
     /// Le serveur local des agents (aucun dans les tests qui ne le demandent pas).
@@ -137,6 +138,7 @@ impl KinoApp {
             shortcuts: ShortcutsWindow::default(),
             history: Default::default(),
             terminal: Default::default(),
+            connect: Default::default(),
             bottom: Bottom::Timeline,
             agent: None,
             settings: Settings::default(),
@@ -198,6 +200,21 @@ impl KinoApp {
 
     pub fn palette(&self) -> &Palette {
         &self.palette
+    }
+
+    /// Ouvre « Brancher un agent », sur l'agent du programme choisi dans le terminal.
+    pub fn open_connect(&mut self) {
+        let agent = self
+            .terminal
+            .programs
+            .get(self.terminal.chosen)
+            .and_then(|p| crate::connect::Agent::for_command(&p.command));
+        let places = crate::connect::Places::here(self.snapshot.path.clone());
+        self.connect.open_for(agent, &places);
+    }
+
+    pub fn connect_window(&self) -> &crate::connect_ui::ConnectWindow {
+        &self.connect
     }
 
     pub fn terminal_panel(&self) -> &crate::terminal_ui::TerminalPanel {
@@ -452,6 +469,13 @@ impl KinoApp {
                 self.run(action, &ctx);
             }
         }
+        if std::mem::take(&mut self.terminal.connect_requested) {
+            self.open_connect();
+        }
+        if self.connect.open {
+            let places = crate::connect::Places::here(self.snapshot.path.clone());
+            self.connect.show(&ctx, self.lang, &places);
+        }
         if let Some(done) = self.history.show(&ctx, self.lang, &self.snapshot) {
             self.session.send(kino_session::Request::GoTo(done));
         }
@@ -553,6 +577,7 @@ impl KinoApp {
             Action::Palette => self.palette.toggle(),
             Action::Shortcuts => self.shortcuts.open = true,
             Action::History => self.history.open = true,
+            Action::ConnectAgent => self.open_connect(),
             Action::Terminal => {
                 let next = if self.bottom == Bottom::Terminal { Bottom::Timeline } else { Bottom::Terminal };
                 self.set_bottom(next, ctx);
@@ -649,6 +674,7 @@ impl KinoApp {
                     Action::Shortcuts,
                     Action::History,
                     Action::Terminal,
+                    Action::ConnectAgent,
                     Action::ZoomFit,
                     Action::ToggleProxies,
                     Action::ToggleLang,

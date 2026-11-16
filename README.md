@@ -86,7 +86,12 @@ Le serveur est dans `target\release\kino-mcp.exe`, l'application dans `target\re
 
 ## Brancher un agent
 
-Claude Code, depuis le dossier où se trouvent tes vidéos :
+Le plus simple : dans Kino, Affichage → Brancher un agent… (ou « Brancher Kino… » dans le terminal). Kino montre le
+fichier de configuration MCP qu'il écrirait pour Claude Code (`.mcp.json` du projet), Gemini CLI
+(`.gemini/settings.json` du projet) ou Codex (`config.toml` de Codex, pour tous ses projets), avec son contenu
+complet, et ne l'écrit qu'après « Écrire » ; ce que le fichier contenait déjà est gardé. Relance ensuite l'agent.
+
+À la main, Claude Code, depuis le dossier où se trouvent tes vidéos :
 
 ```
 claude mcp add kino -- C:\chemin\vers\kino-mcp.exe --project demo.kino --skills C:\chemin\vers\kino\skills

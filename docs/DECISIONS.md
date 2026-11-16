@@ -851,3 +851,19 @@ Les plus récentes en bas.
   programme sans rien annuler, Ctrl+T, puis Ctrl+Z qui annule de nouveau. Pour cmd, Ctrl+Z marque la fin de la saisie :
   le test efface la ligne avec Échap avant de taper.
 - **Retour arrière** : retirer l'onglet Terminal et l'action ; les deux modules sont indépendants du reste.
+
+## 2026-11-16 : « Brancher un agent » (5.7)
+- **Où écrire** : Claude Code lit `.mcp.json` dans le dossier du projet, Gemini CLI `.gemini/settings.json` dans le
+  dossier du projet : la configuration reste avec le projet et ne touche pas aux autres. Codex n'a qu'un fichier
+  global (`~/.codex/config.toml`) : on le dit avant d'écrire. Claude Code et Gemini demandent un projet enregistré.
+- **Contenu** : `command` = `kino-mcp.exe` à côté de `kino.exe`, `args` = `--project <fichier du projet>` : avec
+  l'application ouverte sur ce projet, `kino-mcp` s'y relie ; sinon il travaille seul sur le fichier. Projet jamais
+  enregistré (Codex seulement) : pas d'argument, `kino-mcp` sert le projet ouvert.
+- **Rien n'est perdu** : JSON lu, seule l'entrée `mcpServers.kino` remplacée, le reste gardé (ordre des clés remis
+  dans l'ordre alphabétique par `serde_json`) ; un JSON invalide est refusé sans rien écrire. Pour le TOML de Codex,
+  pas de dépendance : la section `[mcp_servers.kino]` (et ses sous-sections) est remplacée ligne à ligne, le reste
+  gardé tel quel. Chaînes TOML échappées (barres obliques inverses des chemins Windows).
+- **Toujours montré avant** : fichier, nouveau ou existant, avertissements (kino-mcp absent, fichier global), contenu
+  complet ; « Écrire » grisé quand c'est déjà fait. Pas d'outil MCP : c'est une action de l'utilisateur sur ses
+  fichiers de configuration, pas une modification du projet.
+- **Retour arrière** : retirer l'action et le bouton ; supprimer à la main l'entrée `kino` des fichiers écrits.

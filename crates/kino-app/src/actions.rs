@@ -44,6 +44,7 @@ actions! {
     Shortcuts = "shortcuts", [], false;
     History = "history", ["Ctrl+H"], false;
     Terminal = "terminal", ["Ctrl+T"], true;
+    ConnectAgent = "connect_agent", [], false;
     New = "new", ["Ctrl+N"], false;
     Open = "open", ["Ctrl+O"], false;
     Save = "save", ["Ctrl+S"], true;
@@ -92,6 +93,7 @@ impl Action {
             Action::Shortcuts => "action.shortcuts",
             Action::History => "action.history",
             Action::Terminal => "action.terminal",
+            Action::ConnectAgent => "action.connect_agent",
             Action::New => "action.new",
             Action::Open => "action.open",
             Action::Save => "action.save",

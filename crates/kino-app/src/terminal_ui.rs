@@ -29,6 +29,8 @@ pub struct TerminalPanel {
     pub focused: bool,
     /// Donner la main au terminal à la prochaine image (ouvert par Ctrl+T).
     pub want_focus: bool,
+    /// « Brancher Kino… » cliqué : l'application ouvre la fenêtre.
+    pub connect_requested: bool,
     pub message: Option<String>,
     id: egui::Id,
 }
@@ -41,6 +43,7 @@ impl Default for TerminalPanel {
             chosen: 0,
             focused: false,
             want_focus: false,
+            connect_requested: false,
             message: None,
             id: egui::Id::unique("kino-terminal"),
         }
@@ -140,6 +143,9 @@ impl TerminalPanel {
                 if let Some(term) = &mut self.terminal {
                     term.kill();
                 }
+            }
+            if ui.button(t("terminal.connect")).clicked() {
+                self.connect_requested = true;
             }
             if let Some(term) = &self.terminal {
                 let state = if term.exited() { t("terminal.exited") } else { t("terminal.running") };
