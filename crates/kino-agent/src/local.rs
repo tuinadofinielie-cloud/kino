@@ -65,6 +65,8 @@ pub fn connect(info_path: &Path) -> Result<Connection, String> {
     let output = TcpStream::connect_timeout(&addr, Duration::from_secs(2))
         .map_err(|e| format!("application injoignable sur le port {} : {e}", info.port))?;
     output.set_read_timeout(Some(Duration::from_secs(10))).map_err(|e| e.to_string())?;
+    // Des messages courts dans les deux sens : pas d'attente pour regrouper les paquets.
+    output.set_nodelay(true).map_err(|e| e.to_string())?;
     let mut input = BufReader::new(output.try_clone().map_err(|e| e.to_string())?);
     let mut writer = output.try_clone().map_err(|e| e.to_string())?;
     writeln!(writer, "{}", info.token).map_err(|e| e.to_string())?;

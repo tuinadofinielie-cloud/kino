@@ -120,7 +120,11 @@ impl<B: Backend> Server<B> {
                 Err(e) => Some(rpc_error(Value::Null, -32700, &format!("JSON invalide : {e}"))),
             };
             if let Some(response) = response {
-                if writeln!(output, "{response}").and_then(|_| output.flush()).is_err() {
+                // Une seule écriture par message : écrit morceau par morceau sur une
+                // socket, un long JSON partait en dizaines de petits paquets (19 ms).
+                let mut text = response.to_string();
+                text.push('\n');
+                if output.write_all(text.as_bytes()).and_then(|_| output.flush()).is_err() {
                     break;
                 }
             }

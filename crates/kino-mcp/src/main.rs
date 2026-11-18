@@ -93,8 +93,9 @@ fn relay(connection: Connection) {
     let mut to_app = output;
     std::thread::spawn(move || {
         for line in io::stdin().lock().lines() {
-            let Ok(line) = line else { break };
-            if writeln!(to_app, "{line}").is_err() {
+            let Ok(mut line) = line else { break };
+            line.push('\n');
+            if to_app.write_all(line.as_bytes()).is_err() {
                 break;
             }
         }

@@ -143,3 +143,22 @@ plein écran d'un agent, que seul l'œil peut juger.
    Les flèches, Entrée, Échap, Ctrl+C et le collage (Ctrl+V) font-ils ce qu'on attend ?
 4. Agrandir ou réduire le panneau : le texte se remet-il en place ?
 5. Noter ce qui s'affiche mal (une capture aide) : `vt100` peut être remplacé par `alacritty_terminal` s'il ne suffit pas.
+
+## Une vraie demande à un agent dans le terminal (critère du jalon 5)
+Vérifié par les tests : un client MCP qui passe par le vrai `kino-mcp` modifie la timeline de l'application
+ouverte, l'historique porte son nom, Ctrl+Z l'annule ; un effet créé par un agent s'affiche aussitôt. Ce qui reste,
+c'est un vrai agent avec une vraie demande :
+1. `cargo build --release`, puis lancer `target\release\kino.exe` et ouvrir (ou enregistrer) un projet avec deux
+   ou trois vidéos dans la bibliothèque.
+2. Affichage → Brancher un agent…, choisir Claude Code, « Écrire » : un `.mcp.json` apparaît à côté du projet.
+3. Ctrl+T, choisir « Claude Code », « Lancer ». Au premier lancement, Claude Code demande d'approuver le serveur
+   `kino` du projet : accepter.
+4. Taper par exemple : « Mets les vidéos de la bibliothèque bout à bout sur une piste, coupe les deux premières
+   secondes de chacune, et ajoute un fondu entre elles. »
+5. Juger : la timeline change sous tes yeux pendant que l'agent travaille ; Affichage → Historique montre ses
+   étapes avec « claude-code » comme auteur ; Ctrl+T pour revenir à la timeline, puis Ctrl+Z annule sa dernière
+   étape (et l'agent le voit s'il relit le projet).
+6. Demander ensuite : « Crée un effet qui passe l'image en noir et blanc avec un réglage d'intensité, et mets-le
+   sur le premier clip. » L'effet apparaît dans l'inspecteur, avec son réglage, sans redémarrer Kino ; il est
+   dans `%APPDATA%\Kino\effects`.
+7. Noter ce qui a coincé (une demande mal comprise, un outil qui manque, une erreur) : ça guide le jalon suivant.

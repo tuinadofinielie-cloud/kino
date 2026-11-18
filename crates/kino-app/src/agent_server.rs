@@ -379,7 +379,7 @@ impl Read for Reader {
 
 fn serve_client(stream: TcpStream, token: &str, shared: Arc<Shared>, stop: Arc<AtomicBool>) {
     let Ok(mut output) = stream.try_clone() else { return };
-    if stream.set_read_timeout(Some(POLL)).is_err() {
+    if stream.set_read_timeout(Some(POLL)).is_err() || stream.set_nodelay(true).is_err() {
         return;
     }
     let deadline = Some(Instant::now() + TOKEN_TIMEOUT);

@@ -90,6 +90,34 @@ fn notifications_unknown_methods_and_bad_json() {
     assert!(call(&mut s, "outil_inconnu", json!({})).unwrap_err().contains("outil inconnu"));
 }
 
+/// Compte les écritures : sur une socket, chacune peut partir en paquet séparé.
+#[derive(Default)]
+struct Writes(Vec<Vec<u8>>);
+
+impl std::io::Write for Writes {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        self.0.push(buf.to_vec());
+        Ok(buf.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+#[test]
+fn each_reply_is_written_in_one_piece() {
+    // Écrite morceau par morceau, une longue réponse mettait 19 ms à traverser le relais au lieu de 1.
+    let dir = dir("une-ecriture");
+    let mut s = server(&dir);
+    let input = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}\n{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"ping\"}\n";
+    let mut out = Writes::default();
+    s.serve(input.as_bytes(), &mut out);
+    assert_eq!(out.0.len(), 2, "une écriture par réponse");
+    let first: Value = serde_json::from_slice(&out.0[0]).unwrap();
+    assert!(first["result"]["tools"].as_array().unwrap().len() > 40);
+    assert!(out.0.iter().all(|w| w.ends_with(b"\n") && w.iter().filter(|&&b| b == b'\n').count() == 1));
+}
+
 #[test]
 fn commands_change_the_project_and_the_file_and_undo_redo() {
     let dir = dir("commandes");

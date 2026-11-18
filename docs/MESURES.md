@@ -61,3 +61,35 @@ Conclusions :
 - La première image met 0,4 à 1,3 s : lancement de ffprobe et de ffmpeg, saut jusqu'à l'image clé. Le son attend
   l'image (pré-roulage) ; à raccourcir plus tard (voir `IDEES.md`).
 - Export (étape 4.3) : 60 s de 1080p à 30 i/s en environ 50 s avec `libx264`.
+
+## 2026-11-18 : un appel d'outil par le relais, fin du jalon 5 (même machine, `--release`)
+
+```
+cargo build --release -p kino-mcp
+cargo run --release -p kino-mcp --example relais
+```
+
+L'application ouverte sans fenêtre, avec son serveur local ; un vrai `kino-mcp` lancé comme par un agent, un client
+MCP minimal sur son entrée/sortie standard. Temps vu par l'agent, aller et retour complet (stdin → `kino-mcp` →
+TCP → application → session → réponse) ; médiane de 200 appels après 10 de chauffe. Projet de 100 clips.
+
+| Mode | Appel | Médiane | 95e centile |
+|---|---|---|---|
+| relais | démarrer `kino-mcp` jusqu'à la réponse à `initialize` | 50 à 260 ms | — |
+| autonome | démarrer `kino-mcp` jusqu'à la réponse à `initialize` | 70 à 120 ms | — |
+| relais | `ping` (aller et retour seul) | 0,4 à 1,3 ms | 1,7 ms |
+| relais | `get_playhead` | 0,5 à 0,8 ms | 2,0 ms |
+| relais | `timeline_summary` | 1,1 à 1,6 ms | 2,3 ms |
+| relais | `add_track` puis `undo` (deux appels) | 1,5 à 1,8 ms | 5,4 ms |
+| autonome | `ping` | 0,3 à 0,5 ms | 1,4 ms |
+| autonome | `timeline_summary` | 0,7 à 1,4 ms | 2,2 ms |
+| autonome | `add_track` puis `undo` | 6,4 à 10,2 ms | 47 ms |
+
+Budget retenu : 50 ms par appel (médiane). Conclusions :
+- **Le relais ne coûte presque rien** : un appel en 1 à 2 ms, invisible à côté des secondes de réflexion d'un
+  agent. Une modification est même plus rapide qu'en mode autonome, qui enregistre le fichier à chaque changement.
+- **Corrigé pendant la mesure** : les réponses partaient morceau par morceau sur la socket (le JSON écrit par
+  `writeln!` en dizaines de petites écritures, retenues par l'algorithme de Nagle) ; `timeline_summary` mettait
+  19 ms par le relais, 64 ms au 95e centile. Une seule écriture par message et `TCP_NODELAY` : 1,1 ms.
+- Le premier lancement d'un `kino-mcp.exe` tout juste compilé prend 1 à 2 s (Windows l'examine) ; ensuite le
+  branchement prend 50 à 260 ms, une seule fois par session de l'agent.

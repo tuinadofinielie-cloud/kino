@@ -111,7 +111,8 @@ Chaque jalon liste ses critères de réussite. Un jalon est fini quand tous ses 
 et la barrière verte. Jalon 1 (`kino-media`) : fait. Jalon 2 (modèle et rendu GPU) : fait, étiquette `jalon-2`.
 Jalon 3 (application) : fait, étiquette `jalon-3` (le montage de trois clips par Elix reste à confirmer dans
 `docs/A_VERIFIER.md`). Jalon 4 (lecture et export) : fait, étiquette `jalon-4` (la fluidité et le son restent à
-confirmer à l'œil et à l'oreille dans `docs/A_VERIFIER.md`).
+confirmer à l'œil et à l'oreille dans `docs/A_VERIFIER.md`). Jalon 5 (agents dans l'application) : fait, étiquette
+`jalon-5` (une vraie demande à un agent dans le terminal intégré reste à essayer dans `docs/A_VERIFIER.md`).
 
 ### Jalon 2 : fondations du modèle et rendu GPU (fait)
 
@@ -186,7 +187,7 @@ Critères : une séquence de 60 s exportée a la bonne durée, le bon nombre d'i
 synchronisé à moins d'une image près (vérifié par mesure sur un clap généré) ; lecture 1080p fluide
 sur la machine d'Elix (à faire confirmer dans `A_VERIFIER.md`).
 
-### Jalon 5 : agents dans l'application
+### Jalon 5 : agents dans l'application (fait)
 
 - L'application héberge le serveur MCP (transport local, protégé par un jeton). `kino-mcp` en
   entrée/sortie standard devient un relais vers l'application ouverte, et garde son mode autonome

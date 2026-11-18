@@ -908,3 +908,17 @@ Les plus récentes en bas.
   sont là.
 - **Retour arrière** : retirer l'outil et `Effects` (revenir à `Arc<EffectRegistry>` partout) ; les effets déjà
   écrits restent des dossiers ordinaires.
+
+## 2026-11-18 : fin du jalon 5, mesure du relais (5.10)
+- **Budget d'un appel d'outil : 50 ms (médiane)**, mesuré par `kino-mcp/examples/relais.rs` de bout en bout
+  (vrai `kino-mcp`, application sans fenêtre). L'agent réfléchit en secondes : 50 ms reste invisible et laisse de
+  la marge aux outils plus lourds. Mesuré : 1 à 2 ms.
+- **Une seule écriture par message, `TCP_NODELAY`** des deux côtés de la socket (serveur de l'application et
+  `kino_agent::local::connect`), et le relais écrit chaque ligne d'un bloc. Avant, `writeln!(output, "{response}")`
+  sur une socket sans tampon faisait une écriture par morceau du JSON : 19 ms pour `timeline_summary`. Un test
+  (`each_reply_is_written_in_one_piece`) compte les écritures. Alternative écartée : un `BufWriter` autour de la
+  socket, qui marche aussi mais laisse l'oubli d'un `flush` possible ; le message entier en `String` est plus
+  simple à garantir.
+- **Relecture du jalon** : les trois critères sont tenus par des tests (test de bout en bout avec un faux client
+  MCP par le vrai `kino-mcp`, Ctrl+Z compris ; effet créé par un agent rendu dans l'application ouverte). La demande
+  tapée dans le terminal intégré à un vrai agent ne peut être jugée que par Elix : `A_VERIFIER.md`.
