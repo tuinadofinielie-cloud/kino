@@ -189,7 +189,7 @@ impl InspectorPanel {
                     _ => &[],
                 };
                 let choices: Vec<(String, String)> =
-                    spec.choices().iter().map(|c| (c.to_string(), t(blend_key(c)).to_string())).collect();
+                    spec.choices().iter().map(|c| (c.to_string(), t(choice_key(c)).to_string())).collect();
                 let range = spec.range();
                 let step = prop_step(spec);
                 let field = Field::Prop(clip.id, spec.name);
@@ -683,13 +683,33 @@ pub fn prop_key(name: &str) -> &'static str {
         "color" => "prop.color",
         "text" => "prop.text",
         "font_size" => "prop.font_size",
+        "font" => "prop.font",
+        "weight" => "prop.weight",
+        "style" => "prop.style",
+        "align" => "prop.align",
+        "line_height" => "prop.line_height",
+        "letter_spacing" => "prop.letter_spacing",
+        "reveal" => "prop.reveal",
+        "outline_width" => "prop.outline_width",
+        "outline_color" => "prop.outline_color",
         _ => "prop.unknown",
+    }
+}
+
+/// Clé du texte d'un choix de propriété (mode de fusion, style ou alignement d'un texte).
+pub fn choice_key(choice: &str) -> &'static str {
+    match choice {
+        "italic" => "text.italic",
+        "left" => "text.left",
+        "center" => "text.center",
+        "right" => "text.right",
+        _ => blend_key(choice),
     }
 }
 
 /// Clé du texte d'un mode de fusion (les noms viennent de `BLEND_MODES`).
 pub fn blend_key(mode: &str) -> &'static str {
-    debug_assert!(BLEND_MODES.contains(&mode));
+    debug_assert!(BLEND_MODES.contains(&mode) || mode == "normal");
     match mode {
         "normal" => "blend.normal",
         "add" => "blend.add",

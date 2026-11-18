@@ -17,3 +17,10 @@ naga = { version = "30.0.2", features = ["wgsl-in"] }
 # Lecture des manifestes d'effets (`effect.json`). MIT/Apache-2.0.
 serde.workspace = true
 serde_json.workspace = true
+# Texte : polices du système, mise en forme (ligatures, bidirectionnel), rastérisation des glyphes. MIT/Apache-2.0.
+cosmic-text = { version = "0.19.0", default-features = false, features = ["std", "swash"] }
+
+[dev-dependencies]
+# Une police connue (Hack, MIT et Bitstream Vera) pour que les images de référence du texte ne dépendent pas des
+# polices installées. Déjà dans l'arbre par egui.
+epaint_default_fonts = "0.37.0"

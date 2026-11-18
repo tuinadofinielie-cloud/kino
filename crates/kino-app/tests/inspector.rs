@@ -10,7 +10,7 @@ use egui::accesskit::Role;
 use egui_kittest::kittest::Queryable;
 use egui_kittest::Harness;
 use kino_app::i18n::{self, Lang, TEXTS};
-use kino_app::inspector::{blend_key, prop_key};
+use kino_app::inspector::{blend_key, choice_key, prop_key};
 use kino_app::{theme, KinoApp};
 use kino_core::*;
 use kino_session::{Options, Session};
@@ -98,6 +98,12 @@ fn every_property_and_blend_mode_has_a_text() {
         let key = prop_key(spec.name);
         assert_ne!(key, "prop.unknown", "propriété sans texte : {}", spec.name);
         assert!(TEXTS.iter().any(|(k, _, _)| *k == key), "texte manquant : {key}");
+        // Chaque choix d'une liste (fusion, style et alignement d'un texte) a son texte.
+        for choice in spec.choices() {
+            let key = choice_key(choice);
+            assert_ne!(key, "blend.unknown", "choix sans texte : {}", choice);
+            assert!(TEXTS.iter().any(|(k, _, _)| *k == key), "texte manquant : {key}");
+        }
     }
     for mode in BLEND_MODES {
         let key = blend_key(mode);

@@ -6,6 +6,7 @@
 use crate::effects::{self, EffectKind, EffectRegistry};
 use crate::gpu::{view, Gpu, RenderError, Res};
 use crate::image::Image;
+use crate::text;
 use kino_core::{
     Clip, Generator, Id, Media, MediaKind, Project, Sequence, Source, Time, TrackKind, Value, BLEND_MODES,
 };
@@ -317,8 +318,16 @@ impl Ctx<'_> {
             Source::Generator(Generator::Adjustment) => {
                 Ok(self.apply_effects(clip, local, base, k.0)?.map(Content::Overlay))
             }
-            // Le texte arrive au jalon 6.
-            Source::Generator(Generator::Text) => Ok(None),
+            // Rastérisé à l'échelle du rendu, posé comme une image de la taille de sa boîte.
+            Source::Generator(Generator::Text) => {
+                let style = text::TextStyle::of(clip, local);
+                let raster = text::rasterize(&style, k.0);
+                if let Some(font) = &raster.missing_font {
+                    self.warn(format!("clip {} : police « {font} » absente, remplacée par celle du système", clip.id));
+                }
+                let Some(frame) = raster.frame else { return Ok(None) };
+                Ok(Some(Content::Picture(Image::upload(self.gpu, &frame)?, raster.width, raster.height)))
+            }
         }
     }
 

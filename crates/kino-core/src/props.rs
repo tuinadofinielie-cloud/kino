@@ -132,7 +132,79 @@ pub static CLIP_PROPS: &[PropSpec] = &[
         default: Default::Number(72.0),
         rule: Rule::Positive,
     },
+    PropSpec {
+        name: "font",
+        group: PropGroup::Generator(&[Generator::Text]),
+        description: "nom de la famille de police installée (ex. \"Arial\", \"Segoe UI\") ; vide = police par \
+                      défaut du système ; une police absente est remplacée par celle par défaut ; ne s'anime pas",
+        default: Default::Text(""),
+        rule: Rule::Any,
+    },
+    PropSpec {
+        name: "weight",
+        group: PropGroup::Generator(&[Generator::Text]),
+        description: "nombre, graisse de 100 (fine) à 900 (très grasse), 400 = normale, 700 = grasse ; la plus \
+                      proche que la police propose ; défaut 400",
+        default: Default::Number(400.0),
+        rule: Rule::Between(100.0, 900.0),
+    },
+    PropSpec {
+        name: "style",
+        group: PropGroup::Generator(&[Generator::Text]),
+        description: "\"normal\" ou \"italic\" ; défaut normal",
+        default: Default::Text("normal"),
+        rule: Rule::OneOf(TEXT_STYLES),
+    },
+    PropSpec {
+        name: "align",
+        group: PropGroup::Generator(&[Generator::Text]),
+        description: "alignement des lignes entre elles : \"left\", \"center\" ou \"right\" ; défaut center",
+        default: Default::Text("center"),
+        rule: Rule::OneOf(TEXT_ALIGNS),
+    },
+    PropSpec {
+        name: "line_height",
+        group: PropGroup::Generator(&[Generator::Text]),
+        description: "nombre, hauteur d'une ligne en multiple de la taille du texte, positive ; défaut 1.2",
+        default: Default::Number(1.2),
+        rule: Rule::Positive,
+    },
+    PropSpec {
+        name: "letter_spacing",
+        group: PropGroup::Generator(&[Generator::Text]),
+        description: "nombre, espace ajouté entre les lettres d'un mot (pas aux espaces) en pixels de la \
+                      séquence, négatif = resserré ; défaut 0",
+        default: Default::Number(0.0),
+        rule: Rule::Between(-1000.0, 1000.0),
+    },
+    PropSpec {
+        name: "reveal",
+        group: PropGroup::Generator(&[Generator::Text]),
+        description: "nombre de 0 à 1, part des caractères affichés depuis le début (0 = rien, 1 = tout) ; animé \
+                      de 0 à 1, le texte s'écrit comme à la machine ; défaut 1",
+        default: Default::Number(1.0),
+        rule: Rule::Between(0.0, 1.0),
+    },
+    PropSpec {
+        name: "outline_width",
+        group: PropGroup::Generator(&[Generator::Text]),
+        description: "nombre, épaisseur du contour des lettres en pixels de la séquence, 0 = aucun ; défaut 0",
+        default: Default::Number(0.0),
+        rule: Rule::Between(0.0, 200.0),
+    },
+    PropSpec {
+        name: "outline_color",
+        group: PropGroup::Generator(&[Generator::Text]),
+        description: "couleur du contour des lettres ; défaut noir {r: 0, g: 0, b: 0, a: 1}",
+        default: Default::Color(0.0, 0.0, 0.0, 1.0),
+        rule: Rule::Any,
+    },
 ];
+
+/// Les valeurs de `style` d'un texte.
+pub const TEXT_STYLES: &[&str] = &["normal", "italic"];
+/// Les valeurs de `align` d'un texte.
+pub const TEXT_ALIGNS: &[&str] = &["left", "center", "right"];
 
 impl PropSpec {
     pub fn find(name: &str) -> Option<&'static PropSpec> {

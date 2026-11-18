@@ -2,7 +2,11 @@
 
 _Mis à jour après chaque commit._
 
-- **Jalon en cours** : 6 (animation et VFX), plan à écrire dans `docs/plans/jalon-6.md`.
+- **Jalon en cours** : 6 (animation et VFX), plan dans `docs/plans/jalon-6.md`.
+  Fait : 6.1 (texte : `kino_render::text` avec `cosmic-text`, rastérisé à l'échelle du rendu et posé comme une
+  image, cache ; propriétés `font`, `weight`, `style`, `align`, `line_height`, `letter_spacing`, `reveal`,
+  `outline_width`, `outline_color` ; contour par transformée de distance ; police absente signalée ; image de
+  référence `texte.png` avec la police Hack chargée par le test).
 - **Jalon 5** (agents dans l'application), étiquette `jalon-5`, plan dans `docs/plans/jalon-5.md`.
   Fait : 5.1 (crate `kino-agent` : le serveur MCP en bibliothèque derrière le trait `Backend`, `FileBackend` ;
   `kino-mcp` réduit à la boucle stdio ; premiers tests du protocole et du binaire) ; 5.2 (auteur et commandes de
@@ -56,8 +60,9 @@ _Mis à jour après chaque commit._
   transitions, repères, montage en décalage, copier-coller, chemins relatifs) ; 2b.1 à 2b.7 (espace de couleur,
   `kino-render`, composition, registre d'effets, quatorze effets, `list_effects` et `render_frame`, relecture,
   format 2 figé). Détails et mesures dans `DECISIONS.md`.
-- **Prochaine action** : jalon 6 : vérifier les crates (`cargo info`, licences) et écrire
-  `docs/plans/jalon-6.md` (courbes d'images clés, masques, texte et titres, suivi), puis l'étape 6.1.
+- **Prochaine action** : étape 6.2 : interpolations nommées (`ease_in`, `ease_out`, `ease_in_out`),
+  `PasteAnimation` et copier/coller d'animations dans l'interface, préréglages d'animation ; test de bout en bout
+  d'un titre animé par outils MCP seuls (critère du jalon).
 - **Points ouverts** :
   - Disque C: : 174 Go libres le 2026-11-18 (presque plein le 2026-11-16). Les compilations gardent
     `CARGO_INCREMENTAL=0` ; demander avant un `cargo clean`.

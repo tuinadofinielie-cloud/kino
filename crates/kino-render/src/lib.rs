@@ -12,6 +12,7 @@ mod mix;
 mod png_io;
 mod proxy;
 mod streams;
+pub mod text;
 
 pub use compose::{render_sequence, FrameSource, MediaFrames, Rendered};
 pub use effects::{EffectKind, EffectParam, EffectRegistry, EffectSpec, Effects, ParamKind, PRELUDE};

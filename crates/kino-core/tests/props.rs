@@ -194,6 +194,52 @@ fn generator_settings() {
 }
 
 #[test]
+fn text_style_props() {
+    let mut s = setup();
+    let title = s.ed.apply(add_clip(s.video, None, Some(Generator::Text), 20.0)).unwrap()[0];
+    // Les défauts : police du système, 400, droit, centré, interligne 1,2, tout affiché, sans contour.
+    assert_eq!(prop(&s.ed, title, "font", 0.0), Value::Text(String::new()));
+    assert_eq!(prop(&s.ed, title, "weight", 0.0), Value::Number(400.0));
+    assert_eq!(prop(&s.ed, title, "style", 0.0), Value::Text("normal".into()));
+    assert_eq!(prop(&s.ed, title, "align", 0.0), Value::Text("center".into()));
+    assert_eq!(prop(&s.ed, title, "line_height", 0.0), Value::Number(1.2));
+    assert_eq!(prop(&s.ed, title, "reveal", 0.0), Value::Number(1.0));
+    assert_eq!(prop(&s.ed, title, "outline_width", 0.0), Value::Number(0.0));
+
+    s.ed.apply_batch(&[
+        set(title, "font", Value::Text("Arial".into())),
+        set(title, "weight", Value::Number(700.0)),
+        set(title, "style", Value::Text("italic".into())),
+        set(title, "align", Value::Text("left".into())),
+        set(title, "letter_spacing", Value::Number(-3.0)),
+        key(title, "reveal", 0.0, Value::Number(0.0)),
+        key(title, "reveal", 2.0, Value::Number(1.0)),
+        set(title, "outline_color", Value::Color(Color { r: 1.0, g: 0.0, b: 0.0, a: 1.0 })),
+    ])
+    .unwrap();
+    assert_eq!(prop(&s.ed, title, "reveal", 1.0), Value::Number(0.5), "la machine à écrire s'anime");
+    assert_eq!(prop(&s.ed, title, "style", 0.0), Value::Text("italic".into()));
+
+    let refused = [
+        ("weight", Value::Number(50.0)),
+        ("weight", Value::Number(1000.0)),
+        ("style", Value::Text("gras".into())),
+        ("align", Value::Text("justify".into())),
+        ("line_height", Value::Number(0.0)),
+        ("reveal", Value::Number(1.5)),
+        ("outline_width", Value::Number(-1.0)),
+        ("font", Value::Number(3.0)),
+    ];
+    for (name, value) in refused {
+        assert!(s.ed.apply(set(title, name, value.clone())).is_err(), "{name} = {value:?} devrait être refusé");
+    }
+    // La police et le style ne s'animent pas ; et un texte ne va pas sur une couleur unie.
+    assert!(s.ed.apply(key(title, "font", 0.0, Value::Text("Arial".into()))).is_err());
+    let solid = s.ed.apply(add_clip(s.video, None, Some(Generator::Solid), 30.0)).unwrap()[0];
+    assert!(s.ed.apply(set(solid, "outline_width", Value::Number(2.0))).is_err());
+}
+
+#[test]
 fn keyframes_follow_trim_and_split() {
     let mut s = setup();
     s.ed.apply_batch(&[

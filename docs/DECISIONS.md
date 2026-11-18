@@ -922,3 +922,30 @@ Les plus récentes en bas.
 - **Relecture du jalon** : les trois critères sont tenus par des tests (test de bout en bout avec un faux client
   MCP par le vrai `kino-mcp`, Ctrl+Z compris ; effet créé par un agent rendu dans l'application ouverte). La demande
   tapée dans le terminal intégré à un vrai agent ne peut être jugée que par Elix : `A_VERIFIER.md`.
+
+## 2026-11-18 : le texte (6.1)
+- **`cosmic-text` 0.19** (MIT/Apache-2.0) pour la mise en forme et la rastérisation : polices du système par
+  `fontdb`, ligatures et écritures complexes par `harfrust`, glyphes par `swash`. Sans l'option `fontconfig`
+  (Linux seulement ; `fontdb` lit quand même les dossiers de polices). Alternatives écartées : `ab_glyph` (pas de
+  mise en forme : ni ligatures ni arabe), `glyphon` (rendu par la carte, mais pensé pour l'interface et sans
+  contour).
+- **Rastérisé sur le processeur, à l'échelle du rendu**, puis posé comme une image (`Content::Picture`) de la
+  taille de la boîte du texte : transformation, opacité, fusion et effets s'appliquent comme à une vidéo, et un
+  aperçu réduit reste net. Cache des 48 derniers textes rastérisés (clé : tout le style et l'échelle) : un titre
+  fixe n'est fait qu'une fois. Un `FontSystem` par processus (charger les polices prend du temps).
+- **Contour par transformée de distance** exacte (Felzenszwalb) sur la couverture des lettres, bord adouci d'un
+  pixel ; le texte est peint par-dessus. Plus simple et plus juste qu'un contour vectoriel pour toutes les
+  épaisseurs.
+- **Boîte centrée sur la boîte logique** (largeur de la plus longue ligne, hauteur des lignes), agrandie de façon
+  symétrique pour l'encre qui déborde (italiques, accents) : le point d'ancrage reste au centre du texte, que la
+  police ait des débordements ou non.
+- **`reveal`** compte les caractères (pas les octets) sur tout le texte ; les lettres cachées gardent leur place,
+  le texte ne se recentre pas pendant qu'il s'écrit.
+- **`letter_spacing` en pixels de la séquence**, converti en EM pour `cosmic-text`, qui l'ajoute entre les lettres
+  d'un mot mais pas aux espaces (dit dans la description de la propriété).
+- **Couleurs du texte en 8 bits sRGB** : une couleur au-delà du blanc est ramenée à 1 dans le texte (le reste de la
+  composition est en 16 bits). Suffisant pour des titres ; à revoir si un titre lumineux en HDR est demandé.
+- **Images de référence avec une police chargée par le test** (Hack, depuis `epaint_default_fonts`, déjà dans
+  l'arbre par egui) : `kino_render::text::add_font`. Les résultats ne dépendent pas des polices de la machine.
+- **Retour arrière** : retirer `text.rs` et la dépendance ; le générateur redevient invisible, les projets restent
+  lisibles (les nouvelles propriétés ne sont que des entrées de `props`).
