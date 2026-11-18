@@ -19,6 +19,7 @@ use std::sync::Arc;
 mod effects;
 mod file;
 pub mod local;
+pub mod skills;
 pub mod tools;
 pub mod view;
 
@@ -28,7 +29,7 @@ const INSTRUCTIONS: &str = "Kino est un logiciel de montage vidéo. Appelle `get
 (séquences, pistes, clips, identifiants) avant de modifier. Un projet contient une ou plusieurs \
 séquences (des timelines) ; la première est la séquence principale. Tous les temps sont en secondes et alignés sur la grille \
 d'images. Pour plusieurs modifications liées, utilise `batch` (tout ou rien, un seul undo). \
-`list_skills` donne les guides .md du projet : lis ceux qui concernent la tâche avant de monter. \
+`list_skills` donne les guides .md (ceux du projet, puis ceux de l'utilisateur) : lis ceux qui concernent la tâche avant de monter. \
 `list_effects` donne les effets et transitions avec leurs paramètres ; `render_frame` écrit une image \
 PNG de la séquence à un instant, pour vérifier le résultat ; `contact_sheet` en met plusieurs sur une planche, et \
 `timeline_summary` résume la timeline en quelques lignes. `export` écrit le fichier final (vidéo, son ou \
@@ -54,7 +55,7 @@ pub trait Backend {
     /// Le registre des effets, et ce qui n'a pas pu y entrer.
     fn effects(&self) -> (Arc<EffectRegistry>, Vec<String>);
     /// Dossiers des skills, du plus prioritaire au moins prioritaire.
-    fn skill_dirs(&self) -> Vec<PathBuf>;
+    fn skill_dirs(&self) -> Vec<skills::Dir>;
     /// La carte graphique (ouverte au premier rendu si besoin).
     fn gpu(&mut self) -> Result<Arc<Gpu>, String>;
     /// Une phrase pour l'agent : où il travaille (fichier, application).
@@ -432,37 +433,14 @@ impl<B: Backend> Server<B> {
 
     /// Les skills de tous les dossiers ; à nom égal, le premier dossier gagne.
     fn list_skills(&self) -> Vec<Value> {
-        let mut skills: std::collections::BTreeMap<String, String> = Default::default();
-        for dir in self.backend.skill_dirs() {
-            let Ok(entries) = std::fs::read_dir(&dir) else { continue };
-            for entry in entries.flatten() {
-                let path = entry.path();
-                if path.extension().and_then(|e| e.to_str()) != Some("md") {
-                    continue;
-                }
-                let (Some(name), Ok(text)) =
-                    (path.file_stem().and_then(|s| s.to_str()), std::fs::read_to_string(&path))
-                else {
-                    continue;
-                };
-                // Première ligne non vide = résumé (souvent le titre).
-                let summary = text.lines().find(|l| !l.trim().is_empty()).unwrap_or("");
-                skills.entry(name.to_owned()).or_insert_with(|| summary.trim_start_matches('#').trim().to_string());
-            }
-        }
-        skills.into_iter().map(|(name, summary)| json!({ "name": name, "summary": summary })).collect()
+        skills::list(&self.backend.skill_dirs())
+            .into_iter()
+            .map(|s| json!({ "name": s.name, "summary": s.summary, "origin": s.origin.id() }))
+            .collect()
     }
 
     fn read_skill(&self, name: &str) -> Result<String, String> {
-        // Un nom simple uniquement : pas question de sortir du dossier des skills.
-        if name.is_empty() || !name.chars().all(|c| c.is_alphanumeric() || c == '-' || c == '_') {
-            return Err("nom de skill invalide".into());
-        }
-        self.backend
-            .skill_dirs()
-            .iter()
-            .find_map(|dir| std::fs::read_to_string(dir.join(format!("{name}.md"))).ok())
-            .ok_or_else(|| format!("skill `{name}` introuvable"))
+        skills::read(&self.backend.skill_dirs(), name)
     }
 }
 

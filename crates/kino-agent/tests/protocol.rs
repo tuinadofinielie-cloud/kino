@@ -2,7 +2,7 @@
 //! initialisation, liste des outils, commandes, lots, annulation, skills,
 //! effets, rendu, et les erreurs que l'agent doit pouvoir lire.
 
-use kino_agent::{Backend, FileBackend, Server};
+use kino_agent::{skills, Backend, FileBackend, Server};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 
@@ -14,7 +14,8 @@ fn dir(name: &str) -> PathBuf {
 }
 
 fn server(dir: &Path) -> Server<FileBackend> {
-    let backend = FileBackend::open(&dir.join("projet.kino"), &dir.join("skills"), &[]).unwrap();
+    let backend =
+        FileBackend::open(&dir.join("projet.kino"), skills::dirs(Some(&dir.join("projet.kino")), None), &[]).unwrap();
     Server::new(backend)
 }
 
@@ -169,7 +170,7 @@ fn skills_are_listed_and_read_but_never_outside_their_folder() {
     std::fs::write(dir.join("secret.md"), "à ne pas lire").unwrap();
     let mut s = server(&dir);
     let listed = call(&mut s, "list_skills", json!({})).unwrap();
-    assert_eq!(listed["skills"], json!([{ "name": "montage-rapide", "summary": "Monter vite" }]));
+    assert_eq!(listed["skills"], json!([{ "name": "montage-rapide", "summary": "Monter vite", "origin": "project" }]));
     let read = call(&mut s, "read_skill", json!({ "name": "montage-rapide" })).unwrap();
     assert!(read["content"].as_str().unwrap().contains("Couper sur le temps"));
     assert_eq!(call(&mut s, "read_skill", json!({ "name": "../secret" })).unwrap_err(), "nom de skill invalide");

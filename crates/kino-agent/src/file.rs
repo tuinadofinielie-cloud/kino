@@ -1,7 +1,7 @@
 //! Le mode autonome : un projet dans un fichier, enregistré après chaque
 //! modification (l'agent travaille seul, sans application ouverte).
 
-use crate::Backend;
+use crate::{skills, Backend};
 use kino_core::{Command, Editor, History, Id, Project};
 use kino_render::{EffectRegistry, Gpu};
 use std::path::{Path, PathBuf};
@@ -12,7 +12,7 @@ pub struct FileBackend {
     /// Le projet courant, partagé sans copie entre deux modifications.
     project: Arc<Project>,
     path: PathBuf,
-    skills: PathBuf,
+    skills: Vec<skills::Dir>,
     effects: Arc<EffectRegistry>,
     problems: Vec<String>,
 }
@@ -31,8 +31,9 @@ fn shared_gpu() -> Result<Arc<Gpu>, String> {
 
 impl FileBackend {
     /// Ouvre `path` (un projet neuf, nommé d'après le fichier, s'il n'existe pas
-    /// encore). Les effets viennent des dossiers `effect_dirs` en plus des intégrés.
-    pub fn open(path: &Path, skills: &Path, effect_dirs: &[&Path]) -> Result<FileBackend, String> {
+    /// encore). Les skills viennent de `skills` (voir [`skills::dirs`]), les
+    /// effets des dossiers `effect_dirs` en plus des intégrés.
+    pub fn open(path: &Path, skills: Vec<skills::Dir>, effect_dirs: &[&Path]) -> Result<FileBackend, String> {
         let editor = if path.exists() {
             Editor::load(path).map_err(|e| format!("impossible d'ouvrir {} : {e}", path.display()))?
         } else {
@@ -44,7 +45,7 @@ impl FileBackend {
             project: Arc::new(editor.project().clone()),
             editor,
             path: path.to_path_buf(),
-            skills: skills.to_path_buf(),
+            skills,
             effects: Arc::new(effects),
             problems,
         })
@@ -101,8 +102,8 @@ impl Backend for FileBackend {
         (Arc::clone(&self.effects), self.problems.clone())
     }
 
-    fn skill_dirs(&self) -> Vec<PathBuf> {
-        vec![self.skills.clone()]
+    fn skill_dirs(&self) -> Vec<skills::Dir> {
+        self.skills.clone()
     }
 
     fn gpu(&mut self) -> Result<Arc<Gpu>, String> {

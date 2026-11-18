@@ -63,6 +63,7 @@ fn main() -> eframe::Result {
                 .with_settings(settings::default_path())
                 .with_session_setup(setup)
                 .with_audio()
+                .with_skills_dir(kino_agent::skills::global_dir())
                 .with_agent_server(Some(kino_app::agent_server::default_info_path()))
                 .startup(project_path);
             Ok(Box::new(app))

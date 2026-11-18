@@ -537,8 +537,18 @@ pub fn list() -> Vec<Value> {
             none.clone(),
             &[],
         ),
-        tool("list_skills", "Liste les guides .md du projet (styles de montage, recettes d'effets).", none.clone(), &[]),
-        tool("read_skill", "Lit un guide .md.", json!({ "name": { "type": "string" } }), &["name"]),
+        tool(
+            "list_skills",
+            "Liste les skills : des guides .md écrits par l'utilisateur (styles de montage, recettes d'effets). Chacun : `name`, `summary` (sa première ligne) et `origin` (\"project\" : dossier `skills` à côté du projet ; \"global\" : ceux de l'utilisateur pour tous ses projets). À nom égal, celui du projet gagne. Lis ceux qui concernent la demande avant de monter.",
+            none.clone(),
+            &[],
+        ),
+        tool(
+            "read_skill",
+            "Lit le texte complet d'un skill de `list_skills` (le nom, sans `.md`).",
+            json!({ "name": { "type": "string", "description": "Nom donné par list_skills, par exemple \"montage-dynamique\"." } }),
+            &["name"],
+        ),
         tool(
             "list_effects",
             "Liste les effets (pour add_effect) et les transitions (pour add_transition) : nom, description, \

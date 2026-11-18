@@ -41,3 +41,4 @@
 - Première image de la lecture plus rapide (0,4 à 1,3 s aujourd'hui) : garder les infos de ffprobe de la visionneuse,
   lancer le décodeur de la position courante dès la pause (noté en 4.8).
 - Décodage par la carte (NVDEC, D3D11VA) pour lire la 4K sans proxy ; aujourd'hui 3 % des images (noté en 4.8).
+- Outil MCP `write_skill` (un agent qui note une recette apprise pendant le montage), avec confirmation d'Elix dans la fenêtre Skills avant d'écrire. Écarté pour 5.8 : les skills sont les consignes d'Elix aux agents.

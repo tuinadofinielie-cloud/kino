@@ -188,6 +188,10 @@ impl KinoApp {
         self.viewer.playhead = Time::ZERO;
         self.message = None;
         self.after_save = None;
+        // Le dossier `skills` du projet a changé avec lui.
+        if self.skills.open {
+            self.skills.refresh(self.snapshot.path.as_deref(), self.skills_global.as_deref());
+        }
     }
 
     /// Enregistrer : dans le fichier du projet, ou dans celui qu'on choisit.

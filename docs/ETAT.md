@@ -15,7 +15,9 @@ _Mis à jour après chaque commit._
   `terminal.rs` avec `portable-pty` et `vt100`, `terminal_ui.rs`, onglets Timeline / Terminal, Ctrl+T, clavier pris
   par le programme sauf Ctrl+T, `KINO_AGENT` passé au programme, programmes dans `settings.json`) ; 5.7 (« Brancher
   un agent » : `connect.rs` calcule le fichier et le contenu pour Claude Code, Codex, Gemini CLI en gardant
-  l'existant, `connect_ui.rs` montre tout et n'écrit qu'après « Écrire »).
+  l'existant, `connect_ui.rs` montre tout et n'écrit qu'après « Écrire ») ; 5.8 (skills : module
+  `kino_agent::skills` partagé, dossier `skills` du projet puis `%APPDATA%\Kino\skills`, le projet gagne ;
+  `origin` dans `list_skills` ; fenêtre Skills pour lire, modifier, créer depuis un modèle).
 - **Jalon 4** (lecture et export), étiquette `jalon-4`, plan dans `docs/plans/jalon-4.md`.
   Fait : 4.1 (`VideoStream` et `AudioStream` : décodeurs ffmpeg qui restent ouverts, relancés pour aller ailleurs,
   processus tué à la fin) ; 4.2 (mixage d'une séquence, `kino-render::mix_sequence`, son lu par morceaux de 2 s
@@ -46,12 +48,11 @@ _Mis à jour après chaque commit._
   transitions, repères, montage en décalage, copier-coller, chemins relatifs) ; 2b.1 à 2b.7 (espace de couleur,
   `kino-render`, composition, registre d'effets, quatorze effets, `list_effects` et `render_frame`, relecture,
   format 2 figé). Détails et mesures dans `DECISIONS.md`.
-- **Prochaine action** : étape 5.8 : skills (dossier global `%APPDATA%/Kino/skills` et dossier `skills` du projet,
-  le projet gagne à nom égal ; panneau pour lire, modifier, créer depuis un modèle).
+- **Prochaine action** : étape 5.9 : `create_effect` (nom, manifeste, WGSL validé par naga avant d'écrire dans
+  `%APPDATA%\Kino\effects\<nom>\`, registre de l'application remplacé à chaud).
 - **Points ouverts** :
-  - Disque C: presque plein le 2026-11-16 (0 Mo libre, puis 4 Go après avoir vidé `target/debug/incremental`
-    avec l'accord d'Elix). Les compilations se font désormais avec `CARGO_INCREMENTAL=0`. Si la place manque encore :
-    demander avant un `cargo clean` (44 Go de `target`).
+  - Disque C: : 174 Go libres le 2026-11-18 (presque plein le 2026-11-16). Les compilations gardent
+    `CARGO_INCREMENTAL=0` ; demander avant un `cargo clean`.
   - Le workflow `.github/workflows/ci.yml` n'a jamais tourné (pas de dépôt distant).
   - Le code du jalon 1 n'a pas été lancé sous Linux.
   - Les tests de `kino-render` n'ont tourné que sous Windows (Quadro en Vulkan, et WARP) ; le workflow prévoit

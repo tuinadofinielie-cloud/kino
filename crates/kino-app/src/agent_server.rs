@@ -39,7 +39,9 @@ pub struct Shared {
     wake: Mutex<Option<egui::Context>>,
     effects: Arc<EffectRegistry>,
     gpu: Arc<Gpu>,
-    skills: Vec<PathBuf>,
+    /// Le dossier global des skills (aucun dans les tests) ; celui du projet
+    /// suit le projet ouvert.
+    skills: Option<PathBuf>,
 }
 
 /// L'état de l'interface vu par les agents, publié à chaque image.
@@ -123,8 +125,9 @@ impl Backend for SessionBackend {
         (Arc::clone(&self.shared.effects), Vec::new())
     }
 
-    fn skill_dirs(&self) -> Vec<PathBuf> {
-        self.shared.skills.clone()
+    fn skill_dirs(&self) -> Vec<kino_agent::skills::Dir> {
+        let project = self.snapshot().and_then(|s| s.path);
+        kino_agent::skills::dirs(project.as_deref(), self.shared.skills.as_deref())
     }
 
     fn gpu(&mut self) -> Result<Arc<Gpu>, String> {
@@ -186,7 +189,7 @@ impl AgentServer {
         session: Option<Handle>,
         effects: Arc<EffectRegistry>,
         gpu: Arc<Gpu>,
-        skills: Vec<PathBuf>,
+        skills: Option<PathBuf>,
         info_path: Option<PathBuf>,
     ) -> Result<AgentServer, String> {
         let listener = TcpListener::bind(("127.0.0.1", 0)).map_err(|e| format!("serveur des agents : {e}"))?;

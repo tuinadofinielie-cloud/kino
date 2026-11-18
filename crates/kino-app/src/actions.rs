@@ -43,6 +43,7 @@ actions! {
     Palette = "palette", ["Ctrl+K"], true;
     Shortcuts = "shortcuts", [], false;
     History = "history", ["Ctrl+H"], false;
+    Skills = "skills", [], false;
     Terminal = "terminal", ["Ctrl+T"], true;
     ConnectAgent = "connect_agent", [], false;
     New = "new", ["Ctrl+N"], false;
@@ -92,6 +93,7 @@ impl Action {
             Action::Palette => "action.palette",
             Action::Shortcuts => "action.shortcuts",
             Action::History => "action.history",
+            Action::Skills => "action.skills",
             Action::Terminal => "action.terminal",
             Action::ConnectAgent => "action.connect_agent",
             Action::New => "action.new",

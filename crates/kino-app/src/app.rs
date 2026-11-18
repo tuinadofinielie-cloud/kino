@@ -64,6 +64,9 @@ pub struct KinoApp {
     palette: Palette,
     shortcuts: ShortcutsWindow,
     history: crate::history_ui::HistoryWindow,
+    skills: crate::skills_ui::SkillsWindow,
+    /// Le dossier global des skills (aucun dans les tests qui n'en veulent pas).
+    skills_global: Option<PathBuf>,
     terminal: crate::terminal_ui::TerminalPanel,
     connect: crate::connect_ui::ConnectWindow,
     /// Ce que montre le panneau du bas.
@@ -137,6 +140,8 @@ impl KinoApp {
             palette: Palette::default(),
             shortcuts: ShortcutsWindow::default(),
             history: Default::default(),
+            skills: Default::default(),
+            skills_global: None,
             terminal: Default::default(),
             connect: Default::default(),
             bottom: Bottom::Timeline,
@@ -262,6 +267,25 @@ impl KinoApp {
         &mut self.history
     }
 
+    pub fn skills_window(&self) -> &crate::skills_ui::SkillsWindow {
+        &self.skills
+    }
+
+    pub fn skills_window_mut(&mut self) -> &mut crate::skills_ui::SkillsWindow {
+        &mut self.skills
+    }
+
+    /// Le dossier global des skills (`%APPDATA%\Kino\skills` dans l'application).
+    /// À appeler avant `with_agent_server`, qui le donne aux agents.
+    pub fn with_skills_dir(mut self, dir: PathBuf) -> KinoApp {
+        self.skills_global = Some(dir);
+        self
+    }
+
+    fn open_skills(&mut self) {
+        self.skills.open_with(self.snapshot.path.as_deref(), self.skills_global.as_deref());
+    }
+
     pub fn shortcuts_window(&self) -> &ShortcutsWindow {
         &self.shortcuts
     }
@@ -321,7 +345,7 @@ impl KinoApp {
             self.session.handle(),
             Arc::clone(&self.effects),
             Arc::clone(&self.gpu_handle),
-            Vec::new(),
+            self.skills_global.clone(),
             info_path,
         ) {
             Ok(server) => self.agent = Some(server),
@@ -476,6 +500,7 @@ impl KinoApp {
             let places = crate::connect::Places::here(self.snapshot.path.clone());
             self.connect.show(&ctx, self.lang, &places);
         }
+        self.skills.show(&ctx, self.lang, self.snapshot.path.as_deref(), self.skills_global.as_deref());
         if let Some(done) = self.history.show(&ctx, self.lang, &self.snapshot) {
             self.session.send(kino_session::Request::GoTo(done));
         }
@@ -577,6 +602,7 @@ impl KinoApp {
             Action::Palette => self.palette.toggle(),
             Action::Shortcuts => self.shortcuts.open = true,
             Action::History => self.history.open = true,
+            Action::Skills => self.open_skills(),
             Action::ConnectAgent => self.open_connect(),
             Action::Terminal => {
                 let next = if self.bottom == Bottom::Terminal { Bottom::Timeline } else { Bottom::Terminal };
@@ -673,6 +699,7 @@ impl KinoApp {
                     Action::Palette,
                     Action::Shortcuts,
                     Action::History,
+                    Action::Skills,
                     Action::Terminal,
                     Action::ConnectAgent,
                     Action::ZoomFit,

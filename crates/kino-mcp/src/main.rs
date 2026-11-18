@@ -7,7 +7,7 @@
 //! le protocole est dans `kino-agent`.
 
 use kino_agent::local::{self, Connection};
-use kino_agent::{FileBackend, Server};
+use kino_agent::{skills, FileBackend, Server};
 use std::io::{self, BufRead, Write};
 use std::path::{Path, PathBuf};
 
@@ -16,7 +16,7 @@ const USAGE: &str = "usage : kino-mcp [--project fichier.kino] [--skills dossier
 
 fn main() {
     let mut project: Option<PathBuf> = None;
-    let mut skills_dir = PathBuf::from("skills");
+    let mut skills_dir: Option<PathBuf> = None;
     let mut effect_dirs = Vec::new();
     let mut standalone = false;
     let mut agent_file: Option<PathBuf> = None;
@@ -28,7 +28,7 @@ fn main() {
         }
         match (arg.as_str(), args.next()) {
             ("--project", Some(v)) => project = Some(PathBuf::from(v)),
-            ("--skills", Some(v)) => skills_dir = PathBuf::from(v),
+            ("--skills", Some(v)) => skills_dir = Some(PathBuf::from(v)),
             ("--effects", Some(v)) => effect_dirs.push(PathBuf::from(v)),
             ("--agent-file", Some(v)) => agent_file = Some(PathBuf::from(v)),
             _ => {
@@ -63,7 +63,16 @@ fn main() {
 
     let project = project.unwrap_or_else(|| PathBuf::from("project.kino"));
     let dirs: Vec<&Path> = effect_dirs.iter().map(PathBuf::as_path).collect();
-    let backend = match FileBackend::open(&project, &skills_dir, &dirs) {
+    // Le dossier `skills` du projet (ou celui de `--skills`), puis celui de l'utilisateur.
+    let global = skills::global_dir();
+    let skill_dirs = match skills_dir {
+        Some(path) => vec![
+            skills::Dir { path, origin: skills::Origin::Project },
+            skills::Dir { path: global, origin: skills::Origin::Global },
+        ],
+        None => skills::dirs(Some(&project), Some(&global)),
+    };
+    let backend = match FileBackend::open(&project, skill_dirs, &dirs) {
         Ok(backend) => backend,
         Err(e) => {
             eprintln!("{e}");

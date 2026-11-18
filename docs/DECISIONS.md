@@ -867,3 +867,23 @@ Les plus récentes en bas.
   complet ; « Écrire » grisé quand c'est déjà fait. Pas d'outil MCP : c'est une action de l'utilisateur sur ses
   fichiers de configuration, pas une modification du projet.
 - **Retour arrière** : retirer l'action et le bouton ; supprimer à la main l'entrée `kino` des fichiers écrits.
+
+## 2026-11-18 : les skills (5.8)
+- **Deux dossiers** : `skills` à côté du fichier du projet, puis `%APPDATA%\Kino\skills` (réglages à garder, comme
+  `settings.json`, pas le cache). À nom égal, le projet gagne ; la liste le dit (`origin`, et « remplace un skill
+  global » dans la fenêtre). Projet jamais enregistré : le dossier global seul.
+- **Un seul module** `kino_agent::skills` (dossiers, liste, lecture, création) pour le serveur MCP et la fenêtre :
+  la règle de priorité et la vérification des noms ne peuvent pas diverger. Noms : lettres, chiffres, `-`, `_`,
+  64 caractères au plus ; rien d'autre n'est lu ni créé.
+- **Dans l'application**, le dossier du projet suit le projet ouvert (lu dans l'instantané à chaque appel) : avant,
+  le serveur des agents de l'application ne recevait aucun dossier, et `list_skills` y répondait vide.
+- **`kino-mcp`** : `--skills` remplace le dossier du projet (le global reste) ; sans lui, `skills` à côté de
+  `--project`. Avant, c'était `skills` du dossier courant.
+- **Fenêtre Skills** (Affichage → Skills…) : liste à gauche, texte à droite en police à chasse fixe, Enregistrer /
+  Abandonner / Montrer dans l'Explorateur. Les dossiers ne sont relus qu'à l'ouverture, après une écriture et sur
+  « Actualiser ». Un skill modifié et non enregistré empêche d'en ouvrir un autre (rien ne se perd sans le
+  vouloir). La création ne remplace jamais un fichier (`create_new`).
+- **Pas d'outil MCP pour écrire un skill** : ce sont les consignes d'Elix aux agents ; un agent qui les réécrirait
+  changerait ses propres règles. À reconsidérer si Elix le demande (`docs/IDEES.md`).
+- **Retour arrière** : retirer l'action `Skills` et `skills_ui.rs` ; `Backend::skill_dirs` peut redevenir une
+  liste de chemins.
