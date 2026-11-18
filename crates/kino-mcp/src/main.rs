@@ -73,7 +73,7 @@ fn main() {
         None => skills::dirs(Some(&project), Some(&global)),
     };
     let backend = match FileBackend::open(&project, skill_dirs, &dirs) {
-        Ok(backend) => backend,
+        Ok(backend) => backend.with_user_effects(kino_agent::effects::user_dir()),
         Err(e) => {
             eprintln!("{e}");
             std::process::exit(1);

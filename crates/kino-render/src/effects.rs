@@ -345,6 +345,45 @@ impl EffectRegistry {
     pub fn iter(&self) -> impl Iterator<Item = &EffectSpec> {
         self.specs.values()
     }
+
+    /// Vérifie un effet comme au chargement (nom, manifeste, shader compilé
+    /// par naga), sans l'ajouter : l'erreur dit ce qu'il faut corriger.
+    pub fn validate(name: &str, manifest: &str, shader: &str) -> Result<EffectSpec, String> {
+        build(name, manifest, shader, None)
+    }
+}
+
+/// Le registre en service, remplaçable sans redémarrer (un effet écrit par un
+/// agent arrive ainsi dans l'application ouverte). Chacun prend le registre
+/// courant au moment de s'en servir ; ce qu'il a déjà pris reste valable.
+pub struct Effects {
+    current: std::sync::RwLock<std::sync::Arc<EffectRegistry>>,
+    generation: std::sync::atomic::AtomicU64,
+}
+
+impl Effects {
+    pub fn new(registry: EffectRegistry) -> std::sync::Arc<Effects> {
+        std::sync::Arc::new(Effects {
+            current: std::sync::RwLock::new(std::sync::Arc::new(registry)),
+            generation: Default::default(),
+        })
+    }
+
+    /// Le registre en service maintenant.
+    pub fn current(&self) -> std::sync::Arc<EffectRegistry> {
+        std::sync::Arc::clone(&self.current.read().unwrap_or_else(|e| e.into_inner()))
+    }
+
+    /// Met `registry` en service.
+    pub fn replace(&self, registry: EffectRegistry) {
+        *self.current.write().unwrap_or_else(|e| e.into_inner()) = std::sync::Arc::new(registry);
+        self.generation.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    /// Change à chaque remplacement : une image rendue avec un autre numéro est à refaire.
+    pub fn generation(&self) -> u64 {
+        self.generation.load(std::sync::atomic::Ordering::SeqCst)
+    }
 }
 
 fn is_identifier(name: &str) -> bool {

@@ -15,7 +15,7 @@ fn gpu() -> Arc<Gpu> {
 fn viewer() -> Viewer {
     let (effects, problems) = EffectRegistry::builtin();
     assert!(problems.is_empty(), "{problems:?}");
-    Viewer::start(gpu(), Arc::new(effects), true, Box::new(|| {}))
+    Viewer::start(gpu(), kino_render::Effects::new(effects), true, Box::new(|| {}))
 }
 
 /// Une couleur unie de 0 à 2 s, puis un média absent de 2 à 4 s.
@@ -136,4 +136,44 @@ fn timecodes() {
     let ntsc = Fps::new(30000, 1001);
     assert_eq!(timecode(ntsc.frames_to_time(30), ntsc), "00:00:01:00");
     assert_eq!(timecode(Time(-5), fps), "00:00:00:00");
+}
+
+/// Un effet remplacé (par un agent) refait l'image, même sans changement du projet.
+#[test]
+fn a_replaced_effect_registry_renders_the_same_frame_again() {
+    let mut ed = Editor::new((*project()).clone());
+    let solid = ed.project().main().tracks[0].clips[0].id;
+    ed.apply(Command::AddEffect { clip_id: solid, kind: "peinture".into(), params: Default::default() }).unwrap();
+    let project = Arc::new(ed.project().clone());
+
+    let (registry, _) = EffectRegistry::builtin();
+    let effects = kino_render::Effects::new(registry);
+    let mut viewer = Viewer::start(gpu(), Arc::clone(&effects), true, Box::new(|| {}));
+    let wanted = job(&project, 1, 1.0, Preview::Quarter);
+    viewer.request(wanted.clone());
+    let before = next(&viewer);
+    assert!(before.warnings.iter().any(|w| w.contains("peinture")), "{:?}", before.warnings);
+    assert_eq!(pixel(&before, 10, 10), [255, 0, 0, 255], "effet inconnu : le clip tel quel");
+
+    // Même demande, même registre : rien n'est refait.
+    viewer.request(wanted.clone());
+    assert!(viewer.wait(Duration::from_millis(300)).is_none());
+
+    let dir = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("kino-visionneuse-effets");
+    let folder = dir.join("peinture");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("effect.json"), r#"{ "label": "Peinture", "params": [] }"#).unwrap();
+    std::fs::write(
+        folder.join("shader.wgsl"),
+        "@compute @workgroup_size(8, 8)\nfn main(@builtin(global_invocation_id) id: vec3<u32>) {\n    \
+         if (!inside(id)) { return; }\n    textureStore(dst, vec2<i32>(id.xy), vec4<f32>(0.0, 0.0, 1.0, 1.0));\n}\n",
+    )
+    .unwrap();
+    let (registry, problems) = EffectRegistry::load(&[&dir]);
+    assert!(problems.is_empty(), "{problems:?}");
+    effects.replace(registry);
+
+    viewer.request(wanted);
+    let after = next(&viewer);
+    assert_eq!(pixel(&after, 10, 10), [0, 0, 255, 255]);
 }

@@ -17,7 +17,9 @@ _Mis à jour après chaque commit._
   un agent » : `connect.rs` calcule le fichier et le contenu pour Claude Code, Codex, Gemini CLI en gardant
   l'existant, `connect_ui.rs` montre tout et n'écrit qu'après « Écrire ») ; 5.8 (skills : module
   `kino_agent::skills` partagé, dossier `skills` du projet puis `%APPDATA%\Kino\skills`, le projet gagne ;
-  `origin` dans `list_skills` ; fenêtre Skills pour lire, modifier, créer depuis un modèle).
+  `origin` dans `list_skills` ; fenêtre Skills pour lire, modifier, créer depuis un modèle) ; 5.9 (`create_effect` :
+  vérifié comme au chargement, écrit dans `%APPDATA%\Kino\effects\<nom>`, chargé aussi au démarrage ; registre
+  remplaçable `kino_render::Effects`, l'application ouverte s'en sert sans redémarrer).
 - **Jalon 4** (lecture et export), étiquette `jalon-4`, plan dans `docs/plans/jalon-4.md`.
   Fait : 4.1 (`VideoStream` et `AudioStream` : décodeurs ffmpeg qui restent ouverts, relancés pour aller ailleurs,
   processus tué à la fin) ; 4.2 (mixage d'une séquence, `kino-render::mix_sequence`, son lu par morceaux de 2 s
@@ -48,8 +50,8 @@ _Mis à jour après chaque commit._
   transitions, repères, montage en décalage, copier-coller, chemins relatifs) ; 2b.1 à 2b.7 (espace de couleur,
   `kino-render`, composition, registre d'effets, quatorze effets, `list_effects` et `render_frame`, relecture,
   format 2 figé). Détails et mesures dans `DECISIONS.md`.
-- **Prochaine action** : étape 5.9 : `create_effect` (nom, manifeste, WGSL validé par naga avant d'écrire dans
-  `%APPDATA%\Kino\effects\<nom>\`, registre de l'application remplacé à chaud).
+- **Prochaine action** : étape 5.10 : mesures (temps d'un appel d'outil par le relais), relecture du jalon,
+  `A_VERIFIER.md` (une vraie demande à Claude Code dans le terminal), README, ROADMAP, étiquette `jalon-5`.
 - **Points ouverts** :
   - Disque C: : 174 Go libres le 2026-11-18 (presque plein le 2026-11-16). Les compilations gardent
     `CARGO_INCREMENTAL=0` ; demander avant un `cargo clean`.

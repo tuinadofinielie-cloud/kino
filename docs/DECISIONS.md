@@ -887,3 +887,24 @@ Les plus récentes en bas.
   changerait ses propres règles. À reconsidérer si Elix le demande (`docs/IDEES.md`).
 - **Retour arrière** : retirer l'action `Skills` et `skills_ui.rs` ; `Backend::skill_dirs` peut redevenir une
   liste de chemins.
+
+## 2026-11-18 : les effets écrits par un agent (5.9)
+- **`create_effect` (nom, manifeste, shader)** : vérifié par la même fonction que le chargement
+  (`EffectRegistry::validate`, naga compris) avant d'écrire quoi que ce soit ; refusé, l'agent reçoit l'erreur du
+  compilateur avec les numéros de ligne et peut corriger. Le manifeste est accepté en objet ou en texte.
+- **Où** : `%APPDATA%\Kino\effects\<nom>\` (à garder, comme les réglages et les skills globaux). Ce dossier est
+  désormais chargé au démarrage par l'application et par `kino-mcp` (avant, l'application ne chargeait que les
+  intégrés). Écrit dans un dossier `.<nom>.partiel` puis renommé : jamais d'effet à moitié écrit.
+- **Remplacement** : même nom = l'agent corrige son effet, permis seulement pour un effet de ce dossier. Un effet
+  intégré, ou venu d'un dossier `--effects`, n'est jamais remplacé (refus avec la raison).
+- **Registre à chaud** : `kino_render::Effects` (un `RwLock<Arc<EffectRegistry>>` et un numéro de génération).
+  Chacun prend le registre courant au moment de s'en servir : la visionneuse à chaque image, l'inspecteur à chaque
+  image de l'interface, la lecture et l'export à leur départ (une lecture en cours garde l'ancien jusqu'à la
+  pause). La visionneuse refait l'image quand la génération change, même sans changement du projet. Le cache des
+  pipelines est indexé par le source du shader : un effet remplacé n'en réutilise pas l'ancien. Alternative
+  écartée : `arc-swap`, une dépendance pour quelques lectures par image.
+- **Pas une `Command`** : créer un effet ne modifie pas le projet (rien dans l'historique, rien à annuler) ; la
+  règle des quatre choses de `CLAUDE.md` vise les fonctions d'édition du projet. L'outil, ses tests et le README
+  sont là.
+- **Retour arrière** : retirer l'outil et `Effects` (revenir à `Arc<EffectRegistry>` partout) ; les effets déjà
+  écrits restent des dossiers ordinaires.

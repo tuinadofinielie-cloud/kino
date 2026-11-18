@@ -204,7 +204,7 @@ fn bluish(c: [u8; 3]) -> bool {
 #[test]
 fn the_viewer_shows_the_proxy_at_full_size_and_the_original_without_it() {
     let (project, map) = red_with_blue_proxy();
-    let mut viewer = Viewer::start(gpu(), effects(), true, Box::new(|| {}));
+    let mut viewer = Viewer::start(gpu(), kino_render::Effects::new((*effects()).clone()), true, Box::new(|| {}));
     let mut render = |job: Job| {
         viewer.request(job);
         match viewer.wait(Duration::from_secs(20)).expect("pas d'image") {

@@ -6,7 +6,7 @@
 //! lecture, les positions intermédiaires sont sautées au lieu de s'accumuler.
 
 use kino_core::{Fps, Id, Project, Time, TICKS_PER_SECOND};
-use kino_render::{DisplayImage, EffectRegistry, FrameSource, Gpu, MediaFrames, ProxyFrames, ProxyMap};
+use kino_render::{DisplayImage, EffectRegistry, Effects, FrameSource, Gpu, MediaFrames, ProxyFrames, ProxyMap};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::Arc;
 use std::thread::JoinHandle;
@@ -101,17 +101,16 @@ pub struct Viewer {
     results: Receiver<Outcome>,
     thread: Option<JoinHandle<()>>,
     last: Option<Job>,
+    effects: Arc<Effects>,
+    /// Le registre avec lequel la dernière demande a été rendue.
+    last_generation: u64,
 }
 
 impl Viewer {
     /// `copy_pixels` : ramener aussi chaque image en mémoire (quand l'interface
     /// ne dessine pas sur la même carte). `notify` est appelé après chaque image.
-    pub fn start(
-        gpu: Arc<Gpu>,
-        effects: Arc<EffectRegistry>,
-        copy_pixels: bool,
-        notify: Box<dyn Fn() + Send>,
-    ) -> Viewer {
+    pub fn start(gpu: Arc<Gpu>, effects: Arc<Effects>, copy_pixels: bool, notify: Box<dyn Fn() + Send>) -> Viewer {
+        let shared = Arc::clone(&effects);
         let (job_tx, job_rx) = mpsc::channel::<Job>();
         let (out_tx, out_rx) = mpsc::channel();
         let thread = std::thread::Builder::new()
@@ -124,7 +123,7 @@ impl Viewer {
                     while let Ok(newer) = job_rx.try_recv() {
                         job = newer;
                     }
-                    let outcome = render(&gpu, &effects, &mut frames, job, copy_pixels);
+                    let outcome = render(&gpu, &effects.current(), &mut frames, job, copy_pixels);
                     if out_tx.send(outcome).is_err() {
                         break;
                     }
@@ -132,14 +131,25 @@ impl Viewer {
                 }
             })
             .expect("impossible de lancer le fil de la visionneuse");
-        Viewer { jobs: Some(job_tx), results: out_rx, thread: Some(thread), last: None }
+        let last_generation = shared.generation();
+        Viewer {
+            jobs: Some(job_tx),
+            results: out_rx,
+            thread: Some(thread),
+            last: None,
+            effects: shared,
+            last_generation,
+        }
     }
 
-    /// Demande une image, sauf si c'est la même que la précédente.
+    /// Demande une image, sauf si c'est la même que la précédente avec les
+    /// mêmes effets (un effet remplacé par un agent fait refaire l'image).
     pub fn request(&mut self, job: Job) {
-        if self.last.as_ref().is_some_and(|last| last.same_as(&job)) {
+        let generation = self.effects.generation();
+        if generation == self.last_generation && self.last.as_ref().is_some_and(|last| last.same_as(&job)) {
             return;
         }
+        self.last_generation = generation;
         if let Some(tx) = &self.jobs {
             let _ = tx.send(job.clone());
         }

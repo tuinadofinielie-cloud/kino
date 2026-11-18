@@ -11,7 +11,7 @@
 use eframe::egui;
 use kino_agent::{Backend, Server};
 use kino_core::{Command, History, Id, Project, Time};
-use kino_render::{EffectRegistry, Gpu};
+use kino_render::{EffectRegistry, Effects, Gpu};
 use kino_session::{Call, Handle};
 use serde_json::json;
 use std::io::{BufRead, BufReader, ErrorKind, Read, Write};
@@ -37,7 +37,9 @@ pub struct Shared {
     view: Mutex<View>,
     /// Pour réveiller l'interface quand un agent demande quelque chose.
     wake: Mutex<Option<egui::Context>>,
-    effects: Arc<EffectRegistry>,
+    effects: Arc<Effects>,
+    /// Le dossier des effets de l'utilisateur, où `create_effect` écrit.
+    effects_dir: Option<PathBuf>,
     gpu: Arc<Gpu>,
     /// Le dossier global des skills (aucun dans les tests) ; celui du projet
     /// suit le projet ouvert.
@@ -122,7 +124,19 @@ impl Backend for SessionBackend {
     }
 
     fn effects(&self) -> (Arc<EffectRegistry>, Vec<String>) {
-        (Arc::clone(&self.shared.effects), Vec::new())
+        (self.shared.effects.current(), Vec::new())
+    }
+
+    fn user_effects_dir(&self) -> Option<PathBuf> {
+        self.shared.effects_dir.clone()
+    }
+
+    // Le nouveau registre sert aussitôt à l'interface (visionneuse, inspecteur), réveillée pour redessiner.
+    fn reload_effects(&mut self) -> Vec<String> {
+        let Some(dir) = &self.shared.effects_dir else { return Vec::new() };
+        let problems = crate::app::reload_effects(&self.shared.effects, dir);
+        self.shared.wake();
+        problems
     }
 
     fn skill_dirs(&self) -> Vec<kino_agent::skills::Dir> {
@@ -187,7 +201,8 @@ impl AgentServer {
     /// Ouvre le serveur et écrit `info_path` (rien d'écrit sans chemin).
     pub fn start(
         session: Option<Handle>,
-        effects: Arc<EffectRegistry>,
+        effects: Arc<Effects>,
+        effects_dir: Option<PathBuf>,
         gpu: Arc<Gpu>,
         skills: Option<PathBuf>,
         info_path: Option<PathBuf>,
@@ -200,6 +215,7 @@ impl AgentServer {
             view: Mutex::default(),
             wake: Mutex::new(None),
             effects,
+            effects_dir,
             gpu,
             skills,
         });

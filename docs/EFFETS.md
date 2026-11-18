@@ -5,8 +5,10 @@ chiffres et `_`, en commençant par une lettre (`gaussian_blur`, `dip_to_black`)
 
 - Effets intégrés : `crates/kino-render/effects/<nom>/`. Ils sont embarqués à la compilation ; ajouter un dossier
   suffit, aucun code à toucher.
-- Effets de l'utilisateur : un dossier passé à `EffectRegistry::load`, avec un sous-dossier par effet. Un nom déjà
-  pris par un effet intégré est refusé.
+- Effets de l'utilisateur : `%APPDATA%\Kino\effects\<nom>\`, chargé par l'application et par `kino-mcp`, et tout
+  dossier passé avec `--effects` (un sous-dossier par effet). Un nom déjà pris par un effet intégré est refusé.
+- Effets écrits par un agent : l'outil MCP `create_effect` (nom, manifeste, shader) vérifie l'effet comme au
+  chargement, puis l'écrit dans `%APPDATA%\Kino\effects\<nom>\` ; l'application ouverte le prend aussitôt.
 
 Un effet invalide (manifeste mal écrit, shader qui ne compile pas) est écarté avec un message qui dit pourquoi ; les
 autres se chargent normalement. Des exemples complets, bons et mauvais, sont dans `crates/kino-render/tests/effects/`.

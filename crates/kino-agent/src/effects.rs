@@ -7,6 +7,7 @@ use kino_core::{Command, Id, Project, TrackKind, Value as KValue};
 use kino_render::{EffectKind, EffectParam, EffectRegistry, ParamKind};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
 
 /// Les effets et transitions disponibles, pour `list_effects`.
 pub fn describe(registry: &EffectRegistry, problems: &[String]) -> Value {
@@ -104,6 +105,85 @@ pub fn check(cmd: &Command, project: &Project, registry: &EffectRegistry) -> Res
         }
         _ => Ok(()),
     }
+}
+
+/// `%APPDATA%\Kino\effects` : les effets écrits par les agents (ou à la main),
+/// chargés par l'application et par `kino-mcp` en plus des intégrés.
+pub fn user_dir() -> PathBuf {
+    std::env::var_os("APPDATA").map(PathBuf::from).unwrap_or_else(std::env::temp_dir).join("Kino").join("effects")
+}
+
+/// Ce que `create_effect` a écrit.
+pub struct Created {
+    pub spec: kino_render::EffectSpec,
+    pub folder: PathBuf,
+    pub replaced: bool,
+}
+
+/// Vérifie l'effet (comme au chargement : manifeste, shader compilé par naga),
+/// puis l'écrit dans `user_dir/<name>/`. Un effet intégré, ou venu d'un autre
+/// dossier, n'est jamais remplacé ; un effet du dossier utilisateur l'est
+/// (l'agent corrige le sien). Rien n'est écrit si quoi que ce soit cloche.
+pub fn create(registry: &EffectRegistry, user_dir: &Path, args: &Value) -> Result<Created, String> {
+    let name = args.get("name").and_then(Value::as_str).ok_or("`name` requis")?;
+    let manifest = match args.get("manifest") {
+        Some(Value::String(text)) => text.clone(),
+        Some(object @ Value::Object(_)) => serde_json::to_string_pretty(object).map_err(|e| e.to_string())?,
+        _ => return Err("`manifest` requis : l'objet effect.json (label, description, params…)".into()),
+    };
+    let shader = args.get("shader").and_then(Value::as_str).ok_or("`shader` requis : le code WGSL de `main`")?;
+    let folder = user_dir.join(name);
+    let replaced = match registry.get(name) {
+        None => false,
+        Some(existing) => match &existing.origin {
+            None => return Err(format!("« {name} » est un effet intégré de Kino : choisis un autre nom")),
+            Some(origin) if !same_dir(origin, &folder) => {
+                return Err(format!("« {name} » existe déjà dans {} : choisis un autre nom", origin.display()));
+            }
+            Some(_) => true,
+        },
+    };
+    let spec = EffectRegistry::validate(name, &manifest, shader)?;
+
+    // Écrit à côté puis renommé : jamais d'effet à moitié écrit dans le dossier.
+    std::fs::create_dir_all(user_dir).map_err(|e| format!("{} : {e}", user_dir.display()))?;
+    let partial = user_dir.join(format!(".{name}.partiel"));
+    let _ = std::fs::remove_dir_all(&partial);
+    let write = || -> std::io::Result<()> {
+        std::fs::create_dir_all(&partial)?;
+        std::fs::write(partial.join("effect.json"), &manifest)?;
+        std::fs::write(partial.join("shader.wgsl"), shader)?;
+        if folder.exists() {
+            std::fs::remove_dir_all(&folder)?;
+        }
+        std::fs::rename(&partial, &folder)
+    };
+    if let Err(e) = write() {
+        let _ = std::fs::remove_dir_all(&partial);
+        return Err(format!("écriture de {} impossible : {e}", folder.display()));
+    }
+    Ok(Created { spec, folder, replaced })
+}
+
+fn same_dir(a: &Path, b: &Path) -> bool {
+    match (std::fs::canonicalize(a), std::fs::canonicalize(b)) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => a == b,
+    }
+}
+
+/// La réponse de `create_effect`.
+pub fn created(created: &Created, problems: &[String]) -> Value {
+    let spec = &created.spec;
+    json!({
+        "name": spec.name,
+        "kind": kind_name(spec.kind),
+        "label": spec.label,
+        "params": spec.params.iter().map(param).collect::<Vec<_>>(),
+        "folder": created.folder.display().to_string(),
+        "replaced": created.replaced,
+        "problems": problems,
+    })
 }
 
 #[cfg(test)]

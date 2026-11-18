@@ -248,3 +248,52 @@ fn an_agent_sees_and_moves_the_playhead_and_the_selection() {
     // Aucune étape d'annulation pour avoir regardé.
     assert_eq!(harness.state().snapshot().history.done.len(), 3);
 }
+
+#[test]
+fn an_effect_created_by_an_agent_is_used_by_the_open_application() {
+    let dir = dir("effet");
+    let info_path = dir.join("agent.json");
+    let (session, snapshot) = Session::new(Project::new("agents"), None, Options::default());
+    let app = KinoApp::new(session, snapshot, gpu(), None, Lang::Fr)
+        .with_gpu_label("carte de test")
+        .with_effects_dir(dir.join("effets"))
+        .with_agent_server(Some(info_path.clone()));
+    let (instance, adapter, device, queue) = gpu().handles();
+    let mut harness = Harness::builder()
+        .with_size([1280.0, 800.0])
+        .wgpu_setup(egui_wgpu::WgpuSetup::Existing(egui_wgpu::WgpuSetupExisting { instance, adapter, device, queue }))
+        .with_context_setup(theme::apply)
+        .build_ui_state(|ui, app: &mut KinoApp| app.show(ui), app);
+    let info = Info::read(&info_path).unwrap();
+    let (mut client, _) = Client::connect(&info, &info.token);
+
+    let track = client.call("add_track", json!({ "kind": "video" })).unwrap()["created_ids"][0].clone();
+    let args = json!({ "track_id": track, "generator": "solid", "start": 0.0, "duration": 2.0 });
+    let clip = client.call("add_clip", args).unwrap()["created_ids"][0].as_u64().unwrap();
+    let shader = "@compute @workgroup_size(8, 8)
+fn main(@builtin(global_invocation_id) id: vec3<u32>) {
+    if (!inside(id)) { return; }
+    textureStore(dst, vec2<i32>(id.xy), params.tint);
+}
+";
+    let manifest = json!({ "label": "Peinture rouge", "description": "Peint l'image.",
+        "params": [ { "name": "tint", "type": "color", "default": { "r": 1.0, "g": 0.0, "b": 0.0, "a": 1.0 } } ] });
+    let created = client.call("create_effect", json!({ "name": "peinture", "manifest": manifest, "shader": shader }));
+    assert_eq!(created.unwrap()["replaced"], false);
+    assert!(harness.state().effects().get("peinture").is_some(), "dans le registre de l'application, sans redémarrer");
+    client.call("add_effect", json!({ "clip_id": clip, "kind": "peinture" })).unwrap();
+    client.call("set_playhead", json!({ "time": 1.0 })).unwrap();
+    client.call("select_clips", json!({ "clip_ids": [clip] })).unwrap();
+    until(&mut harness, "effet sur le clip", |app| {
+        app.snapshot().project.main().tracks.first().and_then(|t| t.clips.first()).is_some_and(|c| c.effects.len() == 1)
+    });
+    // L'inspecteur le montre sous son nom, et la visionneuse le rend.
+    for _ in 0..20 {
+        harness.step();
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    use egui_kittest::kittest::Queryable;
+    harness.get_by_label("Peinture rouge");
+    harness
+        .snapshot_options("effet_agent", &egui_kittest::SnapshotOptions::new().threshold(1.0).max_failed_pixels(400));
+}

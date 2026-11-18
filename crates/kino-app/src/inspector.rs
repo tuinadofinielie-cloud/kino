@@ -19,7 +19,7 @@ use kino_core::{
     Clip, Color, Command, CutAlign, Fps, Id, Interp, Keyframe, Param, Point, PropSpec, Sequence, Source, Speed, Time,
     TrackKind, Value, BLEND_MODES, CLIP_PROPS,
 };
-use kino_render::{EffectKind, EffectParam, EffectRegistry, ParamKind};
+use kino_render::{EffectKind, EffectParam, Effects, ParamKind};
 use kino_session::Snapshot;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
@@ -42,7 +42,7 @@ pub struct InspectorOutput {
 }
 
 pub struct InspectorPanel {
-    effects: Arc<EffectRegistry>,
+    effects: Arc<Effects>,
     /// Valeur en cours de réglage, pas encore envoyée.
     pending: HashMap<Field, Value>,
     /// Valeur envoyée : affichée jusqu'à l'instantané suivant, pour que le
@@ -55,7 +55,7 @@ pub struct InspectorPanel {
 }
 
 impl InspectorPanel {
-    pub fn new(effects: Arc<EffectRegistry>) -> InspectorPanel {
+    pub fn new(effects: Arc<Effects>) -> InspectorPanel {
         InspectorPanel {
             effects,
             pending: HashMap::new(),
@@ -240,9 +240,11 @@ impl InspectorPanel {
         }
         ui.add_space(8.0);
         ui.label(egui::RichText::new(t("inspector.effects")).strong());
+        // Le registre en service à cette image (un agent peut en mettre un autre).
+        let effects = self.effects.current();
         for effect in &clip.effects {
             ui.horizontal(|ui| {
-                let spec = self.effects.get(&effect.kind);
+                let spec = effects.get(&effect.kind);
                 let name = spec.map_or(effect.kind.as_str(), |s| s.label.as_str());
                 let label = ui.label(name);
                 if let Some(spec) = spec {
@@ -254,7 +256,7 @@ impl InspectorPanel {
                     }
                 });
             });
-            let Some(spec) = self.effects.get(&effect.kind).cloned() else {
+            let Some(spec) = effects.get(&effect.kind).cloned() else {
                 ui.label(egui::RichText::new(t("inspector.unknown_effect")).weak().small());
                 continue;
             };
@@ -327,7 +329,7 @@ impl InspectorPanel {
             });
             ui.add_space(4.0);
         }
-        let mut available: Vec<_> = self.effects.iter().filter(|s| s.kind == EffectKind::Effect).collect();
+        let mut available: Vec<_> = effects.iter().filter(|s| s.kind == EffectKind::Effect).collect();
         available.sort_by(|a, b| a.label.cmp(&b.label));
         ui.menu_button(t("inspector.add_effect"), |ui| {
             for spec in available {
@@ -359,7 +361,7 @@ impl InspectorPanel {
         let t = |key| i18n::text(lang, key);
         let fps = sequence.settings.fps;
         let track = &sequence.tracks[ti];
-        let effects = Arc::clone(&self.effects);
+        let effects = self.effects.current();
         let mut kinds: Vec<_> = effects.iter().filter(|s| s.kind == EffectKind::Transition).collect();
         kinds.sort_by(|a, b| a.label.cmp(&b.label));
         let label_of = |kind: &str| effects.get(kind).map_or(kind.to_string(), |s| s.label.clone());

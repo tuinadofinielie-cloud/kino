@@ -15,6 +15,10 @@ pub struct FileBackend {
     skills: Vec<skills::Dir>,
     effects: Arc<EffectRegistry>,
     problems: Vec<String>,
+    /// Le dossier des effets de l'utilisateur (chargé, et où `create_effect` écrit).
+    user_effects: Option<PathBuf>,
+    /// Les autres dossiers d'effets (`--effects`), chargés après.
+    effect_dirs: Vec<PathBuf>,
 }
 
 /// La carte du processus, ouverte au premier rendu seulement (la plupart des
@@ -48,7 +52,17 @@ impl FileBackend {
             skills,
             effects: Arc::new(effects),
             problems,
+            user_effects: None,
+            effect_dirs: effect_dirs.iter().map(|d| d.to_path_buf()).collect(),
         })
+    }
+
+    /// Charge aussi les effets de `dir` (avant ceux d'`effect_dirs`), et y
+    /// écrit ceux que crée `create_effect`.
+    pub fn with_user_effects(mut self, dir: PathBuf) -> FileBackend {
+        self.user_effects = Some(dir);
+        self.reload_effects();
+        self
     }
 
     pub fn path(&self) -> &Path {
@@ -100,6 +114,20 @@ impl Backend for FileBackend {
 
     fn effects(&self) -> (Arc<EffectRegistry>, Vec<String>) {
         (Arc::clone(&self.effects), self.problems.clone())
+    }
+
+    fn user_effects_dir(&self) -> Option<PathBuf> {
+        self.user_effects.clone()
+    }
+
+    fn reload_effects(&mut self) -> Vec<String> {
+        // Le dossier de l'utilisateur peut ne pas exister encore : pas un problème.
+        let user = self.user_effects.as_deref().filter(|d| d.is_dir());
+        let dirs: Vec<&Path> = user.into_iter().chain(self.effect_dirs.iter().map(PathBuf::as_path)).collect();
+        let (effects, problems) = EffectRegistry::load(&dirs);
+        self.effects = Arc::new(effects);
+        self.problems = problems.clone();
+        problems
     }
 
     fn skill_dirs(&self) -> Vec<skills::Dir> {

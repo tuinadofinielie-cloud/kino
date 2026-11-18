@@ -21,7 +21,7 @@ use crate::viewer::Preview;
 use crate::viewer_ui::ViewerPanel;
 use eframe::egui::{self, ViewportCommand};
 use kino_core::{Project, Time, TrackKind};
-use kino_render::{EffectRegistry, Gpu};
+use kino_render::{EffectRegistry, Effects, Gpu};
 use kino_session::{Event, Request, Session, Snapshot};
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -78,7 +78,9 @@ pub struct KinoApp {
     settings: Settings,
     settings_path: Option<PathBuf>,
     /// Le registre des effets, partagé par la visionneuse et l'inspecteur.
-    effects: Arc<EffectRegistry>,
+    effects: Arc<Effects>,
+    /// Le dossier des effets de l'utilisateur (aucun dans les tests qui n'en veulent pas).
+    effects_dir: Option<PathBuf>,
     /// Comment ouvrir une session (récupération sans titre, réveil de la fenêtre).
     setup: SessionSetup,
     /// Dernier refus ou échec, affiché dans la barre d'état jusqu'au suivant.
@@ -108,7 +110,7 @@ impl KinoApp {
         for problem in problems {
             tracing::error!("effet intégré refusé : {problem}");
         }
-        let effects = Arc::new(effects);
+        let effects = Effects::new(effects);
         let proxy_repaint: Arc<std::sync::Mutex<Option<egui::Context>>> = Arc::default();
         let proxies = {
             let repaint = Arc::clone(&proxy_repaint);
@@ -130,6 +132,7 @@ impl KinoApp {
             viewer: ViewerPanel::new(gpu, Arc::clone(&effects), render_state),
             inspector: InspectorPanel::new(Arc::clone(&effects)),
             effects,
+            effects_dir: None,
             setup: SessionSetup::default(),
             prompt: None,
             after_save: None,
@@ -282,6 +285,22 @@ impl KinoApp {
         self
     }
 
+    /// Charge aussi les effets de `dir` (`%APPDATA%\Kino\effects` dans
+    /// l'application) ; les agents y écrivent ceux qu'ils créent. À appeler
+    /// avant `with_agent_server`.
+    pub fn with_effects_dir(mut self, dir: PathBuf) -> KinoApp {
+        for problem in reload_effects(&self.effects, &dir) {
+            tracing::warn!("{problem}");
+        }
+        self.effects_dir = Some(dir);
+        self
+    }
+
+    /// Le registre des effets en service.
+    pub fn effects(&self) -> Arc<EffectRegistry> {
+        self.effects.current()
+    }
+
     fn open_skills(&mut self) {
         self.skills.open_with(self.snapshot.path.as_deref(), self.skills_global.as_deref());
     }
@@ -344,6 +363,7 @@ impl KinoApp {
         match crate::agent_server::AgentServer::start(
             self.session.handle(),
             Arc::clone(&self.effects),
+            self.effects_dir.clone(),
             Arc::clone(&self.gpu_handle),
             self.skills_global.clone(),
             info_path,
@@ -368,7 +388,7 @@ impl KinoApp {
 
     /// Lance l'export réglé dans la fenêtre (comme son bouton).
     pub fn start_export(&mut self) -> Result<(), String> {
-        let (gpu, effects) = (Arc::clone(&self.gpu_handle), Arc::clone(&self.effects));
+        let (gpu, effects) = (Arc::clone(&self.gpu_handle), self.effects.current());
         self.export.start(gpu, effects, &self.snapshot, self.lang)
     }
 
@@ -504,7 +524,7 @@ impl KinoApp {
         if let Some(done) = self.history.show(&ctx, self.lang, &self.snapshot) {
             self.session.send(kino_session::Request::GoTo(done));
         }
-        let (gpu, effects) = (Arc::clone(&self.gpu_handle), Arc::clone(&self.effects));
+        let (gpu, effects) = (Arc::clone(&self.gpu_handle), self.effects.current());
         if let Some(message) = self.export.show(&ctx, self.lang, &self.snapshot, &gpu, &effects) {
             self.message = Some(message);
         }
@@ -812,4 +832,13 @@ impl eframe::App for KinoApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         self.show(ui);
     }
+}
+
+/// Relit les effets intégrés et ceux de `dir` (s'il existe), et met ce
+/// registre en service. Renvoie ce qui n'a pas pu y entrer.
+pub fn reload_effects(effects: &Effects, dir: &std::path::Path) -> Vec<String> {
+    let dirs: Vec<&std::path::Path> = if dir.is_dir() { vec![dir] } else { Vec::new() };
+    let (registry, problems) = EffectRegistry::load(&dirs);
+    effects.replace(registry);
+    problems
 }

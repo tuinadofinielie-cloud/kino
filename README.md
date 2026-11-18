@@ -47,7 +47,13 @@ Ce que le modèle sait déjà faire :
   `relink_media` reconnecte un fichier déplacé, et `get_project` signale les médias introuvables.
 - **Effets** (`list_effects`, `add_effect`) : quatorze effets intégrés et trois transitions, chacun décrit par son
   manifeste (paramètres, types, bornes) ; un nom inconnu ou une valeur hors bornes est refusé. D'autres effets
-  se chargent depuis un dossier (`--effects`), voir `docs/EFFETS.md`.
+  se chargent depuis `%APPDATA%\Kino\effects` (lu par l'application et par `kino-mcp`) ou un dossier passé avec
+  `--effects`, voir `docs/EFFETS.md`.
+- **Effets écrits par un agent** (`create_effect`) : l'agent donne un nom, un manifeste et un shader WGSL ; Kino
+  le vérifie comme au chargement (le shader est compilé), et s'il est refusé renvoie l'erreur du compilateur sans
+  rien écrire. Accepté, il est écrit dans `%APPDATA%\Kino\effects\<nom>` et utilisable aussitôt, y compris dans
+  l'application ouverte (visionneuse et inspecteur le prennent sans redémarrer). Rappeler avec le même nom remplace
+  l'effet ; un effet intégré n'est jamais remplacé.
 - **Rendu d'une image** (`render_frame`) : compose une séquence à un instant sur la carte graphique et l'écrit
   en PNG, pour que l'agent (ou l'humain) vérifie le résultat ; `scale` pour un aperçu réduit.
 - **Voir le montage** : `contact_sheet` met plusieurs images d'une plage côte à côte sur un seul PNG (12 par

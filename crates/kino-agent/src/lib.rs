@@ -16,7 +16,7 @@ use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-mod effects;
+pub mod effects;
 mod file;
 pub mod local;
 pub mod skills;
@@ -54,6 +54,11 @@ pub trait Backend {
     fn history(&self) -> History;
     /// Le registre des effets, et ce qui n'a pas pu y entrer.
     fn effects(&self) -> (Arc<EffectRegistry>, Vec<String>);
+    /// Le dossier où `create_effect` écrit (`None` : outil indisponible).
+    fn user_effects_dir(&self) -> Option<PathBuf>;
+    /// Relit les effets sur le disque et met le nouveau registre en service ;
+    /// renvoie ce qui n'a pas pu y entrer.
+    fn reload_effects(&mut self) -> Vec<String>;
     /// Dossiers des skills, du plus prioritaire au moins prioritaire.
     fn skill_dirs(&self) -> Vec<skills::Dir>;
     /// La carte graphique (ouverte au premier rendu si besoin).
@@ -196,6 +201,16 @@ impl<B: Backend> Server<B> {
             "list_effects" => {
                 let (registry, problems) = self.backend.effects();
                 Ok(effects::describe(&registry, &problems))
+            }
+            "create_effect" => {
+                let dir = self.backend.user_effects_dir().ok_or("pas de dossier pour les effets ici")?;
+                let (registry, _) = self.backend.effects();
+                let created = effects::create(&registry, &dir, &args)?;
+                let problems = self.backend.reload_effects();
+                // Ce qui concerne cet effet seulement : les autres problèmes sont dans list_effects.
+                let tag = format!("« {} »", created.spec.name);
+                let mine: Vec<String> = problems.into_iter().filter(|p| p.contains(&tag)).collect();
+                Ok(effects::created(&created, &mine))
             }
             "render_frame" => self.render_frame(&args),
             "contact_sheet" => self.contact_sheet(&args),

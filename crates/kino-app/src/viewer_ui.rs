@@ -9,7 +9,7 @@ use crate::theme;
 use crate::viewer::{timecode, Job, Outcome, Preview, Shown, Viewer};
 use eframe::egui::{self, Color32, Stroke};
 use kino_core::Time;
-use kino_render::{EffectRegistry, Gpu};
+use kino_render::{Effects, Gpu};
 use kino_session::Snapshot;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -27,7 +27,7 @@ enum Texture {
 pub struct ViewerPanel {
     viewer: Viewer,
     gpu: Arc<Gpu>,
-    effects: Arc<EffectRegistry>,
+    effects: Arc<Effects>,
     /// La lecture en cours.
     playing: Option<Playback>,
     /// L'horloge de la lecture en cours, arrêtée tant que sa première image n'est pas prête.
@@ -58,11 +58,7 @@ pub struct ViewerPanel {
 impl ViewerPanel {
     /// `render_state` : celui d'eframe quand l'interface dessine sur la carte
     /// de `gpu` ; `None` : les images sont recopiées en mémoire.
-    pub fn new(
-        gpu: Arc<Gpu>,
-        effects: Arc<EffectRegistry>,
-        render_state: Option<egui_wgpu::RenderState>,
-    ) -> ViewerPanel {
+    pub fn new(gpu: Arc<Gpu>, effects: Arc<Effects>, render_state: Option<egui_wgpu::RenderState>) -> ViewerPanel {
         let repaint: Arc<Mutex<Option<egui::Context>>> = Arc::default();
         let notify = {
             let repaint = Arc::clone(&repaint);
@@ -206,7 +202,7 @@ impl ViewerPanel {
                 ctx.request_repaint();
             }
         });
-        let (gpu, effects) = (Arc::clone(&self.gpu), Arc::clone(&self.effects));
+        let (gpu, effects) = (Arc::clone(&self.gpu), self.effects.current());
         let copy = self.render_state.is_none();
         // Le son et l'horloge partiront avec la première image (voir `advance`).
         let preroll = Arc::new(Preroll::new(from));

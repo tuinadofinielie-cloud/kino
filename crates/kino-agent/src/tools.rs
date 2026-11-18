@@ -558,6 +558,42 @@ pub fn list() -> Vec<Value> {
             &[],
         ),
         tool(
+            "create_effect",
+            "Crée un effet (ou une transition) que Kino ne propose pas : un manifeste et un shader de calcul WGSL. \
+             L'effet est vérifié comme au chargement (manifeste, shader compilé) ; s'il est refusé, rien n'est \
+             écrit et l'erreur du compilateur est renvoyée : corrige et rappelle. Accepté, il est écrit dans le \
+             dossier des effets de l'utilisateur (%APPDATA%\\Kino\\effects\\<name>) et utilisable aussitôt avec \
+             add_effect, y compris dans l'application ouverte. Rappeler avec le même nom remplace un effet créé \
+             ainsi ; un effet intégré n'est jamais remplacé.\n\
+             Le shader n'écrit que `main` ; Kino ajoute avant lui un préambule qui déclare : `src` (image \
+             d'entrée, texture_2d<f32>, lumière linéaire, alpha prémultiplié), `dst` (sortie, \
+             texture_storage_2d<rgba16float, write>), `params` (un champ par paramètre du manifeste : number → \
+             f32, point → vec2<f32>, color → vec4<f32> linéaire prémultiplié, bool → u32, choice → u32 = rang de \
+             l'option), `smp` (échantillonneur bilinéaire), `next` (transition : le clip qui arrive), `info` \
+             (size: vec2<f32> en pixels, time: secondes depuis le début du clip, progress: 0 à 1 pour une \
+             transition, scale, pass_index), et les fonctions inside(id), uv_of(id), premultiply, unpremultiply, \
+             luma, to_srgb, to_linear. Exemple complet :\n\
+             @compute @workgroup_size(8, 8)\n\
+             fn main(@builtin(global_invocation_id) id: vec3<u32>) {\n\
+             \x20   if (!inside(id)) { return; }\n\
+             \x20   let p = vec2<i32>(id.xy);\n\
+             \x20   let c = textureLoad(src, p, 0);\n\
+             \x20   textureStore(dst, p, vec4<f32>(c.rgb * exp2(params.stops), c.a));\n\
+             }",
+            json!({
+                "name": {
+                    "type": "string",
+                    "description": "Nom de l'effet (pour add_effect) : minuscules, chiffres et _, en commençant par une lettre, ex. \"vignette_douce\"",
+                },
+                "manifest": {
+                    "type": "object",
+                    "description": "Le contenu de effect.json : {\"kind\": \"effect\" ou \"transition\" (défaut effect), \"label\": nom affiché, \"description\": une phrase, \"passes\": 1 à 8 (défaut 1), \"params\": [{\"name\": identifiant, \"type\": \"number\"|\"point\"|\"color\"|\"bool\"|\"choice\", \"default\": valeur, \"min\"/\"max\" (nombres), \"options\" (choix), \"pixels\": true si la valeur est en pixels de la séquence, \"description\"}]}. Ex. {\"label\": \"Exposition\", \"params\": [{\"name\": \"stops\", \"type\": \"number\", \"default\": 0, \"min\": -10, \"max\": 10}]}",
+                },
+                "shader": { "type": "string", "description": "Le code WGSL : au moins `@compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) id: vec3<u32>)`" },
+            }),
+            &["name", "manifest", "shader"],
+        ),
+        tool(
             "render_frame",
             "Compose l'image d'une séquence à un instant (pistes, effets, transitions) et l'écrit en PNG ; \
              renvoie son chemin, sa taille et les avertissements (média illisible, effet inconnu…). Sert à \
