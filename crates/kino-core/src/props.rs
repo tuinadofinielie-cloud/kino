@@ -155,6 +155,15 @@ pub static CLIP_PROPS: &[PropSpec] = &[
         rule: Rule::OneOf(MATTES),
     },
     PropSpec {
+        name: "motion_blur",
+        group: PropGroup::Visual,
+        description: "nombre de 0 à 720, angle d'obturateur en degrés pour le flou de mouvement : 0 = aucun, 180 = \
+                      le flou d'une caméra (obturateur ouvert la moitié de l'image), 360 = toute l'image ; seul le \
+                      mouvement du calque (position, échelle, rotation) est flouté ; défaut 0",
+        default: Default::Number(0.0),
+        rule: Rule::Between(0.0, 720.0),
+    },
+    PropSpec {
         name: "volume",
         group: PropGroup::Audio,
         description: "nombre, gain en décibels de -96 à +24 (0 = inchangé, -6 = environ moitié) ; défaut 0",

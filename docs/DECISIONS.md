@@ -1015,3 +1015,16 @@ Les plus récentes en bas.
   clé sous la tête de lecture en renvoyant toute l'animation (un seul Ctrl+Z).
 - **Retour arrière** : revenir au format 2 demanderait de retirer les masques des fichiers v3 ; le code (cinq
   commandes, `masks.rs`, deux shaders, la section de l'inspecteur) se retire sans toucher au reste.
+
+## 2026-11-19 : le flou de mouvement (6.5)
+- **Une propriété, pas un effet** (`motion_blur`, angle d'obturateur, de 0 à 720° comme After Effects) : le flou
+  dépend de la transformation du calque, que les effets (appliqués avant elle) ne voient pas. Pas de nouvelle
+  commande : `set_clip_prop` et l'inspecteur la règlent déjà, et elle s'anime.
+- **Seul le mouvement du calque est flouté** : son image est calculée une fois (un seul décodage) puis posée à N
+  instants de l'obturateur centré sur l'image, et moyennée. Le mouvement à l'intérieur d'une vidéo est déjà flou à
+  la prise de vue ; une séquence imbriquée garde son propre flou.
+- **N = pixels parcourus** par les coins de l'image pendant l'obturateur (de 2 à 32) : une traînée sans marches à
+  la vitesse habituelle, un aperçu réduit en fait moins ; une seule pose (aucun surcoût) si rien ne bouge. Au-delà
+  de 32 px, des poses se voient sur une traînée très longue : accepté pour le budget (mesuré en 6.12).
+- **Retour arrière** : retirer la propriété, `blur_poses` et `accumulate.wgsl` ; rien dans le format au-delà
+  d'une propriété ignorée si on revenait en arrière.

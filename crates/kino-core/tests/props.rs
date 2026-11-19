@@ -299,3 +299,17 @@ fn prop_specs_tell_the_inspector_their_bounds_and_choices() {
     assert!(spec("position").animatable() && spec("color").animatable() && spec("volume").animatable());
     assert!(!spec("blend_mode").animatable() && !spec("text").animatable());
 }
+
+#[test]
+fn motion_blur_is_a_shutter_angle_on_video_clips() {
+    let mut s = setup();
+    assert_eq!(prop(&s.ed, s.clip, "motion_blur", 0.0), Value::Number(0.0), "aucun flou par défaut");
+    s.ed.apply(set(s.clip, "motion_blur", Value::Number(180.0))).unwrap();
+    assert_eq!(prop(&s.ed, s.clip, "motion_blur", 0.0), Value::Number(180.0));
+    // S'anime, comme toute propriété numérique.
+    s.ed.apply(key(s.clip, "motion_blur", 1.0, Value::Number(360.0))).unwrap();
+    let e = s.ed.apply(set(s.clip, "motion_blur", Value::Number(800.0))).unwrap_err();
+    assert!(e.to_string().contains("entre 0 et 720"), "{e}");
+    let e = s.ed.apply(set(s.sound, "motion_blur", Value::Number(180.0))).unwrap_err();
+    assert!(e.to_string().contains("ne va pas sur ce clip"), "{e}");
+}

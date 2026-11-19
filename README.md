@@ -91,6 +91,9 @@ Ce que le modèle sait déjà faire :
   s'anime, un tracé sommet par sommet. Les masques suivent le calque quand il bouge.
 - **Caches de piste** (propriété `matte`, « Cache » dans l'inspecteur) : alpha, luma, ou inversés ; le calque de la
   piste juste au-dessus sert de cache et n'est plus dessiné.
+- **Flou de mouvement** (propriété `motion_blur`, « Flou de mouvement » dans l'inspecteur) : angle d'obturateur
+  de 0 à 720° (180 = le flou d'une caméra) ; le mouvement du calque (position, échelle, rotation) laisse une
+  traînée. Un calque immobile ne coûte rien de plus.
 - **Éditeur de courbes** (Affichage → Courbes…, Ctrl+G) : l'animation d'une propriété du clip choisi en courbe ;
   on glisse une clé dans le temps et en valeur, on tire les poignées de Bézier, on choisit la transition, on ajoute
   une clé d'un double-clic et on en retire une. Chaque geste s'annule d'un seul Ctrl+Z ; un agent fait la même

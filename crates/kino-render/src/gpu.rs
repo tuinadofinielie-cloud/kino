@@ -37,6 +37,8 @@ pub struct Gpu {
     pub(crate) mask: Pass,
     /// Le cache de piste (calque de la piste au-dessus).
     pub(crate) matte: Pass,
+    /// Le flou de mouvement : somme pondérée des poses d'un calque.
+    pub(crate) accumulate: Pass,
     /// Lecture filtrée (bilinéaire), bords prolongés.
     pub(crate) sampler: wgpu::Sampler,
     /// Branchements communs aux shaders d'effets.
@@ -79,6 +81,7 @@ impl Gpu {
         let display = Pass::new(&device, "display", include_str!("shaders/display.wgsl"));
         let mask = Pass::new(&device, "mask", include_str!("shaders/mask.wgsl"));
         let matte = Pass::new(&device, "matte", include_str!("shaders/matte.wgsl"));
+        let accumulate = Pass::new(&device, "accumulate", include_str!("shaders/accumulate.wgsl"));
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("bilinéaire"),
             mag_filter: wgpu::FilterMode::Linear,
@@ -103,6 +106,7 @@ impl Gpu {
             composite,
             mask,
             matte,
+            accumulate,
             sampler,
             effect_layout,
             effect_pipeline_layout,

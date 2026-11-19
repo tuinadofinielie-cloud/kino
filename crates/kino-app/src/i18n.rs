@@ -328,6 +328,7 @@ pub const TEXTS: &[(&str, &str, &str)] = &[
     ("prop.outline_width", "Épaisseur du contour", "Outline width"),
     ("prop.outline_color", "Couleur du contour", "Outline color"),
     ("prop.matte", "Cache", "Track matte"),
+    ("prop.motion_blur", "Flou de mouvement", "Motion blur"),
     ("matte.none", "Aucun", "None"),
     ("matte.alpha", "Alpha (piste au-dessus)", "Alpha (track above)"),
     ("matte.alpha_inverted", "Alpha inversé", "Alpha inverted"),

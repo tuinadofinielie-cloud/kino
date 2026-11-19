@@ -183,3 +183,9 @@ c'est un vrai agent avec une vraie demande :
 5. Demander à un agent : « Mets un masque en forme d'étoile sur le premier clip, avec un bord adouci de 20 px. »
 6. Cache : mettre un titre sur V2 au-dessus d'une vidéo sur V1, choisir « Cache : Alpha (piste au-dessus) » sur la
    vidéo. La vidéo n'apparaît plus qu'à travers les lettres ; le titre lui-même n'est plus dessiné.
+
+## Le flou de mouvement (jalon 6, étape 6.5)
+1. Animer la position d'un titre ou d'une image qui traverse l'écran en une demi-seconde.
+2. Mettre « Flou de mouvement » à 180 dans l'inspecteur. En lecture, le mouvement paraît-il filmé (traînée douce),
+   sans images fantômes ni saccades ? Essayer 360 pour un flou plus long.
+3. Un clip immobile avec le flou à 180 doit rester parfaitement net.

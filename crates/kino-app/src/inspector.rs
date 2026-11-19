@@ -776,10 +776,12 @@ fn number_f64(
             })
             .inner
         }
-        Some((lo, _)) => {
-            // Strictement positif : on garde un minimum au-dessus de zéro.
-            let lo = if lo == 0.0 { 0.01 } else { lo };
-            Edit::of(&ui.add(field(n).range(lo..=1e6)).labelled_by(label))
+        Some((lo, hi)) => {
+            // Strictement positif (borne haute infinie) : on garde un minimum au-dessus de zéro.
+            // Une plage large mais finie (0 à 720) garde ses vraies bornes : 0 y est permis.
+            let lo = if lo == 0.0 && hi.is_infinite() { 0.01 } else { lo };
+            let hi = if hi.is_finite() { hi } else { 1e6 };
+            Edit::of(&ui.add(field(n).range(lo..=hi)).labelled_by(label))
         }
         None => Edit::of(&ui.add(field(n)).labelled_by(label)),
     }
@@ -882,6 +884,7 @@ pub fn prop_key(name: &str) -> &'static str {
         "outline_width" => "prop.outline_width",
         "outline_color" => "prop.outline_color",
         "matte" => "prop.matte",
+        "motion_blur" => "prop.motion_blur",
         _ => "prop.unknown",
     }
 }

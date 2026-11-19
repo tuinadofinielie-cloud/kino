@@ -17,6 +17,9 @@ use std::path::Path;
 use std::sync::Arc;
 use wgpu::util::DeviceExt;
 
+/// Au plus, poses d'un calque pour son flou de mouvement.
+const MAX_BLUR_POSES: usize = 32;
+
 /// Au-delà, une séquence imbriquée n'est plus rendue (le cœur refuse déjà
 /// les boucles ; c'est un garde-fou contre un fichier abîmé).
 const MAX_DEPTH: usize = 16;
@@ -284,22 +287,44 @@ impl Ctx<'_> {
             Content::Picture(_, w, h) => (*w, *h),
             Content::Solid(_) | Content::Overlay(_) => full,
         };
-        let to_uv = match content {
-            Content::Overlay(_) => Layer::plain(size).to_uv,
-            _ => match to_uv(clip, local, full, (lw, lh), (kx, ky)) {
-                Some(m) => m,
-                None => return Ok(false),
-            },
-        };
-        let opacity = number(clip.prop("opacity", local), 1.0).clamp(0.0, 1.0) as f32;
         let mode = if blend { blend_index(clip, local) } else { 0 };
-        let layer = Layer { to_uv, opacity, blend: mode };
-        match &content {
+        // Le calque posé à l'instant `at` (sa transformation et son opacité ; l'image ne change pas).
+        let layer_at = |at: Time| -> Option<Layer> {
+            let to_uv = match content {
+                Content::Overlay(_) => Layer::plain(size).to_uv,
+                _ => to_uv(clip, at, full, (lw, lh), (kx, ky))?,
+            };
+            let opacity = number(clip.prop("opacity", at), 1.0).clamp(0.0, 1.0) as f32;
+            Some(Layer { to_uv, opacity, blend: 0 })
+        };
+        let poses = match &content {
+            Content::Overlay(_) => vec![local],
+            _ => blur_poses(clip, local, seq.settings.fps.frame(), size, &content, &layer_at),
+        };
+        let draw = |base: &Image, dst: &Image, layer: &Layer| match &content {
             Content::Picture(image, _, _) | Content::Overlay(image) => {
-                composite(self.gpu, base, Some(image), None, dst, &layer)
+                composite(self.gpu, base, Some(image), None, dst, layer)
             }
-            Content::Solid(color) => composite(self.gpu, base, None, Some(*color), dst, &layer),
+            Content::Solid(color) => composite(self.gpu, base, None, Some(*color), dst, layer),
+        };
+        if poses.len() <= 1 {
+            let Some(layer) = layer_at(local) else { return Ok(false) };
+            draw(base, dst, &Layer { blend: mode, ..layer });
+            return Ok(true);
         }
+        // Flou de mouvement : chaque pose seule sur du transparent, la moyenne, puis posée d'un coup.
+        let blank = Image::new(self.gpu, size.0, size.1)?;
+        let pose = Image::new(self.gpu, size.0, size.1)?;
+        let mut sum = Image::new(self.gpu, size.0, size.1)?;
+        let mut next = Image::new(self.gpu, size.0, size.1)?;
+        let weight = 1.0 / poses.len() as f32;
+        for at in &poses {
+            let Some(layer) = layer_at(*at) else { continue };
+            draw(&blank, &pose, &layer);
+            accumulate(self.gpu, &sum, &pose, &next, weight);
+            std::mem::swap(&mut sum, &mut next);
+        }
+        composite(self.gpu, base, Some(&sum), None, dst, &Layer { blend: mode, ..Layer::plain(size) });
         Ok(true)
     }
 
@@ -433,6 +458,66 @@ fn source_time(clip: &Clip, local: Time) -> Time {
     } else {
         t
     }
+}
+
+/// Les instants (relatifs au clip) où poser le calque pour son flou de
+/// mouvement : l'obturateur est centré sur l'image, ouvert `motion_blur`/360
+/// d'une image. Autant de poses que de pixels parcourus (de 2 à
+/// `MAX_BLUR_POSES`) ; une seule si le calque ne bouge pas : seuls les
+/// calques qui bougent paient.
+fn blur_poses(
+    clip: &Clip,
+    local: Time,
+    frame: Time,
+    size: (u32, u32),
+    content: &Content,
+    layer_at: &dyn Fn(Time) -> Option<Layer>,
+) -> Vec<Time> {
+    let angle = number(clip.prop("motion_blur", local), 0.0);
+    let open = Time((frame.0 as f64 * angle / 360.0).round() as i64);
+    if open.0 <= 0 {
+        return vec![local];
+    }
+    let (start, end) = (local - Time(open.0 / 2), local - Time(open.0 / 2) + open);
+    let (Some(a), Some(b)) = (layer_at(start), layer_at(end)) else { return vec![local] };
+    // Le plus grand déplacement, en pixels de l'image du calque, des coins de la sortie.
+    let (iw, ih) = match content {
+        Content::Picture(image, _, _) | Content::Overlay(image) => (image.width as f64, image.height as f64),
+        Content::Solid(_) => (size.0 as f64, size.1 as f64),
+    };
+    let uv = |m: &[[f32; 3]; 2], x: f64, y: f64| {
+        let row = |r: [f32; 3]| r[0] as f64 * x + r[1] as f64 * y + r[2] as f64;
+        (row(m[0]) * iw, row(m[1]) * ih)
+    };
+    let corners = [(0.0, 0.0), (size.0 as f64, 0.0), (0.0, size.1 as f64), (size.0 as f64, size.1 as f64)];
+    let moved = corners
+        .iter()
+        .map(|&(x, y)| {
+            let (p, q) = (uv(&a.to_uv, x, y), uv(&b.to_uv, x, y));
+            (p.0 - q.0).hypot(p.1 - q.1)
+        })
+        .fold(0.0, f64::max);
+    if moved < 0.5 {
+        return vec![local];
+    }
+    let n = (moved.ceil() as usize).clamp(2, MAX_BLUR_POSES);
+    (0..n).map(|i| start + Time((open.0 as f64 * (i as f64 + 0.5) / n as f64).round() as i64)).collect()
+}
+
+/// `dst` = `sum` + `pose` × `weight`.
+fn accumulate(gpu: &Gpu, sum: &Image, pose: &Image, dst: &Image, weight: f32) {
+    let params = uniform(gpu, &[[weight.to_bits(), 0, 0, 0]]);
+    let (a, b, c) = (view(&sum.texture), view(&pose.texture), view(&dst.texture));
+    gpu.accumulate.dispatch(
+        gpu,
+        &[
+            wgpu::BindingResource::TextureView(&a),
+            wgpu::BindingResource::TextureView(&b),
+            wgpu::BindingResource::TextureView(&c),
+            params.as_entire_binding(),
+        ],
+        (dst.width, dst.height),
+    );
 }
 
 /// Le rang du mode de fusion du clip dans `BLEND_MODES` (0 : normal).
