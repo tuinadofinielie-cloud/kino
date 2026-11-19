@@ -7,6 +7,7 @@ pub mod app;
 pub mod audio;
 pub mod connect;
 pub mod connect_ui;
+pub mod curves;
 pub mod export_ui;
 pub mod history_ui;
 pub mod i18n;

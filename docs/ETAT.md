@@ -10,7 +10,10 @@ _Mis à jour après chaque commit._
   `ease_out`, `ease_in_out`, `back_out` ; commande `SetClipAnimation` et outil `set_clip_animation` ;
   `kino_agent::presets` avec huit préréglages en JSON, `list_animation_presets`, `apply_animation_preset`,
   `paste_animation` ; inspecteur : liste des préréglages, copier et coller l'animation ; critère tenu : titre animé
-  complet par outils MCP seuls, `kino-agent/tests/title.rs`).
+  complet par outils MCP seuls, `kino-agent/tests/title.rs`) ; 6.3 (éditeur de courbes : `kino-app/src/curves.rs`,
+  fenêtre « Courbes » (Ctrl+G), clés glissées sur la grille des images, poignées de Bézier, transition d'une clé,
+  ajout d'une clé au double-clic, retrait ; une commande `SetClipAnimation` par geste ; `Interp::bezier()` donne
+  les poignées de chaque transition nommée).
 - **Jalon 5** (agents dans l'application), étiquette `jalon-5`, plan dans `docs/plans/jalon-5.md`.
   Fait : 5.1 (crate `kino-agent` : le serveur MCP en bibliothèque derrière le trait `Backend`, `FileBackend` ;
   `kino-mcp` réduit à la boucle stdio ; premiers tests du protocole et du binaire) ; 5.2 (auteur et commandes de
@@ -64,8 +67,8 @@ _Mis à jour après chaque commit._
   transitions, repères, montage en décalage, copier-coller, chemins relatifs) ; 2b.1 à 2b.7 (espace de couleur,
   `kino-render`, composition, registre d'effets, quatorze effets, `list_effects` et `render_frame`, relecture,
   format 2 figé). Détails et mesures dans `DECISIONS.md`.
-- **Prochaine action** : étape 6.3 : éditeur de courbes (panneau des courbes de la propriété choisie, clés
-  déplaçables dans le temps et en valeur, poignées de Bézier, choix de l'interpolation d'une clé).
+- **Prochaine action** : étape 6.4 : masques (format v3 : migration v2 → v3) ; masques rectangle, ellipse et
+  tracé de Bézier sur un clip, adoucissement, inversion, animables ; dessin dans l'aperçu.
 - **Points ouverts** :
   - Disque C: : 174 Go libres le 2026-11-18 (presque plein le 2026-11-16). Les compilations gardent
     `CARGO_INCREMENTAL=0` ; demander avant un `cargo clean`.

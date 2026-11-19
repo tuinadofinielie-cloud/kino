@@ -973,3 +973,19 @@ Les plus récentes en bas.
   seuls (préréglages, `set_clip_animation`, `paste_animation`, machine à écrire) et vérifie les images rendues.
 - **Retour arrière** : retirer les quatre variantes (les fichiers qui les utilisent ne s'ouvriraient plus),
   `SetClipAnimation`, `presets.rs` et les trois outils.
+
+## 2026-11-19 : l'éditeur de courbes (6.3)
+- **Pas de nouvelle commande** : chaque geste (clé glissée, poignée tirée, transition, clé ajoutée ou retirée)
+  envoie un `SetClipAnimation` avec toutes les clés de la propriété, à la fin du geste. Un geste = un Ctrl+Z, et
+  un agent a déjà l'outil équivalent (`set_clip_animation`) : rien à ajouter côté MCP.
+- **Une fenêtre** (comme Historique et Skills), pas un panneau fixe : on l'ouvre quand on règle une animation,
+  elle ne prend pas de place le reste du temps. Elle suit le premier clip choisi.
+- **Poignées = transition de la clé de départ** : tirer une poignée change la transition en `bezier` (les
+  poignées d'une transition nommée sont données par `Interp::bezier()`, testé pour refaire la même courbe). Les
+  poignées sont en fractions du segment, comme `cubic-bezier` en CSS : elles ne débordent pas dans le temps (x
+  borné de 0 à 1), mais peuvent dépasser en valeur (rebond).
+- **Une composante à la fois** pour un point (x, y) ou une couleur (r, g, b, a) ; les autres en pâle. Clés
+  partagées : déplacer une clé dans le temps déplace toutes ses composantes, ce que veut le modèle (une clé par
+  instant).
+- **Retirer la dernière clé** laisse la valeur fixe (`SetClipProp`), comme le losange de l'inspecteur.
+- **Retour arrière** : retirer `curves.rs`, l'action `Curves` et ses textes ; rien dans le format.

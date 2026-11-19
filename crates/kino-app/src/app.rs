@@ -64,6 +64,7 @@ pub struct KinoApp {
     palette: Palette,
     shortcuts: ShortcutsWindow,
     history: crate::history_ui::HistoryWindow,
+    curves: crate::curves::CurvesWindow,
     skills: crate::skills_ui::SkillsWindow,
     /// Le dossier global des skills (aucun dans les tests qui n'en veulent pas).
     skills_global: Option<PathBuf>,
@@ -143,6 +144,7 @@ impl KinoApp {
             palette: Palette::default(),
             shortcuts: ShortcutsWindow::default(),
             history: Default::default(),
+            curves: Default::default(),
             skills: Default::default(),
             skills_global: None,
             terminal: Default::default(),
@@ -268,6 +270,10 @@ impl KinoApp {
 
     pub fn history_window_mut(&mut self) -> &mut crate::history_ui::HistoryWindow {
         &mut self.history
+    }
+
+    pub fn curves_window_mut(&mut self) -> &mut crate::curves::CurvesWindow {
+        &mut self.curves
     }
 
     pub fn skills_window(&self) -> &crate::skills_ui::SkillsWindow {
@@ -524,6 +530,10 @@ impl KinoApp {
         if let Some(done) = self.history.show(&ctx, self.lang, &self.snapshot) {
             self.session.send(kino_session::Request::GoTo(done));
         }
+        let selection = self.timeline.selection().clone();
+        if let Some(batch) = self.curves.show(&ctx, self.lang, &self.snapshot, &selection, self.viewer.playhead) {
+            self.session.apply(batch);
+        }
         let (gpu, effects) = (Arc::clone(&self.gpu_handle), self.effects.current());
         if let Some(message) = self.export.show(&ctx, self.lang, &self.snapshot, &gpu, &effects) {
             self.message = Some(message);
@@ -622,6 +632,7 @@ impl KinoApp {
             Action::Palette => self.palette.toggle(),
             Action::Shortcuts => self.shortcuts.open = true,
             Action::History => self.history.open = true,
+            Action::Curves => self.curves.open = true,
             Action::Skills => self.open_skills(),
             Action::ConnectAgent => self.open_connect(),
             Action::Terminal => {
@@ -719,6 +730,7 @@ impl KinoApp {
                     Action::Palette,
                     Action::Shortcuts,
                     Action::History,
+                    Action::Curves,
                     Action::Skills,
                     Action::Terminal,
                     Action::ConnectAgent,

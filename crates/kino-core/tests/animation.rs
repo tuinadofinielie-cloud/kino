@@ -142,3 +142,18 @@ fn set_clip_animation_checks_every_key() {
     }
     assert!(ed.project().clip(clip).unwrap().props.is_empty(), "rien de posé");
 }
+
+#[test]
+fn every_easing_has_the_bezier_that_draws_it() {
+    // Les poignées données par `bezier()` refont exactement la même courbe.
+    for interp in [Interp::Linear, Interp::Smooth, Interp::EaseIn, Interp::EaseOut, Interp::EaseInOut, Interp::BackOut]
+    {
+        let curve = Interp::Bezier(interp.bezier().unwrap());
+        for i in 1..30 {
+            let x = i as f64 / 30.0;
+            let (a, b) = (eased(interp, x), eased(curve, x));
+            assert!((a - b).abs() < 1e-6, "{interp:?} à {x} : {a} contre {b}");
+        }
+    }
+    assert_eq!(Interp::Hold.bezier(), None);
+}

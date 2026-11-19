@@ -162,3 +162,14 @@ c'est un vrai agent avec une vraie demande :
    sur le premier clip. » L'effet apparaît dans l'inspecteur, avec son réglage, sans redémarrer Kino ; il est
    dans `%APPDATA%\Kino\effects`.
 7. Noter ce qui a coincé (une demande mal comprise, un outil qui manque, une erreur) : ça guide le jalon suivant.
+
+## L'éditeur de courbes (jalon 6, étape 6.3)
+1. Ouvrir un projet, poser une couleur unie, choisir « Fondu entrant » dans la liste « Préréglage… » de
+   l'inspecteur.
+2. Affichage → Courbes… (Ctrl+G). La courbe de l'opacité monte de 0 à 1.
+3. Glisser la seconde clé : la courbe suit la souris sans à-coup, la clé saute d'image en image. L'aperçu
+   change au lâcher.
+4. Cliquer la première clé, tirer ses poignées : la forme se règle à la main, comme dans After Effects ou
+   Resolve ? Dire si le sens des poignées paraît naturel.
+5. Double-cliquer sur le fond : une clé apparaît sur la courbe, sans saut. « Retirer la clé » l'enlève.
+6. Ctrl+Z après chaque geste : un seul Ctrl+Z défait le geste entier.

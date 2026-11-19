@@ -189,6 +189,23 @@ impl Interp {
         Ok(())
     }
 
+    /// Les poignées de la courbe de Bézier qui donne exactement cette
+    /// transition (pour les tirer dans l'éditeur de courbes) ; `None` pour
+    /// `Hold`, qui saute. Linéaire et douce ont leurs poignées à 1/3 et 2/3
+    /// du temps : x(s) = s, et la valeur suit alors s, ou 3s² − 2s³.
+    pub fn bezier(&self) -> Option<[f64; 4]> {
+        match *self {
+            Interp::Hold => None,
+            Interp::Linear => Some([1.0 / 3.0, 1.0 / 3.0, 2.0 / 3.0, 2.0 / 3.0]),
+            Interp::Smooth => Some([1.0 / 3.0, 0.0, 2.0 / 3.0, 1.0]),
+            Interp::EaseIn => Some([0.42, 0.0, 1.0, 1.0]),
+            Interp::EaseOut => Some([0.0, 0.0, 0.58, 1.0]),
+            Interp::EaseInOut => Some([0.42, 0.0, 0.58, 1.0]),
+            Interp::BackOut => Some([0.34, 1.56, 0.64, 1.0]),
+            Interp::Bezier(b) => Some(b),
+        }
+    }
+
     /// Avancement de la valeur (0 = clé de départ, 1 = clé d'arrivée) quand
     /// le temps est à la fraction `x` du chemin entre les deux clés.
     fn ease(&self, x: f64) -> f64 {
@@ -196,10 +213,9 @@ impl Interp {
             Interp::Hold => 0.0,
             Interp::Linear => x,
             Interp::Smooth => x * x * (3.0 - 2.0 * x),
-            Interp::EaseIn => Interp::Bezier([0.42, 0.0, 1.0, 1.0]).ease(x),
-            Interp::EaseOut => Interp::Bezier([0.0, 0.0, 0.58, 1.0]).ease(x),
-            Interp::EaseInOut => Interp::Bezier([0.42, 0.0, 0.58, 1.0]).ease(x),
-            Interp::BackOut => Interp::Bezier([0.34, 1.56, 0.64, 1.0]).ease(x),
+            Interp::EaseIn | Interp::EaseOut | Interp::EaseInOut | Interp::BackOut => {
+                Interp::Bezier(self.bezier().unwrap_or_default()).ease(x)
+            }
             Interp::Bezier([x1, y1, x2, y2]) => {
                 // Coordonnée d'une cubique de 0 à 1 dont les poignées valent p1 et p2.
                 let cubic = |p1: f64, p2: f64, s: f64| {
