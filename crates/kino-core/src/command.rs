@@ -240,6 +240,14 @@ pub enum Command {
         prop: String,
         time: Time,
     },
+    /// Remplace toute l'animation d'une propriété du clip par ces images clés
+    /// (au moins une ; `time` relatif au début du clip). Sert à poser une
+    /// animation d'un coup et à coller celle d'un autre clip.
+    SetClipAnimation {
+        clip_id: Id,
+        prop: String,
+        keys: Vec<Keyframe>,
+    },
     /// Lie des clips d'une même séquence (ex. l'image et le son d'une prise) :
     /// déplacer, rogner, couper, supprimer ou changer la vitesse de l'un agit
     /// sur tous. Un clip déjà lié fait entrer tout son groupe.
@@ -317,6 +325,7 @@ impl Command {
             Command::SetClipProp { .. } => "set_clip_prop",
             Command::SetClipKeyframe { .. } => "set_clip_keyframe",
             Command::RemoveClipKeyframe { .. } => "remove_clip_keyframe",
+            Command::SetClipAnimation { .. } => "set_clip_animation",
             Command::LinkClips { .. } => "link_clips",
             Command::UnlinkClips { .. } => "unlink_clips",
             Command::AddTransition { .. } => "add_transition",
@@ -1588,6 +1597,25 @@ impl Project {
                     .or_insert_with(|| Param::Animated(Vec::new()))
                     .set_key(prop, key)
                     .map_err(EditError)?;
+                Ok(vec![])
+            }
+
+            Command::SetClipAnimation { clip_id, prop, keys } => {
+                if keys.is_empty() {
+                    return err("au moins une image clé (pour une valeur fixe : set_clip_prop)");
+                }
+                let (pos, ci) = self.locate_clip(*clip_id)?;
+                let (kind, fps) = (self.track(pos).kind, self.fps(pos));
+                let clip = &mut self.track_mut(pos).clips[ci];
+                let mut param = Param::Animated(Vec::new());
+                for key in keys {
+                    key.interp.check().map_err(EditError)?;
+                    check_prop(prop, kind, clip.source, &key.value).map_err(EditError)?;
+                    let time = fps.snap(key.time);
+                    check_key_time(time, clip.duration)?;
+                    param.set_key(prop, Keyframe { time, ..key.clone() }).map_err(EditError)?;
+                }
+                clip.props.insert(prop.clone(), param);
                 Ok(vec![])
             }
 

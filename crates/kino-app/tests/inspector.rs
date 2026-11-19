@@ -238,3 +238,48 @@ fn a_transition_joins_two_touching_clips() {
     until(&mut harness, "retrait", |app| app.snapshot().revision == 3);
     assert!(track(&harness).transitions.is_empty());
 }
+
+fn keys(harness: &Harness<'_, KinoApp>, id: Id, prop: &str) -> Vec<(Time, Value)> {
+    match clip(harness, id).props.get(prop) {
+        Some(Param::Animated(keys)) => keys.iter().map(|k| (k.time, k.value.clone())).collect(),
+        _ => Vec::new(),
+    }
+}
+
+#[test]
+fn a_preset_is_applied_then_the_animation_copied_and_pasted() {
+    let (project, a, b, _) = project();
+    let mut harness = harness(project);
+    select(&mut harness, &[a]);
+    // Rien d'animé : rien à copier.
+    assert!(harness.state().inspector().copied().is_none());
+
+    let presets = |harness: &mut Harness<'_, KinoApp>| {
+        harness.get_by_role_and_label(Role::ComboBox, "Animation").click();
+        settle(harness);
+    };
+    presets(&mut harness);
+    let before = revision(&harness);
+    click_label(&mut harness, "Fondu entrant");
+    until(&mut harness, "préréglage appliqué", |app| app.snapshot().revision > before);
+    let faded = keys(&harness, a, "opacity");
+    assert_eq!(faded, vec![(Time::ZERO, Value::Number(0.0)), (secs(0.5), Value::Number(1.0))]);
+    // Un titre seulement : la machine à écrire n'est pas proposée pour une couleur unie.
+    presets(&mut harness);
+    assert!(harness.query_by_label("Glisse depuis la gauche").is_some(), "la liste est ouverte");
+    assert!(harness.query_by_label("Machine à écrire").is_none());
+    presets(&mut harness); // referme la liste
+
+    click_label(&mut harness, "Copier l'animation");
+    assert!(harness.state().inspector().copied().is_some_and(|c| c.id == a));
+    select(&mut harness, &[b]);
+    let before = revision(&harness);
+    click_label(&mut harness, "Coller l'animation");
+    until(&mut harness, "animation collée", |app| app.snapshot().revision > before);
+    assert_eq!(keys(&harness, b, "opacity"), faded);
+
+    // Un seul Ctrl+Z retire le collage, le préréglage du premier clip reste.
+    harness.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Z);
+    until(&mut harness, "collage annulé", |app| app.snapshot().project.clip(b).unwrap().props.is_empty());
+    assert_eq!(keys(&harness, a, "opacity"), faded);
+}

@@ -1,0 +1,10 @@
+{
+  "label": "Monte en apparaissant",
+  "description": "Monte un peu depuis le bas en apparaissant : l'entrée classique d'un titre.",
+  "place": "start",
+  "duration": 0.8,
+  "keys": {
+    "position": [{ "t": 0, "frame_offset": { "x": 0, "y": 0.08 }, "interp": "ease_out" }, { "t": 1, "offset": { "x": 0, "y": 0 } }],
+    "opacity": [{ "t": 0, "value": 0, "interp": "ease_out" }, { "t": 0.6, "offset": 0 }]
+  }
+}

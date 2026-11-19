@@ -83,7 +83,7 @@ fn main() {
     for problem in &problems {
         eprintln!("{problem}");
     }
-    Server::new(backend).serve(io::stdin().lock(), io::stdout());
+    Server::new(backend).with_presets_dir(kino_agent::presets::user_dir()).serve(io::stdin().lock(), io::stdout());
 }
 
 /// Recopie stdin → application et application → stdout, ligne par ligne,

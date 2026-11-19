@@ -1,0 +1,9 @@
+{
+  "label": "Fondu sortant",
+  "description": "L'opacité descend à 0 à la fin du clip.",
+  "place": "end",
+  "duration": 0.5,
+  "keys": {
+    "opacity": [{ "t": 0, "offset": 0, "interp": "ease_in" }, { "t": 1, "value": 0 }]
+  }
+}

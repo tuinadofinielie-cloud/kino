@@ -396,7 +396,7 @@ fn serve_client(stream: TcpStream, token: &str, shared: Arc<Shared>, stop: Arc<A
         return;
     }
     tracing::info!("agent connecté");
-    let mut server = Server::new(backend);
+    let mut server = Server::new(backend).with_presets_dir(kino_agent::presets::user_dir());
     server.serve(input, output);
     tracing::info!("agent {} déconnecté", server.author());
 }

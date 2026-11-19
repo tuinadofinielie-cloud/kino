@@ -1,0 +1,9 @@
+{
+  "label": "Fondu entrant",
+  "description": "L'opacité monte de 0 à sa valeur au début du clip.",
+  "place": "start",
+  "duration": 0.5,
+  "keys": {
+    "opacity": [{ "t": 0, "value": 0, "interp": "ease_out" }, { "t": 1, "offset": 0 }]
+  }
+}

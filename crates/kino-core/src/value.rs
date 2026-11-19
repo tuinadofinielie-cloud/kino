@@ -150,7 +150,8 @@ impl Value {
 }
 
 /// Comment on passe d'une image clé à la suivante.
-/// En JSON : `"hold"`, `"linear"`, `"smooth"` ou `{"bezier": [x1, y1, x2, y2]}`.
+/// En JSON : `"hold"`, `"linear"`, `"smooth"`, `"ease_in"`, `"ease_out"`,
+/// `"ease_in_out"`, `"back_out"` ou `{"bezier": [x1, y1, x2, y2]}`.
 #[derive(Clone, Copy, Debug, PartialEq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Interp {
@@ -160,6 +161,14 @@ pub enum Interp {
     Linear,
     /// Départ et arrivée en douceur.
     Smooth,
+    /// Démarre doucement et arrive vite (`cubic-bezier(0.42, 0, 1, 1)`).
+    EaseIn,
+    /// Démarre vite et arrive doucement (`cubic-bezier(0, 0, 0.58, 1)`) : une entrée qui se pose.
+    EaseOut,
+    /// Doucement aux deux bouts (`cubic-bezier(0.42, 0, 0.58, 1)`).
+    EaseInOut,
+    /// Dépasse un peu l'arrivée puis y revient (`cubic-bezier(0.34, 1.56, 0.64, 1)`) : une apparition qui rebondit.
+    BackOut,
     /// Courbe de Bézier cubique, comme `cubic-bezier(x1, y1, x2, y2)` en CSS :
     /// temps et valeur ramenés à 0..1 entre les deux clés, de (0, 0) à (1, 1),
     /// avec les deux poignées (x1, y1) et (x2, y2).
@@ -187,6 +196,10 @@ impl Interp {
             Interp::Hold => 0.0,
             Interp::Linear => x,
             Interp::Smooth => x * x * (3.0 - 2.0 * x),
+            Interp::EaseIn => Interp::Bezier([0.42, 0.0, 1.0, 1.0]).ease(x),
+            Interp::EaseOut => Interp::Bezier([0.0, 0.0, 0.58, 1.0]).ease(x),
+            Interp::EaseInOut => Interp::Bezier([0.42, 0.0, 0.58, 1.0]).ease(x),
+            Interp::BackOut => Interp::Bezier([0.34, 1.56, 0.64, 1.0]).ease(x),
             Interp::Bezier([x1, y1, x2, y2]) => {
                 // Coordonnée d'une cubique de 0 à 1 dont les poignées valent p1 et p2.
                 let cubic = |p1: f64, p2: f64, s: f64| {
@@ -215,7 +228,8 @@ pub struct Keyframe {
     /// Relatif au début du clip.
     pub time: Time,
     pub value: Value,
-    /// Transition vers la clé suivante.
+    /// Transition vers la clé suivante (linéaire si absente).
+    #[serde(default)]
     pub interp: Interp,
 }
 

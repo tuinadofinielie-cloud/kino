@@ -19,6 +19,7 @@ use std::sync::Arc;
 pub mod effects;
 mod file;
 pub mod local;
+pub mod presets;
 pub mod skills;
 pub mod tools;
 pub mod view;
@@ -92,11 +93,19 @@ pub struct Server<B: Backend> {
     /// Nom du client (`clientInfo.name` à l'initialisation) : l'auteur de ses modifications.
     author: String,
     frames: MediaFrames,
+    /// Les préréglages d'animation de l'utilisateur (en plus des intégrés).
+    presets_dir: Option<PathBuf>,
 }
 
 impl<B: Backend> Server<B> {
     pub fn new(backend: B) -> Server<B> {
-        Server { backend, author: "agent".into(), frames: MediaFrames::new(512 << 20) }
+        Server { backend, author: "agent".into(), frames: MediaFrames::new(512 << 20), presets_dir: None }
+    }
+
+    /// Lit aussi les préréglages d'animation de `dir` (`%APPDATA%\Kino\presets`).
+    pub fn with_presets_dir(mut self, dir: PathBuf) -> Server<B> {
+        self.presets_dir = Some(dir);
+        self
     }
 
     pub fn backend(&self) -> &B {
@@ -217,6 +226,12 @@ impl<B: Backend> Server<B> {
                 Ok(effects::created(&created, &mine))
             }
             "render_frame" => self.render_frame(&args),
+            "list_animation_presets" => {
+                let (list, problems) = presets::load(self.presets_dir.as_deref());
+                Ok(presets::describe(&list, &problems))
+            }
+            "apply_animation_preset" => self.apply_preset(&args),
+            "paste_animation" => self.paste_animation(&args),
             "contact_sheet" => self.contact_sheet(&args),
             "timeline_summary" => {
                 let project = self.backend.project();
@@ -276,6 +291,52 @@ impl<B: Backend> Server<B> {
             }
             _ => Err(format!("outil inconnu : {name}")),
         }
+    }
+
+    /// Un préréglage sur un ou plusieurs clips, en un seul lot (un seul Ctrl+Z).
+    fn apply_preset(&mut self, args: &Value) -> Result<Value, String> {
+        let name = args.get("preset").and_then(Value::as_str).ok_or("`preset` (nom) requis")?;
+        let clips = clip_ids(args, "clip_ids")?;
+        let duration = match args.get("duration") {
+            None | Some(Value::Null) => None,
+            Some(v) => Some(v.as_f64().ok_or("`duration` : un nombre de secondes")?),
+        };
+        let (list, _) = presets::load(self.presets_dir.as_deref());
+        let preset = list.iter().find(|p| p.name == name).ok_or_else(|| {
+            let names: Vec<_> = list.iter().map(|p| p.name.as_str()).collect();
+            format!("préréglage « {name} » inconnu ; il y a : {}", names.join(", "))
+        })?;
+        let project = self.backend.project();
+        let mut commands = Vec::new();
+        for id in clips {
+            let (seq, _, clip) = presets::locate(&project, id).ok_or_else(|| format!("clip {id} introuvable"))?;
+            let frame = (seq.settings.width, seq.settings.height);
+            commands.extend(presets::apply(preset, clip, frame, duration).map_err(|e| format!("clip {id} : {e}"))?);
+        }
+        self.run(commands)
+    }
+
+    /// Les animations d'un clip recopiées sur d'autres, en un seul lot.
+    fn paste_animation(&mut self, args: &Value) -> Result<Value, String> {
+        let from = args.get("from_clip_id").and_then(Value::as_u64).ok_or("`from_clip_id` requis")?;
+        let targets = clip_ids(args, "to_clip_ids")?;
+        let props: Option<Vec<String>> = match args.get("props") {
+            None | Some(Value::Null) => None,
+            Some(v) => {
+                Some(serde_json::from_value(v.clone()).map_err(|_| "`props` : une liste de noms de propriétés")?)
+            }
+        };
+        let project = self.backend.project();
+        let (_, _, source) = presets::locate(&project, from).ok_or_else(|| format!("clip {from} introuvable"))?;
+        let mut commands = Vec::new();
+        for id in targets {
+            let (_, kind, clip) = presets::locate(&project, id).ok_or_else(|| format!("clip {id} introuvable"))?;
+            commands.extend(presets::paste(source, clip, kind, props.as_deref()));
+        }
+        if commands.is_empty() {
+            return Err(format!("rien à coller : le clip {from} n'a pas d'animation qui aille sur ces clips"));
+        }
+        self.run(commands)
     }
 
     fn run(&mut self, commands: Vec<Command>) -> Result<Value, String> {
@@ -565,5 +626,19 @@ fn kind_name(kind: MediaKind) -> &'static str {
         MediaKind::Video => "une vidéo",
         MediaKind::Audio => "un son",
         MediaKind::Image => "une image",
+    }
+}
+
+/// Une liste d'identifiants de clips (`name`), ou un seul dans `clip_id`.
+fn clip_ids(args: &Value, name: &str) -> Result<Vec<u64>, String> {
+    if let Some(id) = args.get("clip_id").and_then(Value::as_u64) {
+        return Ok(vec![id]);
+    }
+    let list =
+        args.get(name).and_then(Value::as_array).ok_or_else(|| format!("`{name}` (liste d'identifiants) requis"))?;
+    let ids: Option<Vec<u64>> = list.iter().map(Value::as_u64).collect();
+    match ids {
+        Some(ids) if !ids.is_empty() => Ok(ids),
+        _ => Err(format!("`{name}` : une liste non vide d'identifiants de clips")),
     }
 }

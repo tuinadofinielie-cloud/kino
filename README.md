@@ -74,9 +74,17 @@ Ce que le modèle sait déjà faire :
   PNG selon un préréglage ; `list_export_presets` dit aussi quels encodeurs vidéo marchent sur la machine.
 - **Paramètres typés** : un paramètre d'effet est un nombre, un booléen, un texte, un point
   `{"x": 960, "y": 540}` ou une couleur `{"r": 1, "g": 0.5, "b": 0, "a": 1}`.
-- **Images clés** sur les nombres, les points et les couleurs, avec quatre transitions : `hold`, `linear`,
-  `smooth`, ou une courbe de Bézier `{"bezier": [x1, y1, x2, y2]}` (les mêmes quatre nombres que
-  `cubic-bezier` en CSS).
+- **Images clés** sur les nombres, les points et les couleurs, avec leurs transitions : `hold`, `linear`,
+  `smooth`, `ease_in`, `ease_out`, `ease_in_out`, `back_out` (dépasse un peu puis revient), ou une courbe de
+  Bézier `{"bezier": [x1, y1, x2, y2]}` (les mêmes quatre nombres que `cubic-bezier` en CSS).
+- **Animation d'un coup** (`set_clip_animation`) : toutes les clés d'une propriété en un appel, un seul Ctrl+Z.
+- **Préréglages d'animation** (`list_animation_presets`, `apply_animation_preset`, et la liste « Préréglage… » de
+  l'inspecteur) : fondu entrant et sortant, glissé depuis la gauche, sortie par la droite, montée en apparaissant,
+  apparition qui rebondit, machine à écrire, zoom lent. Ils partent de la valeur actuelle du clip et se cumulent
+  (un fondu entrant puis un fondu sortant). D'autres se déposent en `.json` dans `%APPDATA%\Kino\presets` (format
+  dans `crates/kino-agent/presets/`).
+- **Copier/coller d'animations** (`paste_animation`, boutons « Copier l'animation » et « Coller l'animation » de
+  l'inspecteur) : les propriétés animées d'un clip sur d'autres, aux mêmes instants.
 
 ## Principe
 

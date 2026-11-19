@@ -1,0 +1,8 @@
+{
+  "label": "Zoom lent",
+  "description": "Grossit lentement de 10 % sur toute la durée du clip (photos, plans fixes).",
+  "place": "whole",
+  "keys": {
+    "scale": [{ "t": 0, "factor": 1 }, { "t": 1, "factor": 1.1 }]
+  }
+}

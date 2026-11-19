@@ -42,3 +42,6 @@
   lancer le décodeur de la position courante dès la pause (noté en 4.8).
 - Décodage par la carte (NVDEC, D3D11VA) pour lire la 4K sans proxy ; aujourd'hui 3 % des images (noté en 4.8).
 - Outil MCP `write_skill` (un agent qui note une recette apprise pendant le montage), avec confirmation d'Elix dans la fenêtre Skills avant d'écrire. Écarté pour 5.8 : les skills sont les consignes d'Elix aux agents.
+- Préréglages d'animation : nom affiché en anglais aussi (aujourd'hui le libellé du fichier, en français) ;
+  aperçu animé au survol dans la liste de l'inspecteur ; enregistrer l'animation d'un clip comme préréglage.
+- Coller une animation « en relatif » (les décalages plutôt que les valeurs), pour garder la place de chaque clip.

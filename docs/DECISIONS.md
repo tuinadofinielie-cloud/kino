@@ -949,3 +949,27 @@ Les plus récentes en bas.
   l'arbre par egui) : `kino_render::text::add_font`. Les résultats ne dépendent pas des polices de la machine.
 - **Retour arrière** : retirer `text.rs` et la dépendance ; le générateur redevient invisible, les projets restent
   lisibles (les nouvelles propriétés ne sont que des entrées de `props`).
+
+## 2026-11-18 : l'animation (6.2)
+- **Interpolations nommées dans le modèle** (`EaseIn`, `EaseOut`, `EaseInOut`, `BackOut`), pas traduites en
+  Bézier à la lecture comme prévu dans le plan : le nom reste dans le fichier, l'éditeur de courbes (6.3) pourra
+  l'afficher, et un agent qui relit le projet retrouve ce qu'il a écrit. Elles calculent avec les courbes CSS
+  connues. Un fichier qui en contient ne s'ouvre pas dans une version plus ancienne de Kino (accepté : on ne
+  promet pas la compatibilité vers l'arrière).
+- **`SetClipAnimation` (remplace toute l'animation d'une propriété)** : une commande de plus plutôt que des lots de
+  `SetClipKeyframe`, parce que remplacer demande d'abord d'effacer (un lot ne sait pas « toutes les clés ») ;
+  c'est aussi l'appel le plus simple pour un agent. Validation clé par clé, comme `SetClipKeyframe`.
+- **Préréglages = fichiers JSON** (un par préréglage, comme les effets), dans `kino-agent` (partagé par l'agent et
+  l'interface ; le cœur ne lit pas de JSON). Une clé donne sa valeur en absolu, en ajout (`offset`), en facteur
+  (`factor`) ou en part de l'image (`frame_offset`), toujours depuis la valeur du clip au début du préréglage :
+  un titre déjà placé glisse vers sa place. Les clés hors de la plage du préréglage restent : les préréglages se
+  cumulent. Dossier de l'utilisateur : `%APPDATA%\Kino\presets` ; un nom d'intégré y est refusé.
+- **Coller une animation recopie des valeurs absolues** (comme After Effects) ; `props` limite ce qu'on colle
+  (ex. l'opacité seule, pour garder la place du clip). Une propriété qui ne va pas sur le clip visé est sautée.
+- **Inspecteur** : la liste ne propose que les préréglages dont toutes les propriétés vont sur le clip (pas de
+  machine à écrire sur une vidéo). L'animation copiée est le clip entier tel qu'il était : elle survit à sa
+  suppression.
+- **Critère du jalon tenu** : `kino-agent/tests/title.rs` monte un titre et un sous-titre animés par outils MCP
+  seuls (préréglages, `set_clip_animation`, `paste_animation`, machine à écrire) et vérifie les images rendues.
+- **Retour arrière** : retirer les quatre variantes (les fichiers qui les utilisent ne s'ouvriraient plus),
+  `SetClipAnimation`, `presets.rs` et les trois outils.

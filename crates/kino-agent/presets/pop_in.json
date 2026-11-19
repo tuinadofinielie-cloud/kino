@@ -1,0 +1,10 @@
+{
+  "label": "Apparition qui rebondit",
+  "description": "Grandit depuis rien, dépasse un peu sa taille et s'y pose.",
+  "place": "start",
+  "duration": 0.6,
+  "keys": {
+    "scale": [{ "t": 0, "factor": 0, "interp": "back_out" }, { "t": 1, "factor": 1 }],
+    "opacity": [{ "t": 0, "value": 0 }, { "t": 0.3, "offset": 0 }]
+  }
+}

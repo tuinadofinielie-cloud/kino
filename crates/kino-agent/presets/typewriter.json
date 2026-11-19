@@ -1,0 +1,9 @@
+{
+  "label": "Machine à écrire",
+  "description": "Le texte s'écrit lettre à lettre (générateur de texte seulement).",
+  "place": "start",
+  "duration": 1.5,
+  "keys": {
+    "reveal": [{ "t": 0, "value": 0 }, { "t": 1, "value": 1 }]
+  }
+}

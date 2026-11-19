@@ -30,6 +30,7 @@ const COMMANDS: &[&str] = &[
     "set_clip_prop",
     "set_clip_keyframe",
     "remove_clip_keyframe",
+    "set_clip_animation",
     "set_clip_speed",
     "link_clips",
     "unlink_clips",
@@ -53,6 +54,30 @@ fn clip_props_doc() -> String {
         format!("- {} ({target}) : {}", p.name, p.description)
     });
     lines.collect::<Vec<_>>().join("\n")
+}
+
+/// Le schéma d'une interpolation (transition d'une image clé vers la suivante).
+fn interp_schema() -> Value {
+    json!({
+        "description": "Transition vers la clé suivante, linear par défaut. hold = la valeur ne bouge pas jusqu'à la \
+                        clé suivante ; smooth = départ et arrivée en douceur ; ease_in = démarre doucement ; ease_out \
+                        = arrive doucement (une entrée qui se pose) ; ease_in_out = doucement aux deux bouts ; \
+                        back_out = dépasse un peu l'arrivée puis y revient (une apparition qui rebondit) ; \
+                        {\"bezier\": [x1, y1, x2, y2]} = courbe comme cubic-bezier en CSS (x1 et x2 entre 0 et 1).",
+        "oneOf": [
+            {
+                "type": "string",
+                "enum": ["hold", "linear", "smooth", "ease_in", "ease_out", "ease_in_out", "back_out"],
+            },
+            {
+                "type": "object",
+                "properties": {
+                    "bezier": { "type": "array", "items": { "type": "number" }, "minItems": 4, "maxItems": 4 },
+                },
+                "required": ["bezier"],
+            },
+        ],
+    })
 }
 
 pub fn is_command(name: &str) -> bool {
@@ -344,22 +369,7 @@ pub fn list() -> Vec<Value> {
                 "param": { "type": "string" },
                 "time": secs("Instant relatif au début du clip"),
                 "value": value("Valeur à cet instant (nombre, point ou couleur)"),
-                "interp": {
-                    "description": "Transition vers la clé suivante, linear par défaut. hold = la valeur ne bouge \
-                                    pas jusqu'à la clé suivante ; smooth = départ et arrivée en douceur ; \
-                                    {\"bezier\": [x1, y1, x2, y2]} = courbe comme cubic-bezier en CSS \
-                                    (x1 et x2 entre 0 et 1), ex. {\"bezier\": [0.42, 0, 0.58, 1]}.",
-                    "oneOf": [
-                        { "type": "string", "enum": ["hold", "linear", "smooth"] },
-                        {
-                            "type": "object",
-                            "properties": {
-                                "bezier": { "type": "array", "items": { "type": "number" }, "minItems": 4, "maxItems": 4 },
-                            },
-                            "required": ["bezier"],
-                        },
-                    ],
-                },
+                "interp": interp_schema(),
             }),
             &["effect_id", "param", "time", "value"],
         ),
@@ -426,22 +436,36 @@ pub fn list() -> Vec<Value> {
                 "prop": prop_name.clone(),
                 "time": secs("Instant relatif au début du clip"),
                 "value": value("Valeur à cet instant"),
-                "interp": {
-                    "description": "Transition vers la clé suivante, linear par défaut : hold, linear, smooth, \
-                                    ou {\"bezier\": [x1, y1, x2, y2]} comme cubic-bezier en CSS.",
-                    "oneOf": [
-                        { "type": "string", "enum": ["hold", "linear", "smooth"] },
-                        {
-                            "type": "object",
-                            "properties": {
-                                "bezier": { "type": "array", "items": { "type": "number" }, "minItems": 4, "maxItems": 4 },
-                            },
-                            "required": ["bezier"],
-                        },
-                    ],
-                },
+                "interp": interp_schema(),
             }),
             &["clip_id", "prop", "time", "value"],
+        ),
+        tool(
+            "set_clip_animation",
+            "Remplace toute l'animation d'une propriété d'un clip par ces images clés, en un seul appel (et un \
+             seul Ctrl+Z) : le plus simple pour animer un titre. Les clés existantes de cette propriété \
+             disparaissent. Ex. un titre qui monte en apparaissant : prop position, keys [{\"time\": 0, \
+             \"value\": {\"x\": 0, \"y\": 80}, \"interp\": \"ease_out\"}, {\"time\": 0.8, \"value\": \
+             {\"x\": 0, \"y\": 0}}]. Pour des animations toutes faites, voir apply_animation_preset.",
+            json!({
+                "clip_id": id("Clip"),
+                "prop": prop_name.clone(),
+                "keys": {
+                    "type": "array",
+                    "minItems": 1,
+                    "description": "Les images clés, dans n'importe quel ordre ; `time` relatif au début du clip",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "time": secs("Instant relatif au début du clip"),
+                            "value": value("Valeur à cet instant (nombre, point ou couleur)"),
+                            "interp": interp_schema(),
+                        },
+                        "required": ["time", "value"],
+                    },
+                },
+            }),
+            &["clip_id", "prop", "keys"],
         ),
         tool(
             "remove_clip_keyframe",
@@ -592,6 +616,42 @@ pub fn list() -> Vec<Value> {
                 "shader": { "type": "string", "description": "Le code WGSL : au moins `@compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) id: vec3<u32>)`" },
             }),
             &["name", "manifest", "shader"],
+        ),
+        tool(
+            "list_animation_presets",
+            "Les animations toutes faites (fondu entrant ou sortant, glissé, montée, apparition qui rebondit, \
+             machine à écrire pour un texte, zoom lent…) : nom, description, place (start = au début du clip, \
+             end = à la fin, whole = sur tout le clip), durée par défaut et propriétés animées.",
+            json!({}),
+            &[],
+        ),
+        tool(
+            "apply_animation_preset",
+            "Pose une animation toute faite (voir list_animation_presets) sur un ou plusieurs clips, en un seul \
+             Ctrl+Z. Elle part de la valeur actuelle du clip (un titre déjà placé glisse vers sa place) et ne \
+             touche pas aux clés de ces propriétés hors de sa plage : fade_in puis fade_out se cumulent.",
+            json!({
+                "clip_ids": { "type": "array", "items": { "type": "integer" }, "description": "Les clips à animer" },
+                "preset": { "type": "string", "description": "Nom du préréglage, ex. rise_in" },
+                "duration": secs("Durée de l'animation, à la place de celle du préréglage (sauf place whole)"),
+            }),
+            &["clip_ids", "preset"],
+        ),
+        tool(
+            "paste_animation",
+            "Recopie les animations d'un clip (ses propriétés animées : position, opacité, échelle…) sur \
+             d'autres clips, aux mêmes instants depuis leur début, en un seul Ctrl+Z. Les animations de ces \
+             propriétés sur les clips visés sont remplacées ; une propriété qui ne leur va pas est sautée.",
+            json!({
+                "from_clip_id": id("Clip dont on copie l'animation"),
+                "to_clip_ids": { "type": "array", "items": { "type": "integer" }, "description": "Les clips qui la reçoivent" },
+                "props": {
+                    "type": "array",
+                    "items": { "type": "string" },
+                    "description": "Seulement ces propriétés (toutes les animées par défaut)",
+                },
+            }),
+            &["from_clip_id", "to_clip_ids"],
         ),
         tool(
             "render_frame",

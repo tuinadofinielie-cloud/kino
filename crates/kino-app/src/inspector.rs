@@ -15,6 +15,7 @@ use crate::timeline_edit as edit;
 use crate::timeline_ui::clip_name;
 use crate::viewer::timecode;
 use eframe::egui::{self, Ui};
+use kino_agent::presets::{self, Preset};
 use kino_core::{
     Clip, Color, Command, CutAlign, Fps, Id, Interp, Keyframe, Param, Point, PropSpec, Sequence, Source, Speed, Time,
     TrackKind, Value, BLEND_MODES, CLIP_PROPS,
@@ -52,6 +53,10 @@ pub struct InspectorPanel {
     seen: HashSet<Field>,
     last_selection: BTreeSet<Id>,
     revision: u64,
+    /// Les préréglages d'animation (intégrés et de l'utilisateur), lus à l'ouverture.
+    presets: Vec<Preset>,
+    /// L'animation copiée (le clip tel qu'il était), à coller sur d'autres.
+    copied: Option<Clip>,
 }
 
 impl InspectorPanel {
@@ -63,7 +68,19 @@ impl InspectorPanel {
             seen: HashSet::new(),
             last_selection: BTreeSet::new(),
             revision: 0,
+            presets: presets::load(Some(&presets::user_dir())).0,
+            copied: None,
         }
+    }
+
+    /// L'animation copiée, s'il y en a une.
+    pub fn copied(&self) -> Option<&Clip> {
+        self.copied.as_ref()
+    }
+
+    /// Les préréglages d'animation proposés.
+    pub fn presets(&self) -> &[Preset] {
+        &self.presets
     }
 
     /// Un réglage est-il en cours (geste pas encore fini) ?
@@ -123,6 +140,63 @@ impl InspectorPanel {
         let seen = &self.seen;
         self.pending.retain(|field, _| seen.contains(field));
         out
+    }
+
+    /// Préréglages d'animation, copier et coller l'animation du clip.
+    fn animation(
+        &mut self,
+        ui: &mut Ui,
+        lang: Lang,
+        sequence: &Sequence,
+        clip: &Clip,
+        kind: TrackKind,
+        out: &mut InspectorOutput,
+    ) {
+        let t = |key| i18n::text(lang, key);
+        ui.add_space(4.0);
+        ui.horizontal_wrapped(|ui| {
+            let label = ui.label(t("inspector.animation")).id;
+            if kind == TrackKind::Video {
+                let frame = (sequence.settings.width, sequence.settings.height);
+                let mut chosen = None;
+                egui::ComboBox::from_id_salt(("preset", clip.id))
+                    .selected_text(t("inspector.preset"))
+                    .show_ui(ui, |ui| {
+                        for preset in &self.presets {
+                            let props: Vec<&str> = preset.props().collect();
+                            // Un préréglage qui anime une propriété que ce clip n'a pas (le texte d'un titre) n'est pas proposé.
+                            let fits = props
+                                .iter()
+                                .all(|p| PropSpec::find(p).is_some_and(|spec| spec.applies(kind, clip.source)));
+                            if fits
+                                && ui
+                                    .selectable_label(false, &preset.label)
+                                    .on_hover_text(&preset.description)
+                                    .clicked()
+                            {
+                                chosen = Some(preset.clone());
+                            }
+                        }
+                    })
+                    .response
+                    .labelled_by(label);
+                if let Some(preset) = chosen {
+                    match presets::apply(&preset, clip, frame, None) {
+                        Ok(commands) => out.batches.push(commands),
+                        Err(e) => tracing::warn!("préréglage {} : {e}", preset.name),
+                    }
+                }
+            }
+            let animated = clip.props.values().any(|p| matches!(p, Param::Animated(_)));
+            if ui.add_enabled(animated, egui::Button::new(t("inspector.copy_animation"))).clicked() {
+                self.copied = Some(clip.clone());
+            }
+            let pasted = self.copied.as_ref().map(|from| presets::paste(from, clip, kind, None)).unwrap_or_default();
+            let can_paste = !pasted.is_empty();
+            if ui.add_enabled(can_paste, egui::Button::new(t("inspector.paste_animation"))).clicked() {
+                out.batches.push(pasted);
+            }
+        });
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -234,6 +308,8 @@ impl InspectorPanel {
                 ui.end_row();
             }
         });
+
+        self.animation(ui, lang, sequence, clip, kind, out);
 
         if kind != TrackKind::Video {
             return;

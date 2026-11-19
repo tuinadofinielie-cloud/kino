@@ -1,0 +1,10 @@
+{
+  "label": "Sort par la droite",
+  "description": "Part vers la droite de l'image en disparaissant, à la fin du clip.",
+  "place": "end",
+  "duration": 0.6,
+  "keys": {
+    "position": [{ "t": 0, "offset": { "x": 0, "y": 0 }, "interp": "ease_in" }, { "t": 1, "frame_offset": { "x": 0.6, "y": 0 } }],
+    "opacity": [{ "t": 0.6, "offset": 0 }, { "t": 1, "value": 0 }]
+  }
+}

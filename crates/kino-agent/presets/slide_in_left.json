@@ -1,0 +1,10 @@
+{
+  "label": "Glisse depuis la gauche",
+  "description": "Arrive de la gauche de l'image et se pose à sa place, en apparaissant.",
+  "place": "start",
+  "duration": 0.8,
+  "keys": {
+    "position": [{ "t": 0, "frame_offset": { "x": -0.6, "y": 0 }, "interp": "ease_out" }, { "t": 1, "offset": { "x": 0, "y": 0 } }],
+    "opacity": [{ "t": 0, "value": 0 }, { "t": 0.4, "offset": 0 }]
+  }
+}
