@@ -989,3 +989,29 @@ Les plus récentes en bas.
   instant).
 - **Retirer la dernière clé** laisse la valeur fixe (`SetClipProp`), comme le losange de l'inspecteur.
 - **Retour arrière** : retirer `curves.rs`, l'action `Curves` et ses textes ; rien dans le format.
+
+## 2026-11-19 : les masques et les caches (6.4)
+- **Format 3** : `Clip.masks`, `Value::Path`, propriété `matte`. Rien d'ancien ne change : la migration ne fait que
+  monter le numéro, et `masks` n'est écrit que s'il y en a (un fichier v2 réenregistré ne diffère que par son
+  numéro, testé). Un fichier v3 figé sera ajouté à `tests/projets/` à la fin du jalon (6.12), comme pour le v2.
+- **Un tracé est une valeur** (`Value::Path`, sommets avec poignées `in`/`out` relatives), pas une liste de
+  paramètres par sommet : il s'anime comme le reste (`SetMaskAnimation`, interpolation sommet par sommet), un agent
+  l'écrit en une fois, et le suivi (6.9) posera des clés de tracé entières. Même nombre de sommets à chaque clé
+  (refusé sinon, avec le message). `Param` reste non étiqueté : `[]` se lirait comme un tracé vide plutôt qu'une
+  animation vide ; un tracé vide est refusé et une animation vide n'est jamais écrite.
+- **Masques en coordonnées du calque** (pixels de son image avant transformation, depuis son centre) : ils suivent
+  le calque quand il bouge ou grandit, comme dans After Effects. Sur un calque d'effets, c'est l'image entière.
+- **Rendu sur la carte, un seul passage par calque** : distance signée (rectangle arrondi exact, ellipse approchée
+  à la façon d'Inigo Quilez, tracé = distance aux segments + enroulement non nul) ; le contour progressif est une
+  rampe centrée sur le bord (lissée), un bord net garde un pixel d'anticrénelage. Les courbes de Bézier sont
+  aplaties sur le processeur (24 morceaux par côté courbe). Combinaison : union, soustraction, intersection ; un
+  premier masque qui retire part du calque entier.
+- **Cache de piste = la piste juste au-dessus** (comme le « track matte » d'After Effects), qui n'est alors plus
+  dessinée ; luma = luminance Rec. 709 du cache posé sur du noir. Pas de clip au-dessus à cet instant : cache vide.
+  Le calque caché garde son mode de fusion.
+- **Pas encore de dessin des masques dans l'aperçu** : le plan de l'étape ne le demande pas ; l'inspecteur crée,
+  règle et retire, un agent donne les tracés. Noté dans `IDEES.md`.
+- **Pas de commande par image clé de masque** : `SetMaskAnimation` remplace l'animation ; l'inspecteur modifie la
+  clé sous la tête de lecture en renvoyant toute l'animation (un seul Ctrl+Z).
+- **Retour arrière** : revenir au format 2 demanderait de retirer les masques des fichiers v3 ; le code (cinq
+  commandes, `masks.rs`, deux shaders, la section de l'inspecteur) se retire sans toucher au reste.

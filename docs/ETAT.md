@@ -13,7 +13,10 @@ _Mis à jour après chaque commit._
   complet par outils MCP seuls, `kino-agent/tests/title.rs`) ; 6.3 (éditeur de courbes : `kino-app/src/curves.rs`,
   fenêtre « Courbes » (Ctrl+G), clés glissées sur la grille des images, poignées de Bézier, transition d'une clé,
   ajout d'une clé au double-clic, retrait ; une commande `SetClipAnimation` par geste ; `Interp::bezier()` donne
-  les poignées de chaque transition nommée).
+  les poignées de chaque transition nommée) ; 6.4 (masques : format 3, `Clip.masks` (rectangle, ellipse, tracé),
+  `Value::Path`, `MASK_PROPS`, cinq commandes et leurs outils MCP ; rendu `masks.rs` + `shaders/mask.wgsl`
+  (distance signée, enroulement non nul, contour progressif) ; cache de piste `matte` (`shaders/matte.wgsl`) ;
+  inspecteur : section Masques et liste Cache ; référence `masques.png`).
 - **Jalon 5** (agents dans l'application), étiquette `jalon-5`, plan dans `docs/plans/jalon-5.md`.
   Fait : 5.1 (crate `kino-agent` : le serveur MCP en bibliothèque derrière le trait `Backend`, `FileBackend` ;
   `kino-mcp` réduit à la boucle stdio ; premiers tests du protocole et du binaire) ; 5.2 (auteur et commandes de
@@ -67,8 +70,8 @@ _Mis à jour après chaque commit._
   transitions, repères, montage en décalage, copier-coller, chemins relatifs) ; 2b.1 à 2b.7 (espace de couleur,
   `kino-render`, composition, registre d'effets, quatorze effets, `list_effects` et `render_frame`, relecture,
   format 2 figé). Détails et mesures dans `DECISIONS.md`.
-- **Prochaine action** : étape 6.4 : masques (format v3 : migration v2 → v3) ; masques rectangle, ellipse et
-  tracé de Bézier sur un clip, adoucissement, inversion, animables ; dessin dans l'aperçu.
+- **Prochaine action** : étape 6.5 : flou de mouvement (propriété `motion_blur`, angle d'obturateur ; le calque
+  composé à N instants dans l'obturateur et moyenné ; seuls les calques qui bougent paient).
 - **Points ouverts** :
   - Disque C: : 174 Go libres le 2026-11-18 (presque plein le 2026-11-16). Les compilations gardent
     `CARGO_INCREMENTAL=0` ; demander avant un `cargo clean`.

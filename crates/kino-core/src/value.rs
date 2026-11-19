@@ -32,8 +32,34 @@ fn opaque() -> f64 {
     1.0
 }
 
+/// Un sommet d'un tracé de Bézier fermé : sa position, et ses deux poignées
+/// relatives à lui (`in` vers le sommet d'avant, `out` vers le suivant).
+/// Deux poignées nulles (par défaut) font un coin.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PathPoint {
+    pub x: f64,
+    pub y: f64,
+    #[serde(rename = "in", default = "origin")]
+    pub handle_in: Point,
+    #[serde(rename = "out", default = "origin")]
+    pub handle_out: Point,
+}
+
+fn origin() -> Point {
+    Point { x: 0.0, y: 0.0 }
+}
+
+impl PathPoint {
+    /// Un coin, sans poignées.
+    pub fn corner(x: f64, y: f64) -> PathPoint {
+        PathPoint { x, y, handle_in: origin(), handle_out: origin() }
+    }
+}
+
 /// La valeur d'un paramètre. En JSON : `3.5`, `true`, `"texte"`,
-/// `{"x": 1, "y": 2}` ou `{"r": 1, "g": 0.5, "b": 0, "a": 1}`.
+/// `{"x": 1, "y": 2}`, `{"r": 1, "g": 0.5, "b": 0, "a": 1}`, ou un tracé :
+/// une liste de sommets `[{"x": 0, "y": 0, "in": {"x": -10, "y": 0}, "out": {"x": 10, "y": 0}}, …]`.
 /// Un « choix dans une liste » est un texte.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(untagged, try_from = "RawValue")]
@@ -43,6 +69,7 @@ pub enum Value {
     Text(String),
     Point(Point),
     Color(Color),
+    Path(Vec<PathPoint>),
 }
 
 /// Ce qu'on accepte à la lecture. Un point ou une couleur doit être un objet
@@ -54,6 +81,7 @@ enum RawValue {
     Number(f64),
     Text(String),
     Fields(BTreeMap<String, f64>),
+    Path(Vec<PathPoint>),
 }
 
 impl TryFrom<RawValue> for Value {
@@ -64,6 +92,7 @@ impl TryFrom<RawValue> for Value {
             RawValue::Bool(b) => return Ok(Value::Bool(b)),
             RawValue::Number(n) => return Ok(Value::Number(n)),
             RawValue::Text(t) => return Ok(Value::Text(t)),
+            RawValue::Path(points) => return Ok(Value::Path(points)),
             RawValue::Fields(fields) => fields,
         };
         let names: Vec<&str> = fields.keys().map(String::as_str).collect();
@@ -89,6 +118,7 @@ impl Value {
             Value::Text(_) => "texte",
             Value::Point(_) => "point",
             Value::Color(_) => "couleur",
+            Value::Path(_) => "tracé",
         }
     }
 
@@ -101,7 +131,7 @@ impl Value {
 
     /// Seuls les types numériques s'interpolent, donc s'animent.
     pub fn can_animate(&self) -> bool {
-        matches!(self, Value::Number(_) | Value::Point(_) | Value::Color(_))
+        matches!(self, Value::Number(_) | Value::Point(_) | Value::Color(_) | Value::Path(_))
     }
 
     fn same_type(&self, other: &Value) -> bool {
@@ -115,6 +145,9 @@ impl Value {
             Value::Bool(_) | Value::Text(_) => true,
             Value::Number(n) => n.is_finite(),
             Value::Point(p) => finite(&[p.x, p.y]),
+            Value::Path(points) => {
+                points.iter().all(|p| finite(&[p.x, p.y, p.handle_in.x, p.handle_in.y, p.handle_out.x, p.handle_out.y]))
+            }
             Value::Color(c) => {
                 if !finite(&[c.r, c.g, c.b, c.a]) {
                     false
@@ -143,6 +176,21 @@ impl Value {
             (Value::Point(a), Value::Point(b)) => Value::Point(Point { x: mix(a.x, b.x), y: mix(a.y, b.y) }),
             (Value::Color(a), Value::Color(b)) => {
                 Value::Color(Color { r: mix(a.r, b.r), g: mix(a.g, b.g), b: mix(a.b, b.b), a: mix(a.a, b.a) })
+            }
+            // Sommet par sommet, poignées comprises ; deux tracés de tailles différentes ne se mélangent pas.
+            (Value::Path(a), Value::Path(b)) if a.len() == b.len() => {
+                let point = |p: Point, q: Point| Point { x: mix(p.x, q.x), y: mix(p.y, q.y) };
+                Value::Path(
+                    a.iter()
+                        .zip(b)
+                        .map(|(p, q)| PathPoint {
+                            x: mix(p.x, q.x),
+                            y: mix(p.y, q.y),
+                            handle_in: point(p.handle_in, q.handle_in),
+                            handle_out: point(p.handle_out, q.handle_out),
+                        })
+                        .collect(),
+                )
             }
             _ => self.clone(),
         }
@@ -285,7 +333,7 @@ impl Param {
     pub(crate) fn set_key(&mut self, name: &str, key: Keyframe) -> Result<(), String> {
         if !key.value.can_animate() {
             return Err(format!(
-                "un {} ne s'anime pas : seuls un nombre, un point ou une couleur acceptent des images clés",
+                "un {} ne s'anime pas : seuls un nombre, un point, une couleur ou un tracé acceptent des images clés",
                 key.value.type_name()
             ));
         }
@@ -297,6 +345,19 @@ impl Param {
                         other.value.type_name(),
                         key.value.type_name()
                     ));
+                }
+                // Un tracé s'anime sommet par sommet : toutes ses clés en ont autant.
+                if let Value::Path(points) = &key.value {
+                    let other = keys.iter().find_map(|k| match &k.value {
+                        Value::Path(p) if k.time != key.time && p.len() != points.len() => Some(p.len()),
+                        _ => None,
+                    });
+                    if let Some(n) = other {
+                        return Err(format!(
+                            "le tracé `{name}` est animé avec {n} sommets : une clé de {} sommets est refusée                              (même nombre de sommets à chaque clé)",
+                            points.len()
+                        ));
+                    }
                 }
                 keys.retain(|k| k.time != key.time);
                 let at = keys.partition_point(|k| k.time < key.time);

@@ -8,6 +8,7 @@ mod compose;
 mod effects;
 mod gpu;
 mod image;
+mod masks;
 mod mix;
 mod png_io;
 mod proxy;

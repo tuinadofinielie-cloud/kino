@@ -1,7 +1,7 @@
 //! Description des outils exposés aux agents. Un bon schéma et une bonne
 //! description comptent autant que le code : c'est tout ce que l'agent voit.
 
-use kino_core::{PropGroup, CLIP_PROPS};
+use kino_core::{PropGroup, CLIP_PROPS, MASK_PROPS};
 use serde_json::{json, Value};
 
 const COMMANDS: &[&str] = &[
@@ -31,6 +31,11 @@ const COMMANDS: &[&str] = &[
     "set_clip_keyframe",
     "remove_clip_keyframe",
     "set_clip_animation",
+    "add_mask",
+    "remove_mask",
+    "set_mask",
+    "set_mask_prop",
+    "set_mask_animation",
     "set_clip_speed",
     "link_clips",
     "unlink_clips",
@@ -39,6 +44,15 @@ const COMMANDS: &[&str] = &[
     "add_marker",
     "remove_marker",
 ];
+
+/// Une ligne par propriété de masque, tirée de la table du cœur.
+fn mask_props_doc() -> String {
+    let lines = MASK_PROPS.iter().map(|p| {
+        let shapes: Vec<_> = p.shapes.iter().map(|s| json!(s).as_str().unwrap_or("?").to_string()).collect();
+        format!("- {} ({}) : {}", p.name, shapes.join(", "), p.description)
+    });
+    lines.collect::<Vec<_>>().join("\n")
+}
 
 /// Une ligne par propriété de clip, tirée de la table du cœur.
 fn clip_props_doc() -> String {
@@ -134,6 +148,47 @@ pub fn list() -> Vec<Value> {
             ],
         })
     };
+    // Une valeur de propriété de masque : un nombre, un point ou un tracé.
+    let mask_value = |what: &str| {
+        let point = json!({
+            "type": "object",
+            "properties": { "x": { "type": "number" }, "y": { "type": "number" } },
+            "required": ["x", "y"],
+            "additionalProperties": false,
+        });
+        json!({
+            "description": format!(
+                "{what} : un nombre, un point {{\"x\": 0, \"y\": 0}} ou un tracé (au moins trois sommets) \
+                 [{{\"x\": 0, \"y\": -100, \"in\": {{\"x\": -50, \"y\": 0}}, \"out\": {{\"x\": 50, \"y\": 0}}}}, …] \
+                 (`in` et `out` : poignées relatives au sommet, absentes pour un coin)"
+            ),
+            "oneOf": [
+                { "type": "number" },
+                point.clone(),
+                {
+                    "type": "array",
+                    "minItems": 3,
+                    "items": {
+                        "type": "object",
+                        "properties": { "x": { "type": "number" }, "y": { "type": "number" }, "in": point.clone(), "out": point },
+                        "required": ["x", "y"],
+                        "additionalProperties": false,
+                    },
+                },
+            ],
+        })
+    };
+    let mask_mode = json!({
+        "type": "string",
+        "enum": ["add", "subtract", "intersect"],
+        "description": "Combinaison avec les masques d'avant : add (ajoute sa zone, défaut), subtract (la retire), \
+                        intersect (ne garde que ce qui est aussi dedans)",
+    });
+    let mask_prop_name = json!({
+        "type": "string",
+        "enum": MASK_PROPS.iter().map(|p| p.name).collect::<Vec<_>>(),
+        "description": "Nom de la propriété du masque",
+    });
     let none = json!({});
     let prop_name = json!({
         "type": "string",
@@ -466,6 +521,84 @@ pub fn list() -> Vec<Value> {
                 },
             }),
             &["clip_id", "prop", "keys"],
+        ),
+        tool(
+            "add_mask",
+            &format!(
+                "Ajoute un masque à un clip d'une piste vidéo : seule la zone du masque reste visible (bord net ou \
+                 adouci). Plusieurs masques se combinent dans l'ordre d'ajout selon leur `mode`. Coordonnées en \
+                 pixels du calque (son image avant transformation), depuis son centre, y vers le bas : le masque \
+                 suit le calque. Renvoie l'identifiant du masque. Ex. un cercle adouci au centre : shape ellipse, \
+                 props {{\"size\": {{\"x\": 400, \"y\": 400}}, \"feather\": 40}}. Propriétés :\n{}",
+                mask_props_doc()
+            ),
+            json!({
+                "clip_id": id("Clip"),
+                "shape": { "type": "string", "enum": ["rectangle", "ellipse", "path"], "description": "Forme" },
+                "mode": mask_mode.clone(),
+                "inverted": { "type": "boolean", "description": "Garder l'extérieur au lieu de l'intérieur ; faux par défaut" },
+                "props": {
+                    "type": "object",
+                    "description": "Valeurs de départ, par nom de propriété (les absentes ont leur valeur par défaut)",
+                    "additionalProperties": mask_value("Valeur"),
+                },
+            }),
+            &["clip_id", "shape"],
+        ),
+        tool(
+            "remove_mask",
+            "Retire un masque d'un clip.",
+            json!({ "clip_id": id("Clip"), "mask_id": id("Masque") }),
+            &["clip_id", "mask_id"],
+        ),
+        tool(
+            "set_mask",
+            "Change le mode de combinaison d'un masque ou son inversion (donner l'un, l'autre ou les deux).",
+            json!({
+                "clip_id": id("Clip"),
+                "mask_id": id("Masque"),
+                "mode": mask_mode.clone(),
+                "inverted": { "type": "boolean", "description": "Garder l'extérieur au lieu de l'intérieur" },
+            }),
+            &["clip_id", "mask_id"],
+        ),
+        tool(
+            "set_mask_prop",
+            "Fixe une propriété d'un masque (voir add_mask pour la liste) ; retire son animation.",
+            json!({
+                "clip_id": id("Clip"),
+                "mask_id": id("Masque"),
+                "name": mask_prop_name.clone(),
+                "value": mask_value("Valeur"),
+            }),
+            &["clip_id", "mask_id", "name", "value"],
+        ),
+        tool(
+            "set_mask_animation",
+            "Remplace toute l'animation d'une propriété d'un masque par ces images clés, en un seul appel. Un \
+             tracé (`path`) s'anime sommet par sommet : chaque clé doit avoir le même nombre de sommets. Ex. un \
+             cercle qui s'ouvre : prop size, keys [{\"time\": 0, \"value\": {\"x\": 0, \"y\": 0}, \
+             \"interp\": \"ease_out\"}, {\"time\": 1, \"value\": {\"x\": 1200, \"y\": 1200}}].",
+            json!({
+                "clip_id": id("Clip"),
+                "mask_id": id("Masque"),
+                "prop": mask_prop_name.clone(),
+                "keys": {
+                    "type": "array",
+                    "minItems": 1,
+                    "description": "Les images clés ; `time` relatif au début du clip",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "time": secs("Instant relatif au début du clip"),
+                            "value": mask_value("Valeur à cet instant"),
+                            "interp": interp_schema(),
+                        },
+                        "required": ["time", "value"],
+                    },
+                },
+            }),
+            &["clip_id", "mask_id", "prop", "keys"],
         ),
         tool(
             "remove_clip_keyframe",

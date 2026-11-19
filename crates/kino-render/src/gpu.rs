@@ -33,6 +33,10 @@ pub struct Gpu {
     pub(crate) download: Pass,
     pub(crate) display: Pass,
     pub(crate) composite: Pass,
+    /// Les masques d'un calque (`masks.rs`).
+    pub(crate) mask: Pass,
+    /// Le cache de piste (calque de la piste au-dessus).
+    pub(crate) matte: Pass,
     /// Lecture filtrée (bilinéaire), bords prolongés.
     pub(crate) sampler: wgpu::Sampler,
     /// Branchements communs aux shaders d'effets.
@@ -73,6 +77,8 @@ impl Gpu {
         let download = Pass::new(&device, "download", include_str!("shaders/download.wgsl"));
         let composite = Pass::new(&device, "composite", include_str!("shaders/composite.wgsl"));
         let display = Pass::new(&device, "display", include_str!("shaders/display.wgsl"));
+        let mask = Pass::new(&device, "mask", include_str!("shaders/mask.wgsl"));
+        let matte = Pass::new(&device, "matte", include_str!("shaders/matte.wgsl"));
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("bilinéaire"),
             mag_filter: wgpu::FilterMode::Linear,
@@ -95,6 +101,8 @@ impl Gpu {
             download,
             display,
             composite,
+            mask,
+            matte,
             sampler,
             effect_layout,
             effect_pipeline_layout,

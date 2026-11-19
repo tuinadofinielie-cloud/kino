@@ -1,5 +1,5 @@
 use crate::model::*;
-use crate::props::{check_prop, PropSpec};
+use crate::props::{check_mask_prop, check_prop, PropSpec};
 use crate::time::{Fps, Time};
 use crate::value::{Interp, Keyframe, Param, Value};
 use serde::{Deserialize, Serialize};
@@ -248,6 +248,47 @@ pub enum Command {
         prop: String,
         keys: Vec<Keyframe>,
     },
+    /// Ajoute un masque à un clip d'une piste vidéo ; renvoie son identifiant.
+    /// `props` : valeurs de départ (voir `MASK_PROPS`), en pixels du calque
+    /// depuis son centre.
+    AddMask {
+        clip_id: Id,
+        shape: MaskShape,
+        #[serde(default)]
+        mode: MaskMode,
+        #[serde(default)]
+        inverted: bool,
+        #[serde(default)]
+        props: BTreeMap<String, Value>,
+    },
+    RemoveMask {
+        clip_id: Id,
+        mask_id: Id,
+    },
+    /// Change le mode de combinaison ou l'inversion d'un masque (ce qui est donné).
+    SetMask {
+        clip_id: Id,
+        mask_id: Id,
+        #[serde(default)]
+        mode: Option<MaskMode>,
+        #[serde(default)]
+        inverted: Option<bool>,
+    },
+    /// Fixe une propriété d'un masque ; retire son animation.
+    SetMaskProp {
+        clip_id: Id,
+        mask_id: Id,
+        name: String,
+        value: Value,
+    },
+    /// Remplace toute l'animation d'une propriété d'un masque (au moins une
+    /// image clé ; `time` relatif au début du clip).
+    SetMaskAnimation {
+        clip_id: Id,
+        mask_id: Id,
+        prop: String,
+        keys: Vec<Keyframe>,
+    },
     /// Lie des clips d'une même séquence (ex. l'image et le son d'une prise) :
     /// déplacer, rogner, couper, supprimer ou changer la vitesse de l'un agit
     /// sur tous. Un clip déjà lié fait entrer tout son groupe.
@@ -326,6 +367,11 @@ impl Command {
             Command::SetClipKeyframe { .. } => "set_clip_keyframe",
             Command::RemoveClipKeyframe { .. } => "remove_clip_keyframe",
             Command::SetClipAnimation { .. } => "set_clip_animation",
+            Command::AddMask { .. } => "add_mask",
+            Command::RemoveMask { .. } => "remove_mask",
+            Command::SetMask { .. } => "set_mask",
+            Command::SetMaskProp { .. } => "set_mask_prop",
+            Command::SetMaskAnimation { .. } => "set_mask_animation",
             Command::LinkClips { .. } => "link_clips",
             Command::UnlinkClips { .. } => "unlink_clips",
             Command::AddTransition { .. } => "add_transition",
@@ -520,6 +566,20 @@ impl Project {
             }
         }
         err(format!("effet {id} introuvable"))
+    }
+
+    /// Le masque `mask_id` du clip `clip_id`, la durée du clip et la cadence.
+    fn mask_mut(&mut self, clip_id: Id, mask_id: Id) -> Res<(&mut Mask, Time, Fps)> {
+        let (pos, ci) = self.locate_clip(clip_id)?;
+        let fps = self.fps(pos);
+        let clip = &mut self.track_mut(pos).clips[ci];
+        let duration = clip.duration;
+        let mask = clip
+            .masks
+            .iter_mut()
+            .find(|m| m.id == mask_id)
+            .ok_or_else(|| EditError(format!("masque {mask_id} introuvable sur le clip {clip_id}")))?;
+        Ok((mask, duration, fps))
     }
 
     fn check_free(&self, pos: Pos, start: Time, duration: Time, ignore: Option<Id>) -> Res<()> {
@@ -1168,6 +1228,7 @@ impl Project {
                         speed: Speed::NORMAL,
                         link: None,
                         markers: Vec::new(),
+                        masks: Vec::new(),
                     },
                 );
                 let Some(audio) = audio_track_id else { return Ok(vec![id]) };
@@ -1619,6 +1680,66 @@ impl Project {
                 Ok(vec![])
             }
 
+            Command::AddMask { clip_id, shape, mode, inverted, props } => {
+                let (pos, ci) = self.locate_clip(*clip_id)?;
+                if self.track(pos).kind != TrackKind::Video {
+                    return err("un masque va sur un clip d'une piste vidéo");
+                }
+                for (name, value) in props {
+                    check_mask_prop(name, *shape, value).map_err(EditError)?;
+                }
+                let id = self.alloc();
+                let props = props.iter().map(|(k, v)| (k.clone(), Param::Static(v.clone()))).collect();
+                let mask = Mask { id, shape: *shape, mode: *mode, inverted: *inverted, props };
+                self.track_mut(pos).clips[ci].masks.push(mask);
+                Ok(vec![id])
+            }
+
+            Command::RemoveMask { clip_id, mask_id } => {
+                self.mask_mut(*clip_id, *mask_id)?;
+                let (pos, ci) = self.locate_clip(*clip_id)?;
+                self.track_mut(pos).clips[ci].masks.retain(|m| m.id != *mask_id);
+                Ok(vec![])
+            }
+
+            Command::SetMask { clip_id, mask_id, mode, inverted } => {
+                if mode.is_none() && inverted.is_none() {
+                    return err("rien à changer : donner `mode` ou `inverted`");
+                }
+                let (mask, _, _) = self.mask_mut(*clip_id, *mask_id)?;
+                if let Some(mode) = mode {
+                    mask.mode = *mode;
+                }
+                if let Some(inverted) = inverted {
+                    mask.inverted = *inverted;
+                }
+                Ok(vec![])
+            }
+
+            Command::SetMaskProp { clip_id, mask_id, name, value } => {
+                let (mask, _, _) = self.mask_mut(*clip_id, *mask_id)?;
+                check_mask_prop(name, mask.shape, value).map_err(EditError)?;
+                mask.props.insert(name.clone(), Param::Static(value.clone()));
+                Ok(vec![])
+            }
+
+            Command::SetMaskAnimation { clip_id, mask_id, prop, keys } => {
+                if keys.is_empty() {
+                    return err("au moins une image clé (pour une valeur fixe : set_mask_prop)");
+                }
+                let (mask, duration, fps) = self.mask_mut(*clip_id, *mask_id)?;
+                let mut param = Param::Animated(Vec::new());
+                for key in keys {
+                    key.interp.check().map_err(EditError)?;
+                    check_mask_prop(prop, mask.shape, &key.value).map_err(EditError)?;
+                    let time = fps.snap(key.time);
+                    check_key_time(time, duration)?;
+                    param.set_key(prop, Keyframe { time, ..key.clone() }).map_err(EditError)?;
+                }
+                mask.props.insert(prop.clone(), param);
+                Ok(vec![])
+            }
+
             Command::RemoveClipKeyframe { clip_id, prop, time } => {
                 let (pos, ci) = self.locate_clip(*clip_id)?;
                 let fps = self.fps(pos);
@@ -1673,7 +1794,8 @@ fn remove_key(params: &mut BTreeMap<String, Param>, what: &str, name: &str, time
 /// d'autant) : ils restent accrochés au contenu.
 fn shift_keyframes(clip: &mut Clip, by: Time) {
     let effect_params = clip.effects.iter_mut().flat_map(|e| e.params.values_mut());
-    for param in effect_params.chain(clip.props.values_mut()) {
+    let mask_props = clip.masks.iter_mut().flat_map(|m| m.props.values_mut());
+    for param in effect_params.chain(clip.props.values_mut()).chain(mask_props) {
         if let Param::Animated(keys) = param {
             for key in keys {
                 key.time = key.time - by;

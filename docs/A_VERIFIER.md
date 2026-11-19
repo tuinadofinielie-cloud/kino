@@ -173,3 +173,13 @@ c'est un vrai agent avec une vraie demande :
    Resolve ? Dire si le sens des poignées paraît naturel.
 5. Double-cliquer sur le fond : une clé apparaît sur la courbe, sans saut. « Retirer la clé » l'enlève.
 6. Ctrl+Z après chaque geste : un seul Ctrl+Z défait le geste entier.
+
+## Les masques et les caches (jalon 6, étape 6.4)
+1. Poser une vidéo, choisir « Ajouter un masque… → Ellipse » dans l'inspecteur. Seul un ovale reste visible.
+2. Monter le « Contour progressif » à 60 : le bord devient doux, sans marches ni bande visible.
+3. Cocher « Inversé », puis essayer « Soustraire » avec un second masque rectangle : le résultat est-il celui
+   attendu d'un logiciel de montage ?
+4. Déplacer et agrandir le clip (Position, Échelle) : le masque suit l'image.
+5. Demander à un agent : « Mets un masque en forme d'étoile sur le premier clip, avec un bord adouci de 20 px. »
+6. Cache : mettre un titre sur V2 au-dessus d'une vidéo sur V1, choisir « Cache : Alpha (piste au-dessus) » sur la
+   vidéo. La vidéo n'apparaît plus qu'à travers les lettres ; le titre lui-même n'est plus dessiné.

@@ -283,3 +283,47 @@ fn a_preset_is_applied_then_the_animation_copied_and_pasted() {
     until(&mut harness, "collage annulé", |app| app.snapshot().project.clip(b).unwrap().props.is_empty());
     assert_eq!(keys(&harness, a, "opacity"), faded);
 }
+
+#[test]
+fn masks_are_added_set_and_removed_from_the_inspector() {
+    let (project, a, _, _) = project();
+    let mut harness = harness(project);
+    select(&mut harness, &[a]);
+    let masks = |h: &Harness<'_, KinoApp>| clip(h, a).masks;
+
+    let before = revision(&harness);
+    click_label(&mut harness, "Ajouter un masque…");
+    click_label(&mut harness, "Ellipse");
+    until(&mut harness, "masque ajouté", |app| app.snapshot().revision > before);
+    let added = masks(&harness);
+    assert_eq!(added.len(), 1);
+    assert_eq!(added[0].shape, MaskShape::Ellipse);
+    // Une boîte de la moitié de l'image : visible tout de suite.
+    assert_eq!(added[0].prop("size", Time::ZERO), Some(Value::Point(Point { x: 960.0, y: 540.0 })));
+
+    let before = revision(&harness);
+    harness.get_by_role_and_label(Role::CheckBox, "Inversé").click();
+    settle(&mut harness);
+    until(&mut harness, "masque inversé", |app| app.snapshot().revision > before);
+    assert!(masks(&harness)[0].inverted);
+
+    let before = revision(&harness);
+    harness.get_by_role_and_label(Role::ComboBox, "Mode").click();
+    settle(&mut harness);
+    click_label(&mut harness, "Soustraire");
+    until(&mut harness, "mode changé", |app| app.snapshot().revision > before);
+    assert_eq!(masks(&harness)[0].mode, MaskMode::Subtract);
+
+    // Le cache se choisit dans la liste des propriétés.
+    assert!(harness.query_by_label("Cache").is_some());
+
+    let before = revision(&harness);
+    click_label(&mut harness, "Retirer");
+    until(&mut harness, "masque retiré", |app| app.snapshot().revision > before);
+    assert!(masks(&harness).is_empty());
+    // Un Ctrl+Z le ramène tel qu'il était.
+    harness.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Z);
+    until(&mut harness, "retrait annulé", |app| !app.snapshot().project.clip(a).unwrap().masks.is_empty());
+    let back = &masks(&harness)[0];
+    assert!(back.inverted && back.mode == MaskMode::Subtract);
+}

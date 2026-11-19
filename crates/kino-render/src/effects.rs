@@ -224,6 +224,8 @@ impl EffectSpec {
                 (Value::Text(t), _) => {
                     vec![(p.options.iter().position(|o| o == t).unwrap_or(0) as u32).to_le_bytes()]
                 }
+                // Aucun paramètre d'effet n'est un tracé (refusé par `check` plus haut) : les zéros restent.
+                (Value::Path(_), _) => Vec::new(),
             };
             for (i, w) in words.iter().enumerate() {
                 let at = offset as usize + i * 4;

@@ -45,3 +45,7 @@
 - Préréglages d'animation : nom affiché en anglais aussi (aujourd'hui le libellé du fichier, en français) ;
   aperçu animé au survol dans la liste de l'inspecteur ; enregistrer l'animation d'un clip comme préréglage.
 - Coller une animation « en relatif » (les décalages plutôt que les valeurs), pour garder la place de chaque clip.
+- Masques dans l'aperçu : dessiner un tracé au clic, déplacer sommets et poignées, voir le contour par-dessus
+  l'image ; ajouter des images clés de masque depuis l'inspecteur (losange) et dans l'éditeur de courbes.
+- Cache de piste pris sur une piste choisie (pas seulement celle du dessus), comme les dernières versions d'After
+  Effects.

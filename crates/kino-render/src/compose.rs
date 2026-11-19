@@ -6,6 +6,7 @@
 use crate::effects::{self, EffectKind, EffectRegistry};
 use crate::gpu::{view, Gpu, RenderError, Res};
 use crate::image::Image;
+use crate::masks;
 use crate::text;
 use kino_core::{
     Clip, Generator, Id, Media, MediaKind, Project, Sequence, Source, Time, TrackKind, Value, BLEND_MODES,
@@ -130,7 +131,21 @@ impl Ctx<'_> {
     fn sequence(&mut self, seq: &Sequence, t: Time, size: (u32, u32)) -> Res<Image> {
         let mut canvas = Image::new(self.gpu, size.0, size.1)?;
         let mut spare = Image::new(self.gpu, size.0, size.1)?;
-        for track in seq.tracks.iter().filter(|t| t.kind == TrackKind::Video && !t.muted) {
+        let tracks: Vec<_> = seq.tracks.iter().filter(|t| t.kind == TrackKind::Video && !t.muted).collect();
+        let active = |i: usize| tracks.get(i).and_then(|tr| tr.clips.iter().find(|c| c.start <= t && t < c.end()));
+        let mut used_as_matte = false;
+        for (i, track) in tracks.iter().enumerate() {
+            // Le calque d'en dessous s'en est servi comme cache : il ne se dessine pas lui-même.
+            if std::mem::take(&mut used_as_matte) {
+                continue;
+            }
+            if let Some(clip) = active(i).filter(|c| matte_mode(c, t).is_some()) {
+                used_as_matte = true;
+                if self.draw_matted(seq, clip, active(i + 1), t, size, &canvas, &spare)? {
+                    std::mem::swap(&mut canvas, &mut spare);
+                }
+                continue;
+            }
             let clip_by_id = |id: Id| track.clips.iter().find(|c| c.id == id);
             let transition = track.transitions.iter().find_map(|tr| {
                 let (left, right) = (clip_by_id(tr.left)?, clip_by_id(tr.right)?);
@@ -181,6 +196,46 @@ impl Ctx<'_> {
         Ok(canvas)
     }
 
+    /// Pose `clip`, gardé là où le calque `matte` (piste au-dessus) le permet,
+    /// sur `base` dans `dst`. Faux s'il n'y a rien à poser.
+    #[allow(clippy::too_many_arguments)]
+    fn draw_matted(
+        &mut self,
+        seq: &Sequence,
+        clip: &Clip,
+        matte: Option<&Clip>,
+        t: Time,
+        size: (u32, u32),
+        base: &Image,
+        dst: &Image,
+    ) -> Res<bool> {
+        let blank = Image::new(self.gpu, size.0, size.1)?;
+        let layer = Image::new(self.gpu, size.0, size.1)?;
+        if !self.draw(seq, clip, t, size, &blank, &layer, false)? {
+            return Ok(false);
+        }
+        // Pas de cache à cet instant : un cache vide (rien de visible, tout pour un cache inversé).
+        let cache = Image::new(self.gpu, size.0, size.1)?;
+        let cache = match matte {
+            Some(m) if self.draw(seq, m, t, size, &blank, &cache, false)? => cache,
+            _ => blank,
+        };
+        let mode = matte_mode(clip, t).unwrap_or_default();
+        let kept = masks::matte(self.gpu, &layer, &cache, &mode)?;
+        let plain = Layer { blend: blend_index(clip, t - clip.start), ..Layer::plain(size) };
+        composite(self.gpu, base, Some(&kept), None, dst, &plain);
+        Ok(true)
+    }
+
+    /// Une couleur unie devenue image de la taille de la sortie (pour les
+    /// effets et les masques, qui travaillent sur une image).
+    fn solid_picture(&self, color: [f32; 4], size: (u32, u32), full: (f64, f64)) -> Res<Content> {
+        let image = Image::new(self.gpu, size.0, size.1)?;
+        let blank = Image::new(self.gpu, size.0, size.1)?;
+        composite(self.gpu, &blank, None, Some(color), &image, &Layer::plain(size));
+        Ok(Content::Picture(image, full.0, full.1))
+    }
+
     /// Pose `clip` sur `base` dans `dst`. Faux s'il n'y a rien à poser (dst
     /// n'est alors pas écrit). `blend` : sinon, mélange normal.
     #[allow(clippy::too_many_arguments)]
@@ -204,16 +259,26 @@ impl Ctx<'_> {
         // Les effets d'un clip s'appliquent à son image, avant la transformation.
         if !clip.effects.is_empty() && !matches!(content, Content::Overlay(_)) {
             if let Content::Solid(color) = content {
-                let image = Image::new(self.gpu, size.0, size.1)?;
-                let blank = Image::new(self.gpu, size.0, size.1)?;
-                composite(self.gpu, &blank, None, Some(color), &image, &Layer::plain(size));
-                content = Content::Picture(image, full.0, full.1);
+                content = self.solid_picture(color, size, full)?;
             }
             if let Content::Picture(image, w, h) = content {
                 let scale = image.width as f64 / w;
                 let image = self.apply_effects(clip, local, &image, scale)?.unwrap_or(image);
                 content = Content::Picture(image, w, h);
             }
+        }
+        // Les masques découpent l'image du calque, avant sa transformation : ils le suivent.
+        if !clip.masks.is_empty() {
+            if let Content::Solid(color) = content {
+                content = self.solid_picture(color, size, full)?;
+            }
+            content = match content {
+                Content::Picture(image, w, h) => {
+                    Content::Picture(masks::apply(self.gpu, &image, clip, local, (w, h))?, w, h)
+                }
+                Content::Overlay(image) => Content::Overlay(masks::apply(self.gpu, &image, clip, local, full)?),
+                solid => solid,
+            };
         }
         let (lw, lh) = match &content {
             Content::Picture(_, w, h) => (*w, *h),
@@ -227,10 +292,7 @@ impl Ctx<'_> {
             },
         };
         let opacity = number(clip.prop("opacity", local), 1.0).clamp(0.0, 1.0) as f32;
-        let mode = match clip.prop("blend_mode", local) {
-            Some(Value::Text(name)) if blend => BLEND_MODES.iter().position(|m| *m == name).unwrap_or(0) as u32,
-            _ => 0,
-        };
+        let mode = if blend { blend_index(clip, local) } else { 0 };
         let layer = Layer { to_uv, opacity, blend: mode };
         match &content {
             Content::Picture(image, _, _) | Content::Overlay(image) => {
@@ -373,6 +435,22 @@ fn source_time(clip: &Clip, local: Time) -> Time {
     }
 }
 
+/// Le rang du mode de fusion du clip dans `BLEND_MODES` (0 : normal).
+fn blend_index(clip: &Clip, local: Time) -> u32 {
+    match clip.prop("blend_mode", local) {
+        Some(Value::Text(name)) => BLEND_MODES.iter().position(|m| *m == name).unwrap_or(0) as u32,
+        _ => 0,
+    }
+}
+
+/// Le cache demandé par le clip à l'instant `t` de la séquence, s'il en a un.
+fn matte_mode(clip: &Clip, t: Time) -> Option<String> {
+    match clip.prop("matte", t - clip.start) {
+        Some(Value::Text(name)) if name != "none" => Some(name),
+        _ => None,
+    }
+}
+
 fn number(value: Option<Value>, default: f64) -> f64 {
     value.and_then(|v| v.as_number()).unwrap_or(default)
 }
@@ -427,7 +505,7 @@ pub(crate) fn srgb_to_linear(c: f64) -> f64 {
     }
 }
 
-fn uniform(gpu: &Gpu, values: &[[u32; 4]]) -> wgpu::Buffer {
+pub(crate) fn uniform(gpu: &Gpu, values: &[[u32; 4]]) -> wgpu::Buffer {
     let bytes: Vec<u8> = values.iter().flatten().flat_map(|v| v.to_le_bytes()).collect();
     gpu.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
         label: None,

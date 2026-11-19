@@ -17,8 +17,8 @@ use crate::viewer::timecode;
 use eframe::egui::{self, Ui};
 use kino_agent::presets::{self, Preset};
 use kino_core::{
-    Clip, Color, Command, CutAlign, Fps, Id, Interp, Keyframe, Param, Point, PropSpec, Sequence, Source, Speed, Time,
-    TrackKind, Value, BLEND_MODES, CLIP_PROPS,
+    Clip, Color, Command, CutAlign, Fps, Id, Interp, Keyframe, Mask, MaskMode, MaskShape, Param, Point, PropSpec,
+    Sequence, Source, Speed, Time, TrackKind, Value, BLEND_MODES, CLIP_PROPS, MASK_PROPS,
 };
 use kino_render::{EffectKind, EffectParam, Effects, ParamKind};
 use kino_session::Snapshot;
@@ -32,6 +32,8 @@ pub enum Field {
     Prop(Id, &'static str),
     Param(Id, String),
     Speed(Id),
+    /// Une propriété d'un masque : (clip, masque, nom).
+    MaskProp(Id, Id, &'static str),
     /// Durée d'une transition, en images.
     TransitionFrames(Id),
 }
@@ -419,9 +421,119 @@ impl InspectorPanel {
             }
         });
 
+        self.masks(ui, lang, sequence, clip, key_time, out);
+
         ui.add_space(8.0);
         ui.label(egui::RichText::new(t("inspector.transition")).strong());
         self.transition(ui, lang, sequence, ti, clip, out);
+    }
+
+    /// Les masques du clip : forme, mode, inversion, réglages ; en ajouter, en retirer.
+    /// Une propriété animée se règle à la clé de la tête de lecture (toute
+    /// l'animation est renvoyée d'un coup, un seul Ctrl+Z).
+    fn masks(
+        &mut self,
+        ui: &mut Ui,
+        lang: Lang,
+        sequence: &Sequence,
+        clip: &Clip,
+        key_time: Time,
+        out: &mut InspectorOutput,
+    ) {
+        let t = |key| i18n::text(lang, key);
+        ui.add_space(8.0);
+        ui.label(egui::RichText::new(t("inspector.masks")).strong());
+        for (n, mask) in clip.masks.iter().enumerate() {
+            ui.horizontal(|ui| {
+                ui.label(format!("{} {} · {}", t("inspector.mask"), n + 1, t(shape_key(mask.shape))));
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui.small_button(t("inspector.remove")).on_hover_text(t("inspector.remove_mask")).clicked() {
+                        out.batches.push(vec![Command::RemoveMask { clip_id: clip.id, mask_id: mask.id }]);
+                    }
+                });
+            });
+            egui::Grid::new(("mask", clip.id, mask.id)).num_columns(2).spacing([8.0, 6.0]).show(ui, |ui| {
+                let label = ui.label(t("mask.mode")).id;
+                let mut mode = mask.mode;
+                egui::ComboBox::from_id_salt(("mask-mode", clip.id, mask.id))
+                    .selected_text(t(mode_key(mode)))
+                    .show_ui(ui, |ui| {
+                        for m in [MaskMode::Add, MaskMode::Subtract, MaskMode::Intersect] {
+                            ui.selectable_value(&mut mode, m, t(mode_key(m)));
+                        }
+                    })
+                    .response
+                    .labelled_by(label);
+                if mode != mask.mode {
+                    out.batches.push(vec![Command::SetMask {
+                        clip_id: clip.id,
+                        mask_id: mask.id,
+                        mode: Some(mode),
+                        inverted: None,
+                    }]);
+                }
+                ui.end_row();
+                let label = ui.label(t("mask.inverted")).id;
+                let mut inverted = mask.inverted;
+                if ui.checkbox(&mut inverted, "").labelled_by(label).changed() {
+                    out.batches.push(vec![Command::SetMask {
+                        clip_id: clip.id,
+                        mask_id: mask.id,
+                        mode: None,
+                        inverted: Some(inverted),
+                    }]);
+                }
+                ui.end_row();
+                for spec in MASK_PROPS.iter().filter(|p| p.applies(mask.shape)) {
+                    let label = ui.label(t(mask_prop_key(spec.name)));
+                    label.clone().on_hover_text(spec.description);
+                    let current = mask.prop(spec.name, key_time).unwrap_or_else(|| spec.default_value());
+                    if let Value::Path(points) = &current {
+                        // Un tracé se dessine (ou se donne par un agent) : ici, on dit seulement sa taille.
+                        ui.label(egui::RichText::new(format!("{} {}", points.len(), t("mask.points"))).weak());
+                        ui.end_row();
+                        continue;
+                    }
+                    let step = if spec.range().is_some_and(|(lo, hi)| hi - lo <= 1.0) { 0.01 } else { 1.0 };
+                    let field = Field::MaskProp(clip.id, mask.id, spec.name);
+                    let edited = self.field(ui, field, current, |ui, v| {
+                        value_widget(
+                            ui,
+                            v,
+                            spec.range(),
+                            step,
+                            &[],
+                            egui::IdSalt::new(("mask-prop", mask.id, spec.name)),
+                            label.id,
+                        )
+                    });
+                    if let Some(value) = edited {
+                        out.batches.push(vec![mask_edit(clip.id, mask, spec.name, key_time, value)]);
+                    }
+                    ui.end_row();
+                }
+            });
+            ui.add_space(4.0);
+        }
+        ui.menu_button(t("inspector.add_mask"), |ui| {
+            for shape in [MaskShape::Rectangle, MaskShape::Ellipse, MaskShape::Path] {
+                if ui.button(t(shape_key(shape))).clicked() {
+                    // Une boîte de la moitié de l'image, au centre : visible tout de suite.
+                    let (w, h) = (sequence.settings.width as f64, sequence.settings.height as f64);
+                    let props = match shape {
+                        MaskShape::Path => Default::default(),
+                        _ => [("size".to_string(), Value::Point(Point { x: w / 2.0, y: h / 2.0 }))].into(),
+                    };
+                    out.batches.push(vec![Command::AddMask {
+                        clip_id: clip.id,
+                        shape,
+                        mode: MaskMode::Add,
+                        inverted: false,
+                        props,
+                    }]);
+                }
+            }
+        });
     }
 
     /// La transition vers le clip suivant, s'il touche celui-ci.
@@ -619,6 +731,7 @@ fn value_widget(
             })
             .inner
         }
+        Value::Path(points) => Edit::of(&ui.label(format!("{} ×", points.len())).labelled_by(label)),
         Value::Color(Color { r, g, b, a }) => {
             let to_u8 = |c: f64| (c.clamp(0.0, 1.0) * 255.0).round() as u8;
             let mut rgba = [to_u8(*r), to_u8(*g), to_u8(*b), to_u8(*a)];
@@ -768,13 +881,67 @@ pub fn prop_key(name: &str) -> &'static str {
         "reveal" => "prop.reveal",
         "outline_width" => "prop.outline_width",
         "outline_color" => "prop.outline_color",
+        "matte" => "prop.matte",
         _ => "prop.unknown",
     }
 }
 
-/// Clé du texte d'un choix de propriété (mode de fusion, style ou alignement d'un texte).
+/// La commande qui donne `value` à la propriété `name` d'un masque : une
+/// valeur fixe, ou (propriété animée) la clé à `time` changée ou ajoutée.
+fn mask_edit(clip_id: Id, mask: &Mask, name: &str, time: Time, value: Value) -> Command {
+    match mask.props.get(name) {
+        Some(Param::Animated(keys)) if !keys.is_empty() => {
+            let mut keys = keys.clone();
+            let interp = interp_at(&keys, time);
+            keys.retain(|k| k.time != time);
+            let at = keys.partition_point(|k| k.time < time);
+            keys.insert(at, Keyframe { time, value, interp });
+            Command::SetMaskAnimation { clip_id, mask_id: mask.id, prop: name.into(), keys }
+        }
+        _ => Command::SetMaskProp { clip_id, mask_id: mask.id, name: name.into(), value },
+    }
+}
+
+/// Clé du texte d'une forme de masque.
+pub fn shape_key(shape: MaskShape) -> &'static str {
+    match shape {
+        MaskShape::Rectangle => "mask.rectangle",
+        MaskShape::Ellipse => "mask.ellipse",
+        MaskShape::Path => "mask.path",
+    }
+}
+
+/// Clé du texte d'un mode de combinaison de masques.
+pub fn mode_key(mode: MaskMode) -> &'static str {
+    match mode {
+        MaskMode::Add => "mask.add",
+        MaskMode::Subtract => "mask.subtract",
+        MaskMode::Intersect => "mask.intersect",
+    }
+}
+
+/// Clé du texte d'une propriété de masque (les noms viennent de `MASK_PROPS`).
+pub fn mask_prop_key(name: &str) -> &'static str {
+    match name {
+        "center" => "mask.center",
+        "size" => "mask.size",
+        "roundness" => "mask.roundness",
+        "path" => "mask.path_prop",
+        "feather" => "mask.feather",
+        "expansion" => "mask.expansion",
+        "opacity" => "mask.opacity",
+        _ => "prop.unknown",
+    }
+}
+
+/// Clé du texte d'un choix de propriété (mode de fusion, style ou alignement d'un texte, cache).
 pub fn choice_key(choice: &str) -> &'static str {
     match choice {
+        "none" => "matte.none",
+        "alpha" => "matte.alpha",
+        "alpha_inverted" => "matte.alpha_inverted",
+        "luma" => "matte.luma",
+        "luma_inverted" => "matte.luma_inverted",
         "italic" => "text.italic",
         "left" => "text.left",
         "center" => "text.center",

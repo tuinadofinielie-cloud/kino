@@ -14,7 +14,9 @@ use std::fmt;
 /// - 1 : v0.1 (pas de champ `format_version`), un seul jeu de pistes.
 /// - 2 : plusieurs séquences ; la source d'un clip est `source` (média, séquence ou
 ///   générateur) au lieu de `media_id`.
-pub const FORMAT_VERSION: u32 = 2;
+/// - 3 : masques des clips (`masks`), tracés (`Value::Path`), propriété `matte`.
+///   Rien ne change dans ce qui existait : la migration ne fait que monter le numéro.
+pub const FORMAT_VERSION: u32 = 3;
 
 #[derive(Debug)]
 pub struct LoadError(pub String);
@@ -43,6 +45,9 @@ impl Project {
         }
         if version < 2 {
             doc = v1_to_v2(doc)?;
+        }
+        if version < 3 {
+            doc["format_version"] = json!(3);
         }
         clip_sources(&mut doc);
         let project: Project = serde_json::from_value(doc).map_err(|e| LoadError(format!("projet illisible : {e}")))?;

@@ -85,6 +85,12 @@ Ce que le modèle sait déjà faire :
   dans `crates/kino-agent/presets/`).
 - **Copier/coller d'animations** (`paste_animation`, boutons « Copier l'animation » et « Coller l'animation » de
   l'inspecteur) : les propriétés animées d'un clip sur d'autres, aux mêmes instants.
+- **Masques** (`add_mask`, `remove_mask`, `set_mask`, `set_mask_prop`, `set_mask_animation`, section « Masques »
+  de l'inspecteur) : rectangle (coins arrondis), ellipse ou tracé de Bézier fermé sur un clip vidéo ; contour
+  progressif, expansion, opacité, inversion ; plusieurs masques s'ajoutent, se soustraient ou se croisent ; tout
+  s'anime, un tracé sommet par sommet. Les masques suivent le calque quand il bouge.
+- **Caches de piste** (propriété `matte`, « Cache » dans l'inspecteur) : alpha, luma, ou inversés ; le calque de la
+  piste juste au-dessus sert de cache et n'est plus dessiné.
 - **Éditeur de courbes** (Affichage → Courbes…, Ctrl+G) : l'animation d'une propriété du clip choisi en courbe ;
   on glisse une clé dans le temps et en valeur, on tire les poignées de Bézier, on choisit la transition, on ajoute
   une clé d'un double-clic et on en retire une. Chaque geste s'annule d'un seul Ctrl+Z ; un agent fait la même

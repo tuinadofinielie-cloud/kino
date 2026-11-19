@@ -256,6 +256,52 @@ pub struct Clip {
     pub link: Option<Id>,
     #[serde(default)]
     pub markers: Vec<Marker>,
+    /// Masques, dans l'ordre où ils se combinent (format 3).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub masks: Vec<Mask>,
+}
+
+/// La forme d'un masque.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MaskShape {
+    /// Rectangle (`center`, `size`, coins arrondis `roundness`).
+    Rectangle,
+    /// Ellipse inscrite dans `size`, autour de `center`.
+    Ellipse,
+    /// Tracé de Bézier fermé (`path`).
+    Path,
+}
+
+/// Comment un masque se combine avec ceux d'avant.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MaskMode {
+    /// Ajoute sa zone (union).
+    #[default]
+    Add,
+    /// Retire sa zone.
+    Subtract,
+    /// Ne garde que ce qui est aussi dans sa zone.
+    Intersect,
+}
+
+/// Une zone du calque qui reste visible. Les coordonnées sont en pixels du
+/// calque (son image avant transformation), depuis son centre, y vers le bas :
+/// le masque suit le calque quand il bouge.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Mask {
+    /// Unique dans le clip.
+    pub id: Id,
+    pub shape: MaskShape,
+    #[serde(default)]
+    pub mode: MaskMode,
+    /// Garde l'extérieur au lieu de l'intérieur.
+    #[serde(default)]
+    pub inverted: bool,
+    /// Propriétés changées (voir `MASK_PROPS`) ; les absentes ont leur valeur par défaut.
+    #[serde(default)]
+    pub props: BTreeMap<String, Param>,
 }
 
 impl Clip {

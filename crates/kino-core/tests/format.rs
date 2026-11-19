@@ -101,7 +101,10 @@ fn load_reports_bad_file_as_io_error() {
 fn v2_project_from_milestone_2_is_frozen() {
     let text = old_project("v2-jalon2.kino");
     let p = Project::from_json(&text).unwrap();
-    assert_eq!(p.to_json(), text, "réenregistrer un fichier au format 2 ne doit rien changer");
+    // Seul le numéro de format change en réenregistrant (le format 3 n'a fait qu'ajouter).
+    let resaved = text.replace("\"format_version\": 2", "\"format_version\": 3");
+    assert_ne!(resaved, text);
+    assert_eq!(p.to_json(), resaved, "réenregistrer un fichier au format 2 ne doit rien changer d'autre");
 
     let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/projets");
     let ed = Editor::load(&dir.join("v2-jalon2.kino")).unwrap();

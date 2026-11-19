@@ -17,6 +17,6 @@ pub use command::{Command, EditError};
 pub use editor::{Editor, History, Step, UNDO_LIMIT, USER};
 pub use format::{LoadError, FORMAT_VERSION};
 pub use model::*;
-pub use props::{PropGroup, PropSpec, BLEND_MODES, CLIP_PROPS};
+pub use props::{MaskPropSpec, PropGroup, PropSpec, BLEND_MODES, CLIP_PROPS, MASK_PROPS, MATTES};
 pub use time::{Fps, Time, TICKS_PER_SECOND};
-pub use value::{Color, Interp, Keyframe, Param, Point, Value};
+pub use value::{Color, Interp, Keyframe, Param, PathPoint, Point, Value};

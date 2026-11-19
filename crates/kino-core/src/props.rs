@@ -6,9 +6,13 @@
 //! type, leur valeur par défaut, leurs bornes et à quels clips elles vont.
 //! Un clip ne stocke que celles qu'on a changées.
 
-use crate::model::{Clip, Generator, Source, TrackKind};
+use crate::model::{Clip, Generator, Mask, MaskShape, Source, TrackKind};
 use crate::time::Time;
-use crate::value::{Color, Point, Value};
+use crate::value::{Color, PathPoint, Point, Value};
+
+/// Les caches acceptés par `matte` : le calque de la piste juste au-dessus
+/// sert de cache (et n'est plus dessiné lui-même).
+pub const MATTES: &[&str] = &["none", "alpha", "alpha_inverted", "luma", "luma_inverted"];
 
 /// Les modes de fusion acceptés par `blend_mode`.
 pub const BLEND_MODES: &[&str] = &["normal", "add", "multiply", "screen", "overlay", "darken", "lighten", "difference"];
@@ -30,6 +34,24 @@ enum Default {
     Point(f64, f64),
     Color(f64, f64, f64, f64),
     Text(&'static str),
+    /// Un carré de 200 px autour du centre.
+    Square,
+}
+
+impl Default {
+    fn value(self) -> Value {
+        match self {
+            Default::Number(n) => Value::Number(n),
+            Default::Point(x, y) => Value::Point(Point { x, y }),
+            Default::Color(r, g, b, a) => Value::Color(Color { r, g, b, a }),
+            Default::Text(t) => Value::Text(t.into()),
+            Default::Square => Value::Path(
+                [(-100.0, -100.0), (100.0, -100.0), (100.0, 100.0), (-100.0, 100.0)]
+                    .map(|(x, y)| PathPoint::corner(x, y))
+                    .to_vec(),
+            ),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -38,6 +60,32 @@ enum Rule {
     Between(f64, f64),
     Positive,
     OneOf(&'static [&'static str]),
+    /// Un tracé d'au moins trois sommets.
+    Path,
+}
+
+impl Rule {
+    /// La valeur a-t-elle le bon type (celui de `default`) et respecte-t-elle la règle ?
+    fn check(self, name: &str, default: Default, value: &Value) -> Result<(), String> {
+        let expected = default.value();
+        if value.type_name() != expected.type_name() {
+            return Err(format!("`{name}` attend un {}, pas un {}", expected.type_name(), value.type_name()));
+        }
+        value.check()?;
+        match (self, value) {
+            (Rule::Between(lo, hi), Value::Number(n)) if !(lo..=hi).contains(n) => {
+                Err(format!("`{name}` doit être entre {lo} et {hi}"))
+            }
+            (Rule::Positive, Value::Number(n)) if *n <= 0.0 => Err(format!("`{name}` doit être positif")),
+            (Rule::OneOf(list), Value::Text(t)) if !list.contains(&t.as_str()) => {
+                Err(format!("`{name}` : « {t} » inconnu, choisir parmi {}", list.join(", ")))
+            }
+            (Rule::Path, Value::Path(points)) if points.len() < 3 => {
+                Err(format!("`{name}` : un tracé a au moins trois sommets ({} donnés)", points.len()))
+            }
+            _ => Ok(()),
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -96,6 +144,15 @@ pub static CLIP_PROPS: &[PropSpec] = &[
                       darken, lighten, difference ; défaut normal ; ne s'anime pas",
         default: Default::Text("normal"),
         rule: Rule::OneOf(BLEND_MODES),
+    },
+    PropSpec {
+        name: "matte",
+        group: PropGroup::Visual,
+        description: "texte, cache pris sur le calque de la piste vidéo juste au-dessus (qui n'est alors plus \
+                      dessiné) : none, alpha (visible où le cache est opaque), alpha_inverted, luma (visible où \
+                      le cache est clair), luma_inverted ; défaut none ; ne s'anime pas",
+        default: Default::Text("none"),
+        rule: Rule::OneOf(MATTES),
     },
     PropSpec {
         name: "volume",
@@ -234,12 +291,7 @@ impl PropSpec {
     }
 
     pub fn default_value(&self) -> Value {
-        match self.default {
-            Default::Number(n) => Value::Number(n),
-            Default::Point(x, y) => Value::Point(Point { x, y }),
-            Default::Color(r, g, b, a) => Value::Color(Color { r, g, b, a }),
-            Default::Text(t) => Value::Text(t.into()),
-        }
+        self.default.value()
     }
 
     /// La propriété va-t-elle à un clip de cette source posé sur ce type de piste ?
@@ -252,20 +304,120 @@ impl PropSpec {
     }
 
     fn check(&self, value: &Value) -> Result<(), String> {
-        let expected = self.default_value();
-        if value.type_name() != expected.type_name() {
-            return Err(format!("`{}` attend un {}, pas un {}", self.name, expected.type_name(), value.type_name()));
+        self.rule.check(self.name, self.default, value)
+    }
+}
+
+/// Une propriété de masque : comme `PropSpec`, pour les formes données.
+#[derive(Debug)]
+pub struct MaskPropSpec {
+    pub name: &'static str,
+    /// Les formes qui l'ont.
+    pub shapes: &'static [MaskShape],
+    pub description: &'static str,
+    default: Default,
+    rule: Rule,
+}
+
+const ALL_SHAPES: &[MaskShape] = &[MaskShape::Rectangle, MaskShape::Ellipse, MaskShape::Path];
+const BOXES: &[MaskShape] = &[MaskShape::Rectangle, MaskShape::Ellipse];
+
+/// Les propriétés d'un masque. Toutes s'animent ; les longueurs sont en pixels du calque.
+pub static MASK_PROPS: &[MaskPropSpec] = &[
+    MaskPropSpec {
+        name: "center",
+        shapes: BOXES,
+        description: "point, centre du rectangle ou de l'ellipse depuis le centre du calque ; défaut {x: 0, y: 0}",
+        default: Default::Point(0.0, 0.0),
+        rule: Rule::Any,
+    },
+    MaskPropSpec {
+        name: "size",
+        shapes: BOXES,
+        description: "point, largeur (x) et hauteur (y) du rectangle ou de l'ellipse ; défaut {x: 400, y: 300}",
+        default: Default::Point(400.0, 300.0),
+        rule: Rule::Any,
+    },
+    MaskPropSpec {
+        name: "roundness",
+        shapes: &[MaskShape::Rectangle],
+        description: "nombre, rayon des coins arrondis du rectangle ; défaut 0",
+        default: Default::Number(0.0),
+        rule: Rule::Between(0.0, 100_000.0),
+    },
+    MaskPropSpec {
+        name: "path",
+        shapes: &[MaskShape::Path],
+        description: "tracé fermé, au moins trois sommets [{x, y, in: {x, y}, out: {x, y}}, …] ; `in` et `out` \
+                      sont les poignées de Bézier, relatives au sommet (absentes : un coin) ; animé, chaque clé a \
+                      le même nombre de sommets ; défaut un carré de 200",
+        default: Default::Square,
+        rule: Rule::Path,
+    },
+    MaskPropSpec {
+        name: "feather",
+        shapes: ALL_SHAPES,
+        description: "nombre, largeur du bord adouci (contour progressif), à cheval sur le bord ; 0 = net ; défaut 0",
+        default: Default::Number(0.0),
+        rule: Rule::Between(0.0, 10_000.0),
+    },
+    MaskPropSpec {
+        name: "expansion",
+        shapes: ALL_SHAPES,
+        description: "nombre, agrandit (positif) ou rétrécit (négatif) la zone d'autant de pixels ; défaut 0",
+        default: Default::Number(0.0),
+        rule: Rule::Between(-10_000.0, 10_000.0),
+    },
+    MaskPropSpec {
+        name: "opacity",
+        shapes: ALL_SHAPES,
+        description: "nombre de 0 à 1, force du masque ; défaut 1",
+        default: Default::Number(1.0),
+        rule: Rule::Between(0.0, 1.0),
+    },
+];
+
+impl MaskPropSpec {
+    pub fn find(name: &str) -> Option<&'static MaskPropSpec> {
+        MASK_PROPS.iter().find(|p| p.name == name)
+    }
+
+    pub fn default_value(&self) -> Value {
+        self.default.value()
+    }
+
+    pub fn range(&self) -> Option<(f64, f64)> {
+        match self.rule {
+            Rule::Between(lo, hi) => Some((lo, hi)),
+            _ => None,
         }
-        value.check()?;
-        match (self.rule, value) {
-            (Rule::Between(lo, hi), Value::Number(n)) if !(lo..=hi).contains(n) => {
-                Err(format!("`{}` doit être entre {lo} et {hi}", self.name))
-            }
-            (Rule::Positive, Value::Number(n)) if *n <= 0.0 => Err(format!("`{}` doit être positif", self.name)),
-            (Rule::OneOf(list), Value::Text(t)) if !list.contains(&t.as_str()) => {
-                Err(format!("`{}` : « {t} » inconnu, choisir parmi {}", self.name, list.join(", ")))
-            }
-            _ => Ok(()),
+    }
+
+    pub fn applies(&self, shape: MaskShape) -> bool {
+        self.shapes.contains(&shape)
+    }
+}
+
+/// Vérifie qu'une valeur convient à la propriété `name` d'un masque de cette forme.
+pub(crate) fn check_mask_prop(name: &str, shape: MaskShape, value: &Value) -> Result<(), String> {
+    let usable = || {
+        let names: Vec<_> = MASK_PROPS.iter().filter(|p| p.applies(shape)).map(|p| p.name).collect();
+        names.join(", ")
+    };
+    match MaskPropSpec::find(name) {
+        Some(spec) if spec.applies(shape) => spec.rule.check(name, spec.default, value),
+        Some(_) => Err(format!("la propriété `{name}` ne va pas sur ce masque ; pour cette forme : {}", usable())),
+        None => Err(format!("propriété de masque `{name}` inconnue ; pour cette forme : {}", usable())),
+    }
+}
+
+impl Mask {
+    /// Valeur d'une propriété à l'instant `t` (relatif au début du clip),
+    /// stockée ou par défaut ; `None` si le nom est inconnu.
+    pub fn prop(&self, name: &str, t: Time) -> Option<Value> {
+        match self.props.get(name) {
+            Some(param) => Some(param.sample(t)),
+            None => MaskPropSpec::find(name).map(MaskPropSpec::default_value),
         }
     }
 }
