@@ -41,6 +41,7 @@ fn param(p: &EffectParam) -> Value {
         ParamKind::Color => "color",
         ParamKind::Bool => "bool",
         ParamKind::Choice => "choice",
+        ParamKind::Lut => "lut",
     };
     let mut v = json!({ "name": p.name, "type": kind, "default": p.default, "description": p.description });
     let map = v.as_object_mut().expect("objet");

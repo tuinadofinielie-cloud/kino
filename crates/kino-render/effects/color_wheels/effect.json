@@ -1,0 +1,49 @@
+{
+  "kind": "effect",
+  "label": "Roues de couleur",
+  "description": "Étalonnage lift / gamma / gain : règle à part les ombres, les tons moyens et les hautes lumières, en luminosité et en teinte. Se règle à l'œil (valeurs sRGB).",
+  "params": [
+    {
+      "name": "lift",
+      "type": "number",
+      "default": 0,
+      "min": -1,
+      "max": 1,
+      "description": "ombres : + éclaircit les noirs, − les enfonce ; les blancs ne bougent pas ; défaut 0"
+    },
+    {
+      "name": "lift_color",
+      "type": "point",
+      "default": { "x": 0, "y": 0 },
+      "description": "teinte des ombres, point de la roue (rayon 1 au plus) : x vers le bleu (−x le jaune), y vers le rouge (−y le cyan) ; défaut 0, 0"
+    },
+    {
+      "name": "gamma",
+      "type": "number",
+      "default": 1,
+      "min": 0.2,
+      "max": 5,
+      "description": "tons moyens : plus de 1 éclaircit, moins de 1 assombrit ; noirs et blancs fixes ; défaut 1"
+    },
+    {
+      "name": "gamma_color",
+      "type": "point",
+      "default": { "x": 0, "y": 0 },
+      "description": "teinte des tons moyens, comme lift_color ; défaut 0, 0"
+    },
+    {
+      "name": "gain",
+      "type": "number",
+      "default": 1,
+      "min": 0,
+      "max": 4,
+      "description": "hautes lumières : multiplie l'image, les noirs restent noirs ; défaut 1"
+    },
+    {
+      "name": "gain_color",
+      "type": "point",
+      "default": { "x": 0, "y": 0 },
+      "description": "teinte des hautes lumières, comme lift_color ; défaut 0, 0"
+    }
+  ]
+}

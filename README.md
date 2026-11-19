@@ -94,6 +94,11 @@ Ce que le modèle sait déjà faire :
 - **Flou de mouvement** (propriété `motion_blur`, « Flou de mouvement » dans l'inspecteur) : angle d'obturateur
   de 0 à 720° (180 = le flou d'une caméra) ; le mouvement du calque (position, échelle, rotation) laisse une
   traînée. Un calque immobile ne coûte rien de plus.
+- **Étalonnage** : effet « Roues de couleur » (`color_wheels` : lift, gamma, gain, chacun avec sa teinte) et effet
+  « Table de couleurs (LUT) » (`lut` : un fichier `.cube` 3D, choisi dans l'inspecteur ou donné par un agent, avec
+  sa force). Les effets écrits par un agent peuvent aussi déclarer un paramètre de type `lut`.
+- **Oscilloscopes** (Affichage → Oscilloscopes…, Ctrl+Maj+G) : forme d'onde (luma) et vecteurscope de l'image de la
+  visionneuse, calculés sur la carte, avec les repères 0–100 % et les cibles des couleurs à 75 %.
 - **Éditeur de courbes** (Affichage → Courbes…, Ctrl+G) : l'animation d'une propriété du clip choisi en courbe ;
   on glisse une clé dans le temps et en valeur, on tire les poignées de Bézier, on choisit la transition, on ajoute
   une clé d'un double-clic et on en retire une. Chaque geste s'annule d'un seul Ctrl+Z ; un agent fait la même

@@ -1028,3 +1028,29 @@ Les plus récentes en bas.
   de 32 px, des poses se voient sur une traînée très longue : accepté pour le budget (mesuré en 6.12).
 - **Retour arrière** : retirer la propriété, `blur_poses` et `accumulate.wgsl` ; rien dans le format au-delà
   d'une propriété ignorée si on revenait en arrière.
+
+## 2026-11-19 : l'étalonnage et les oscilloscopes (6.6)
+- **Deux effets ordinaires** (`color_wheels`, `lut`), un dossier chacun : la règle « un effet = un fichier » tient,
+  et un agent les pose avec `add_effect` comme les autres. Pas de nouvelle commande ni de format de fichier.
+- **Roues en valeurs sRGB** (gain, puis lift, puis gamma, par composante) : c'est ainsi qu'on règle à l'œil, comme
+  dans Resolve. La teinte d'une roue est un point (Cb, Cr de la BT.709, de luma nulle) : elle colore sans éclaircir.
+  Pas de widget de roue dédié pour l'instant : deux nombres x/y, comme tout point (noté dans `IDEES.md`).
+- **Nouveau type de paramètre `lut`** plutôt qu'un « fichier » générique : la seule ressource extérieure utile
+  aujourd'hui est une table 3D ; le préambule déclare une texture 3D (`binding 6`, un texel noir sans fichier) et
+  `lut_lookup`. Un seul par effet, pas dans une transition. La valeur est un chemin complet (texte) ; un fichier
+  absent ou mal formé est signalé dans les avertissements du rendu et l'image passe telle quelle.
+- **Interpolation trilinéaire écrite à la main** (`lut_lookup`, huit lectures) : le filtrage 3D de la carte n'a
+  qu'environ 8 bits de précision sur les poids, mesuré : 0,01 d'écart sur une table inverse ; à la main, l'écart
+  tombe sous la tolérance des 16 bits flottants.
+- **Lecture `.cube` maison** (`lut.rs`, 3D, domaine 0..1, de 2 à 128 points), et conversion en 16 bits flottants
+  maison (pas de dépendance ajoutée). Les tables 1D et les autres domaines sont refusés avec un message clair.
+  Cache par chemin et date de modification : un fichier modifié est relu.
+- **Oscilloscopes sur la carte**, sur l'image d'affichage de la visionneuse (sRGB, sur noir) : un passage compte
+  les pixels (compteurs atomiques, 2 × 256 × 256 cases), un second dessine (luminosité logarithmique). Les repères
+  sont dessinés par egui. Calculés seulement fenêtre ouverte, une fois par nouvelle image (lecture comprise).
+  Forme d'onde en luma seule (pas de parade RVB) ; vecteurscope à l'échelle 0,9 pour que les couleurs pures restent
+  dans le cadre ; chaque case grossie à 3 × 3 pour qu'une couleur unie se voie.
+- **Pas d'outil MCP pour les oscilloscopes** : ce n'est pas une fonction d'édition ; un agent mesure déjà l'image
+  par `render_frame`. Une mesure chiffrée (niveaux, dominante) pour les agents est notée dans `IDEES.md`.
+- **Retour arrière** : retirer les deux dossiers d'effets, `ParamKind::Lut` et le `binding 6`, `scopes.rs` et ses
+  shaders, `scopes_ui.rs` ; rien dans le format des projets.

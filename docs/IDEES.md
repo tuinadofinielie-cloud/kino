@@ -49,3 +49,7 @@
   l'image ; ajouter des images clés de masque depuis l'inspecteur (losange) et dans l'éditeur de courbes.
 - Cache de piste pris sur une piste choisie (pas seulement celle du dessus), comme les dernières versions d'After
   Effects.
+- Widget de roue de couleur dans l'inspecteur (disque et point qu'on tire) pour les paramètres `*_color` des
+  roues ; parade RVB et histogramme dans la fenêtre des oscilloscopes.
+- Outil MCP de mesure de l'image (niveaux min / max, luma moyenne, dominante de couleur) pour qu'un agent étalonne
+  sans regarder ; chemins de LUT relatifs au projet.

@@ -52,6 +52,8 @@ pub struct ViewerPanel {
     texture: Option<Texture>,
     /// L'image affichée (gardée tant qu'egui l'utilise).
     shown: Option<Shown>,
+    /// Numéro de l'image affichée : change à chaque nouvelle image.
+    serial: u64,
     failure: Option<String>,
 }
 
@@ -86,6 +88,7 @@ impl ViewerPanel {
             preview: Preview::default(),
             texture: None,
             shown: None,
+            serial: 0,
             failure: None,
         }
     }
@@ -93,6 +96,11 @@ impl ViewerPanel {
     /// L'image affichée, s'il y en a une.
     pub fn shown(&self) -> Option<&Shown> {
         self.shown.as_ref()
+    }
+
+    /// Numéro de l'image affichée (pour ne recalculer ce qui en dépend qu'à chaque nouvelle image).
+    pub fn serial(&self) -> u64 {
+        self.serial
     }
 
     /// Attend l'image demandée (tests).
@@ -334,6 +342,7 @@ impl ViewerPanel {
             (None, None) => {}
         }
         self.shown = Some(shown);
+        self.serial += 1;
     }
 
     /// Avance (ou recule) la tête de lecture de `frames` images.

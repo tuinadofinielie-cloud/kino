@@ -36,7 +36,7 @@ autres se chargent normalement. Des exemples complets, bons et mauvais, sont dan
 | `passes` | Nombre de passages du shader, de 1 (défaut) à 8 ; chacun relit le résultat du précédent (`info.pass_index` dit lequel). Ex. : flou horizontal puis vertical |
 | `label` | Nom affiché, obligatoire |
 | `description` | Pour l'inspecteur et les agents |
-| `params[].type` | `number`, `point`, `color`, `bool`, `choice` |
+| `params[].type` | `number`, `point`, `color`, `bool`, `choice`, `lut` (chemin d'un fichier `.cube`, défaut `""` ; un seul par effet, pas dans une transition) |
 | `params[].default` | Obligatoire, du bon type, dans les bornes |
 | `min`, `max` | Bornes d'un nombre ; une valeur hors bornes est remplacée par le défaut au rendu, avec un avertissement |
 | `options` | Valeurs permises d'un choix |
@@ -54,7 +54,8 @@ d'un préambule (constante `PRELUDE` de `crates/kino-render/src/effects.rs`) qui
 | `src` | L'image d'entrée ; pour une transition, le clip qui s'en va |
 | `next` | Transition : le clip qui arrive (pour un effet : la même image que `src`) |
 | `dst` | L'image à écrire, de la même taille |
-| `params` | Les paramètres du manifeste, sous leur nom : `f32`, `vec2<f32>`, `vec4<f32>` (couleur en lumière linéaire, prémultipliée), `u32` (booléen : 0 ou 1 ; choix : rang dans `options`) |
+| `params` | Les paramètres du manifeste, sous leur nom : `f32`, `vec2<f32>`, `vec4<f32>` (couleur en lumière linéaire, prémultipliée), `u32` (booléen : 0 ou 1 ; choix : rang dans `options` ; table : 1 si un fichier est chargé) |
+| `lut`, `lut_lookup(rgb)` | La table 3D du paramètre `lut` (texture_3d ; un texel noir sans fichier) ; `lut_lookup` y cherche une couleur sRGB de 0 à 1, interpolée entre ses huit voisins |
 | `smp` | Lecture filtrée bilinéaire, bords prolongés |
 | `info.size` | Taille de l'image en pixels |
 | `info.time` | Secondes depuis le début du clip (ou de la transition) |

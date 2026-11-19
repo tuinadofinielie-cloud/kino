@@ -71,6 +71,13 @@ fn apply(source: &Frame, kind: Option<&str>, params: &[(&str, f64)]) -> (Vec<[f3
 
 /// Comme `apply`, avec des valeurs de tout type.
 fn apply_values(source: &Frame, kind: Option<&str>, params: &[(&str, Value)]) -> (Vec<[f32; 4]>, Frame) {
+    let (values, image, warnings) = apply_warned(source, kind, params);
+    assert!(warnings.is_empty(), "{warnings:?}");
+    (values, image)
+}
+
+/// Comme `apply_values`, en rendant aussi les avertissements du rendu.
+fn apply_warned(source: &Frame, kind: Option<&str>, params: &[(&str, Value)]) -> (Vec<[f32; 4]>, Frame, Vec<String>) {
     let mut ed = Editor::new(Project::new("effets"));
     let main = ed.project().main().id;
     let (w, h) = (source.width, source.height);
@@ -106,8 +113,7 @@ fn apply_values(source: &Frame, kind: Option<&str>, params: &[(&str, Value)]) ->
     }
     let out =
         render_sequence(gpu(), ed.project(), registry(), main, Time::ZERO, 1.0, &mut Card(source.clone())).unwrap();
-    assert!(out.warnings.is_empty(), "{:?}", out.warnings);
-    (out.image.read_linear(gpu()).unwrap(), out.image.download(gpu()).unwrap())
+    (out.image.read_linear(gpu()).unwrap(), out.image.download(gpu()).unwrap(), out.warnings)
 }
 
 fn original() -> Vec<[f32; 4]> {
@@ -394,4 +400,101 @@ fn mirror() {
     reference("mirror", &image);
     let (values, _) = apply_values(&card(), Some("mirror"), &[("keep", Value::Text("bottom".into()))]);
     assert_close_all(&values, |x, y| orig(&o, x as i32, if y >= H / 2 { y } else { H - 1 - y } as i32));
+}
+
+fn srgb(v: f32) -> f32 {
+    let v = v.max(0.0);
+    if v <= 0.0031308 {
+        v * 12.92
+    } else {
+        1.055 * v.powf(1.0 / 2.4) - 0.055
+    }
+}
+
+fn linear(v: f32) -> f32 {
+    let v = v.max(0.0);
+    if v <= 0.04045 {
+        v / 12.92
+    } else {
+        ((v + 0.055) / 1.055).powf(2.4)
+    }
+}
+
+fn pt(x: f64, y: f64) -> Value {
+    Value::Point(Point { x, y })
+}
+
+#[test]
+fn color_wheels() {
+    // Réglages neutres : l'image ne change pas.
+    let (values, _) = apply(&card(), Some("color_wheels"), &[]);
+    assert_map(&values, |c| c);
+    // Gain : les valeurs sRGB sont multipliées.
+    let (values, _) = apply(&card(), Some("color_wheels"), &[("gain", 1.5)]);
+    let f = |v: f32| linear(srgb(v) * 1.5);
+    assert_map(&values, |c| [f(c[0]), f(c[1]), f(c[2]), c[3]]);
+    // Lift : les noirs montent, les blancs restent.
+    let (values, _) = apply(&card(), Some("color_wheels"), &[("lift", 0.2)]);
+    let f = |v: f32| linear(0.2 + srgb(v) * 0.8);
+    assert_map(&values, |c| [f(c[0]), f(c[1]), f(c[2]), c[3]]);
+    // Gamma : les tons moyens bougent, pas les extrêmes.
+    let (values, _) = apply(&card(), Some("color_wheels"), &[("gamma", 2.0)]);
+    let f = |v: f32| linear(srgb(v).powf(0.5));
+    assert_map(&values, |c| [f(c[0]), f(c[1]), f(c[2]), c[3]]);
+    // Teinte des hautes lumières vers le rouge (Cr) : le gris uni (y = 46) rougit, le vert baisse.
+    let gray = at(&original(), 10, 46);
+    let (values, image) = apply_values(&card(), Some("color_wheels"), &[("gain_color", pt(0.0, 0.5))]);
+    let warm = at(&values, 10, 46);
+    assert!(warm[0] > gray[0] * 1.3 && warm[1] < gray[1] * 0.95, "{warm:?} pour {gray:?}");
+    // Un point hors du disque compte comme sur son bord.
+    let (far, _) = apply_values(&card(), Some("color_wheels"), &[("lift_color", pt(0.0, 3.0))]);
+    let (edge, _) = apply_values(&card(), Some("color_wheels"), &[("lift_color", pt(0.0, 1.0))]);
+    assert_eq!(far, edge);
+    reference("color_wheels", &image);
+}
+
+/// Écrit une table `.cube` de `size`³ couleurs, `f` donnant la couleur de
+/// chaque point (r, g, b de 0 à 1), dans un dossier temporaire du test.
+fn cube_file(name: &str, size: usize, f: impl Fn(f32, f32, f32) -> [f32; 3]) -> String {
+    let dir = std::env::temp_dir().join(format!("kino-lut-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut text = format!("TITLE \"{name}\"\nLUT_3D_SIZE {size}\n");
+    let k = |i: usize| i as f32 / (size - 1) as f32;
+    for b in 0..size {
+        for g in 0..size {
+            for r in 0..size {
+                let c = f(k(r), k(g), k(b));
+                text.push_str(&format!("{} {} {}\n", c[0], c[1], c[2]));
+            }
+        }
+    }
+    let path = dir.join(format!("{name}.cube"));
+    std::fs::write(&path, text).unwrap();
+    path.to_string_lossy().into_owned()
+}
+
+#[test]
+fn lut() {
+    let text = |s: &str| Value::Text(s.into());
+    // Sans fichier : rien ne change.
+    let (values, _) = apply_values(&card(), Some("lut"), &[]);
+    assert_map(&values, |c| c);
+    // Table identité (17 points) : rien ne change, à l'interpolation près.
+    let identity = cube_file("identite", 17, |r, g, b| [r, g, b]);
+    let (values, _) = apply_values(&card(), Some("lut"), &[("file", text(&identity))]);
+    assert_map(&values, |c| c);
+    // Table inverse (2 points, linéaire en sRGB : exacte par interpolation).
+    let inverse = cube_file("inverse", 2, |r, g, b| [1.0 - r, 1.0 - g, 1.0 - b]);
+    let (values, image) = apply_values(&card(), Some("lut"), &[("file", text(&inverse))]);
+    let f = |v: f32| linear(1.0 - srgb(v).min(1.0));
+    assert_map(&values, |c| [f(c[0]), f(c[1]), f(c[2]), c[3]]);
+    reference("lut", &image);
+    // À moitié : le mélange des deux.
+    let (values, _) = apply_values(&card(), Some("lut"), &[("file", text(&inverse)), ("amount", Value::Number(0.5))]);
+    let half = |v: f32| (v + f(v)) / 2.0;
+    assert_map(&values, |c| [half(c[0]), half(c[1]), half(c[2]), c[3]]);
+    // Fichier absent : signalé, et l'image passe telle quelle.
+    let (values, _, warnings) = apply_warned(&card(), Some("lut"), &[("file", text("C:/nulle-part/absent.cube"))]);
+    assert_map(&values, |c| c);
+    assert!(warnings.iter().any(|w| w.contains("absent.cube") && w.contains("illisible")), "{warnings:?}");
 }

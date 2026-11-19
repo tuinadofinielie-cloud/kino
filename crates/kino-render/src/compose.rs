@@ -3,9 +3,10 @@
 //! non, mélangé à ce qui est dessous ; les transitions sur les coupes ; les
 //! séquences imbriquées rendues à leur tour.
 
-use crate::effects::{self, EffectKind, EffectRegistry};
+use crate::effects::{self, EffectKind, EffectRegistry, ParamKind};
 use crate::gpu::{view, Gpu, RenderError, Res};
 use crate::image::Image;
+use crate::lut;
 use crate::masks;
 use crate::text;
 use kino_core::{
@@ -184,7 +185,7 @@ impl Ctx<'_> {
                 problems.into_iter().for_each(|p| self.warn(p));
                 let mixed = Image::new(self.gpu, size.0, size.1)?;
                 let elapsed = (t - from).as_secs();
-                effects::run(self.gpu, spec, &params, &sides[0], Some(&sides[1]), &mixed, elapsed, progress, k)?;
+                effects::run(self.gpu, spec, &params, &sides[0], Some(&sides[1]), None, &mixed, elapsed, progress, k)?;
                 composite(self.gpu, &canvas, Some(&mixed), None, &spare, &Layer::plain(size));
                 true
             } else if let Some(clip) = track.clips.iter().find(|c| c.start <= t && t < c.end()) {
@@ -431,12 +432,32 @@ impl Ctx<'_> {
                     continue;
                 }
             };
+            // La table de couleurs du paramètre `lut`, chargée (une fois) depuis son fichier.
+            let mut table = None;
+            let mut failed = None;
+            if let Some(p) = spec.params.iter().find(|p| p.kind == ParamKind::Lut) {
+                if let Some(Value::Text(path)) = effects::sample(&effect.params, &p.name, local) {
+                    if !path.is_empty() {
+                        match lut::load(self.gpu, std::path::Path::new(&path)) {
+                            Ok(view) => table = Some(view),
+                            Err(e) => {
+                                self.warn(format!("clip {} : effet « {} », {e} ; table ignorée", clip.id, spec.name));
+                                failed = Some(p.name.as_str());
+                            }
+                        }
+                    }
+                }
+            }
+            let value = |n: &str| match failed {
+                Some(name) if name == n => Some(Value::Text(String::new())),
+                _ => effects::sample(&effect.params, n, local),
+            };
             let mut problems = Vec::new();
-            let params = spec.pack(|n| effects::sample(&effect.params, n, local), scale, &mut problems);
+            let params = spec.pack(value, scale, &mut problems);
             problems.into_iter().for_each(|p| self.warn(format!("clip {} : {p}", clip.id)));
             let src = current.as_ref().unwrap_or(input);
             let out = Image::new(self.gpu, src.width, src.height)?;
-            effects::run(self.gpu, spec, &params, src, None, &out, local.as_secs(), 0.0, scale)?;
+            effects::run(self.gpu, spec, &params, src, None, table.as_deref(), &out, local.as_secs(), 0.0, scale)?;
             current = Some(out);
         }
         Ok(current)

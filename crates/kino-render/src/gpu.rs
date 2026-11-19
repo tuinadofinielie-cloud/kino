@@ -46,6 +46,13 @@ pub struct Gpu {
     pub(crate) effect_pipeline_layout: wgpu::PipelineLayout,
     /// Effets déjà compilés, par code source.
     pub(crate) effects: Mutex<HashMap<String, wgpu::ComputePipeline>>,
+    /// Tables de couleurs déjà chargées (`lut.rs`).
+    pub(crate) luts: Mutex<crate::lut::Cache>,
+    /// La table vide (un texel), branchée quand un effet n'en a pas.
+    pub(crate) no_lut: wgpu::TextureView,
+    /// Les oscilloscopes (`scopes.rs`) : compter les pixels, puis dessiner.
+    pub(crate) scope_count: Pass,
+    pub(crate) scope_draw: Pass,
 }
 
 impl Gpu {
@@ -82,6 +89,9 @@ impl Gpu {
         let mask = Pass::new(&device, "mask", include_str!("shaders/mask.wgsl"));
         let matte = Pass::new(&device, "matte", include_str!("shaders/matte.wgsl"));
         let accumulate = Pass::new(&device, "accumulate", include_str!("shaders/accumulate.wgsl"));
+        let scope_count = Pass::new(&device, "scope_count", include_str!("shaders/scope_count.wgsl"));
+        let scope_draw = Pass::new(&device, "scope_draw", include_str!("shaders/scope_draw.wgsl"));
+        let no_lut = crate::lut::texture(&device, &queue, 1, &[[0.0; 3]]);
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("bilinéaire"),
             mag_filter: wgpu::FilterMode::Linear,
@@ -111,6 +121,10 @@ impl Gpu {
             effect_layout,
             effect_pipeline_layout,
             effects: Mutex::new(HashMap::new()),
+            luts: Mutex::new(Default::default()),
+            no_lut,
+            scope_count,
+            scope_draw,
         })
     }
 

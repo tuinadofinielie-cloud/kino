@@ -47,6 +47,9 @@ struct Params {
 @group(0) @binding(4) var<uniform> info: Info;
 // Transition : le clip qui arrive. Pour un effet : la même image que `src`.
 @group(0) @binding(5) var next: texture_2d<f32>;
+// Table de couleurs 3D du paramètre de type `lut` (x = rouge, y = vert, z = bleu ;
+// valeurs encodées en sRGB) ; un seul texel noir quand aucun fichier n'est choisi.
+@group(0) @binding(6) var lut: texture_3d<f32>;
 fn inside(id: vec3<u32>) -> bool {
     return f32(id.x) < info.size.x && f32(id.y) < info.size.y;
 }
@@ -75,6 +78,26 @@ fn to_linear(rgb: vec3<f32>) -> vec3<f32> {
     let c = max(rgb, vec3<f32>(0.0));
     return select(pow((c + 0.055) / 1.055, vec3<f32>(2.4)), c / 12.92, c <= vec3<f32>(0.04045));
 }
+// La couleur `rgb` (encodée en sRGB, de 0 à 1) cherchée dans la table `lut`,
+// interpolée entre ses huit voisins (plus précis que le filtrage de la carte).
+fn lut_lookup(rgb: vec3<f32>) -> vec3<f32> {
+    let n = i32(textureDimensions(lut).x);
+    let s = clamp(rgb, vec3<f32>(0.0), vec3<f32>(1.0)) * f32(n - 1);
+    let i = min(vec3<i32>(floor(s)), vec3<i32>(max(n - 2, 0)));
+    let f = s - vec3<f32>(i);
+    let j = min(i + vec3<i32>(1), vec3<i32>(n - 1));
+    let c000 = textureLoad(lut, vec3<i32>(i.x, i.y, i.z), 0).rgb;
+    let c100 = textureLoad(lut, vec3<i32>(j.x, i.y, i.z), 0).rgb;
+    let c010 = textureLoad(lut, vec3<i32>(i.x, j.y, i.z), 0).rgb;
+    let c110 = textureLoad(lut, vec3<i32>(j.x, j.y, i.z), 0).rgb;
+    let c001 = textureLoad(lut, vec3<i32>(i.x, i.y, j.z), 0).rgb;
+    let c101 = textureLoad(lut, vec3<i32>(j.x, i.y, j.z), 0).rgb;
+    let c011 = textureLoad(lut, vec3<i32>(i.x, j.y, j.z), 0).rgb;
+    let c111 = textureLoad(lut, vec3<i32>(j.x, j.y, j.z), 0).rgb;
+    let y0 = mix(mix(c000, c100, f.x), mix(c010, c110, f.x), f.y);
+    let y1 = mix(mix(c001, c101, f.x), mix(c011, c111, f.x), f.y);
+    return mix(y0, y1, f.z);
+}
 // ---- Fin du préambule ----
 "#;
 
@@ -88,8 +111,9 @@ pub enum EffectKind {
 }
 
 /// Type d'un paramètre. Dans le shader : `f32`, `vec2<f32>`, `vec4<f32>`
-/// (couleur en lumière linéaire, prémultipliée), `u32` (1 ou 0) et `u32`
-/// (rang du choix dans `options`).
+/// (couleur en lumière linéaire, prémultipliée), `u32` (1 ou 0), `u32`
+/// (rang du choix dans `options`) et, pour une table de couleurs `.cube`,
+/// `u32` (1 si un fichier est chargé dans la texture `lut`, sinon 0).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ParamKind {
@@ -98,6 +122,8 @@ pub enum ParamKind {
     Color,
     Bool,
     Choice,
+    /// Chemin d'un fichier `.cube` (texte ; vide = aucun) : au plus un par effet.
+    Lut,
 }
 
 impl ParamKind {
@@ -107,7 +133,7 @@ impl ParamKind {
             ParamKind::Number => ("f32", 4, 4),
             ParamKind::Point => ("vec2<f32>", 8, 8),
             ParamKind::Color => ("vec4<f32>", 16, 16),
-            ParamKind::Bool | ParamKind::Choice => ("u32", 4, 4),
+            ParamKind::Bool | ParamKind::Choice | ParamKind::Lut => ("u32", 4, 4),
         }
     }
 
@@ -118,7 +144,7 @@ impl ParamKind {
             ParamKind::Point => "point",
             ParamKind::Color => "couleur",
             ParamKind::Bool => "booléen",
-            ParamKind::Choice => "texte",
+            ParamKind::Choice | ParamKind::Lut => "texte",
         }
     }
 }
@@ -221,6 +247,7 @@ impl EffectSpec {
                     vec![lin(c.r), lin(c.g), lin(c.b), (a as f32).to_le_bytes()]
                 }
                 (Value::Bool(b), _) => vec![(*b as u32).to_le_bytes()],
+                (Value::Text(t), ParamKind::Lut) => vec![(!t.is_empty() as u32).to_le_bytes()],
                 (Value::Text(t), _) => {
                     vec![(p.options.iter().position(|o| o == t).unwrap_or(0) as u32).to_le_bytes()]
                 }
@@ -262,6 +289,11 @@ impl EffectParam {
                 if !finite(&[c.r, c.g, c.b, c.a]) || c.r < 0.0 || c.g < 0.0 || c.b < 0.0 || !(0.0..=1.0).contains(&c.a)
                 {
                     return Err("couleur impossible (composantes positives, alpha de 0 à 1)".into());
+                }
+            }
+            Value::Text(t) if self.kind == ParamKind::Lut => {
+                if !t.is_empty() && !t.to_lowercase().ends_with(".cube") {
+                    return Err(format!("« {t} » : un fichier `.cube` est attendu (ou rien)"));
                 }
             }
             Value::Text(t) if !self.options.contains(t) => {
@@ -427,6 +459,12 @@ fn build(name: &str, manifest: &str, shader: &str, origin: Option<PathBuf>) -> R
         if p.min.zip(p.max).is_some_and(|(lo, hi)| lo > hi) {
             return bad("`min` dépasse `max`".into());
         }
+        if p.kind == ParamKind::Lut && m.kind == EffectKind::Transition {
+            return bad("une table de couleurs ne sert qu'aux effets, pas aux transitions".into());
+        }
+        if p.kind == ParamKind::Lut && m.params[..i].iter().any(|q| q.kind == ParamKind::Lut) {
+            return bad("une seule table de couleurs par effet".into());
+        }
         if p.pixels && !matches!(p.kind, ParamKind::Number | ParamKind::Point) {
             return bad("`pixels` ne sert qu'aux nombres et aux points".into());
         }
@@ -529,6 +567,16 @@ pub(crate) fn bind_group_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout 
             },
             uniform(4),
             texture(5),
+            wgpu::BindGroupLayoutEntry {
+                binding: 6,
+                visibility: wgpu::ShaderStages::COMPUTE,
+                ty: wgpu::BindingType::Texture {
+                    sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                    view_dimension: wgpu::TextureViewDimension::D3,
+                    multisampled: false,
+                },
+                count: None,
+            },
         ],
     })
 }
@@ -561,6 +609,7 @@ fn pipeline(gpu: &Gpu, spec: &EffectSpec) -> Res<wgpu::ComputePipeline> {
 
 /// Lance un effet : `src` (et `next` pour une transition) → `dst`, de même
 /// taille. S'il a plusieurs passages, chacun relit le résultat du précédent.
+/// `lut` : la table de couleurs chargée pour son paramètre `lut`, s'il en a une.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn run(
     gpu: &Gpu,
@@ -568,6 +617,7 @@ pub(crate) fn run(
     params: &[u8],
     src: &Image,
     next: Option<&Image>,
+    lut: Option<&wgpu::TextureView>,
     dst: &Image,
     time: f64,
     progress: f64,
@@ -608,6 +658,10 @@ pub(crate) fn run(
                 wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::Sampler(&gpu.sampler) },
                 wgpu::BindGroupEntry { binding: 4, resource: info.as_entire_binding() },
                 wgpu::BindGroupEntry { binding: 5, resource: wgpu::BindingResource::TextureView(&next_view) },
+                wgpu::BindGroupEntry {
+                    binding: 6,
+                    resource: wgpu::BindingResource::TextureView(lut.unwrap_or(&gpu.no_lut)),
+                },
             ],
         });
         let mut encoder = gpu.device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());

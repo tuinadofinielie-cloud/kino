@@ -327,3 +327,18 @@ fn masks_are_added_set_and_removed_from_the_inspector() {
     let back = &masks(&harness)[0];
     assert!(back.inverted && back.mode == MaskMode::Subtract);
 }
+
+#[test]
+fn a_lut_parameter_offers_a_file_choice() {
+    let (project, a, _, _) = project();
+    let mut harness = harness(project);
+    select(&mut harness, &[a]);
+    click_label(&mut harness, "Ajouter un effet…");
+    click_label(&mut harness, "Table de couleurs (LUT)");
+    until(&mut harness, "effet ajouté", |app| app.snapshot().revision == 1);
+    assert_eq!(clip(&harness, a).effects[0].kind, "lut");
+    // Le chemin ne se tape pas : le nom du fichier (aucun ici) et « Choisir… ».
+    harness.get_by_role_and_label(Role::Label, "file");
+    harness.get_by_label("Aucun fichier");
+    harness.get_by_role_and_label(Role::Button, "Choisir…");
+}

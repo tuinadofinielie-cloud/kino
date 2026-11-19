@@ -360,6 +360,17 @@ impl InspectorPanel {
                         Some(Param::Animated(keys)) => keys.as_slice(),
                         _ => &[],
                     };
+                    if param.kind == ParamKind::Lut {
+                        if let Some(path) = lut_picker(ui, lang, &current, label.id) {
+                            out.batches.push(vec![Command::SetParam {
+                                effect_id: effect.id,
+                                name: param.name.clone(),
+                                value: Value::Text(path),
+                            }]);
+                        }
+                        ui.end_row();
+                        continue;
+                    }
                     let range = param_range(param);
                     let step = range.map_or(1.0, |(lo, hi)| ((hi - lo) / 200.0).max(0.001));
                     let choices: Vec<(String, String)> = param.options.iter().map(|o| (o.clone(), o.clone())).collect();
@@ -686,6 +697,37 @@ impl Edit {
     fn and(self, other: Edit) -> Edit {
         Edit { changed: self.changed || other.changed, focused: self.focused || other.focused }
     }
+}
+
+/// Le fichier `.cube` d'un paramètre de table de couleurs : son nom (chemin
+/// complet au survol), « Choisir… » et de quoi le retirer. Rend le nouveau
+/// chemin (vide pour retirer) quand il change.
+fn lut_picker(ui: &mut Ui, lang: Lang, current: &Value, label: egui::Id) -> Option<String> {
+    let t = |key| i18n::text(lang, key);
+    let path = match current {
+        Value::Text(p) => p.as_str(),
+        _ => "",
+    };
+    let mut chosen = None;
+    ui.horizontal(|ui| {
+        if path.is_empty() {
+            ui.label(egui::RichText::new(t("inspector.lut_none")).weak()).labelled_by(label);
+        } else {
+            let name = std::path::Path::new(path).file_name().map_or(path.into(), |n| n.to_string_lossy());
+            ui.label(name.as_ref()).on_hover_text(path).labelled_by(label);
+        }
+        if ui.small_button(t("inspector.lut_choose")).clicked() {
+            let dialog =
+                rfd::FileDialog::new().set_title(t("inspector.lut_choose")).add_filter("LUT", &["cube", "CUBE"]);
+            if let Some(file) = dialog.pick_file() {
+                chosen = Some(file.to_string_lossy().into_owned());
+            }
+        }
+        if !path.is_empty() && ui.small_button("×").on_hover_text(t("inspector.lut_clear")).clicked() {
+            chosen = Some(String::new());
+        }
+    });
+    chosen
 }
 
 /// Le contrôle qui convient à la valeur : case, liste, champ de texte,

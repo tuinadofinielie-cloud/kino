@@ -18,7 +18,10 @@ _Mis à jour après chaque commit._
   (distance signée, enroulement non nul, contour progressif) ; cache de piste `matte` (`shaders/matte.wgsl`) ;
   inspecteur : section Masques et liste Cache ; référence `masques.png`) ; 6.5 (flou de mouvement : propriété
   `motion_blur`, angle d'obturateur ; le calque posé à N instants de l'obturateur, moyennés par
-  `shaders/accumulate.wgsl` ; N = pixels parcourus, de 2 à 32 ; une seule pose s'il ne bouge pas).
+  `shaders/accumulate.wgsl` ; N = pixels parcourus, de 2 à 32 ; une seule pose s'il ne bouge pas) ; 6.6
+  (étalonnage : effets `color_wheels` et `lut` ; type de paramètre `lut` (fichier `.cube` → texture 3D, `lut.rs`,
+  cache par chemin et date, `lut_lookup` trilinéaire dans le préambule) ; oscilloscopes `scopes.rs` +
+  `scope_count.wgsl` / `scope_draw.wgsl`, fenêtre `scopes_ui.rs`, Ctrl+Maj+G).
 - **Jalon 5** (agents dans l'application), étiquette `jalon-5`, plan dans `docs/plans/jalon-5.md`.
   Fait : 5.1 (crate `kino-agent` : le serveur MCP en bibliothèque derrière le trait `Backend`, `FileBackend` ;
   `kino-mcp` réduit à la boucle stdio ; premiers tests du protocole et du binaire) ; 5.2 (auteur et commandes de
@@ -72,8 +75,8 @@ _Mis à jour après chaque commit._
   transitions, repères, montage en décalage, copier-coller, chemins relatifs) ; 2b.1 à 2b.7 (espace de couleur,
   `kino-render`, composition, registre d'effets, quatorze effets, `list_effects` et `render_frame`, relecture,
   format 2 figé). Détails et mesures dans `DECISIONS.md`.
-- **Prochaine action** : étape 6.6 : étalonnage (effets roues lift / gamma / gain et LUT `.cube` avec un
-  nouveau type de paramètre « fichier » envoyé en texture 3D ; oscilloscopes forme d'onde et vecteurscope).
+- **Prochaine action** : étape 6.7 : vitesse variable avec courbe (rampe de vitesse animée, l'instant source
+  intégré sur la courbe, en ticks entiers) et arrêt sur image (commande `freeze_frame`).
 - **Points ouverts** :
   - Disque C: : 174 Go libres le 2026-11-18 (presque plein le 2026-11-16). Les compilations gardent
     `CARGO_INCREMENTAL=0` ; demander avant un `cargo clean`.

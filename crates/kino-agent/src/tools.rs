@@ -726,10 +726,11 @@ pub fn list() -> Vec<Value> {
              d'entrée, texture_2d<f32>, lumière linéaire, alpha prémultiplié), `dst` (sortie, \
              texture_storage_2d<rgba16float, write>), `params` (un champ par paramètre du manifeste : number → \
              f32, point → vec2<f32>, color → vec4<f32> linéaire prémultiplié, bool → u32, choice → u32 = rang de \
-             l'option), `smp` (échantillonneur bilinéaire), `next` (transition : le clip qui arrive), `info` \
+             l'option, lut → u32 = 1 si un fichier est chargé), `smp` (échantillonneur bilinéaire), `next` (transition : le clip qui arrive), `info` \
              (size: vec2<f32> en pixels, time: secondes depuis le début du clip, progress: 0 à 1 pour une \
-             transition, scale, pass_index), et les fonctions inside(id), uv_of(id), premultiply, unpremultiply, \
-             luma, to_srgb, to_linear. Exemple complet :\n\
+             transition, scale, pass_index), `lut` (texture_3d de la table .cube du paramètre de type lut), et les \
+             fonctions inside(id), uv_of(id), premultiply, unpremultiply, luma, to_srgb, to_linear, \
+             lut_lookup(rgb sRGB) → rgb sRGB. Exemple complet :\n\
              @compute @workgroup_size(8, 8)\n\
              fn main(@builtin(global_invocation_id) id: vec3<u32>) {\n\
              \x20   if (!inside(id)) { return; }\n\
@@ -744,7 +745,7 @@ pub fn list() -> Vec<Value> {
                 },
                 "manifest": {
                     "type": "object",
-                    "description": "Le contenu de effect.json : {\"kind\": \"effect\" ou \"transition\" (défaut effect), \"label\": nom affiché, \"description\": une phrase, \"passes\": 1 à 8 (défaut 1), \"params\": [{\"name\": identifiant, \"type\": \"number\"|\"point\"|\"color\"|\"bool\"|\"choice\", \"default\": valeur, \"min\"/\"max\" (nombres), \"options\" (choix), \"pixels\": true si la valeur est en pixels de la séquence, \"description\"}]}. Ex. {\"label\": \"Exposition\", \"params\": [{\"name\": \"stops\", \"type\": \"number\", \"default\": 0, \"min\": -10, \"max\": 10}]}",
+                    "description": "Le contenu de effect.json : {\"kind\": \"effect\" ou \"transition\" (défaut effect), \"label\": nom affiché, \"description\": une phrase, \"passes\": 1 à 8 (défaut 1), \"params\": [{\"name\": identifiant, \"type\": \"number\"|\"point\"|\"color\"|\"bool\"|\"choice\"|\"lut\" (chemin d'un fichier .cube, défaut \"\", un seul par effet, pas pour une transition), \"default\": valeur, \"min\"/\"max\" (nombres), \"options\" (choix), \"pixels\": true si la valeur est en pixels de la séquence, \"description\"}]}. Ex. {\"label\": \"Exposition\", \"params\": [{\"name\": \"stops\", \"type\": \"number\", \"default\": 0, \"min\": -10, \"max\": 10}]}",
                 },
                 "shader": { "type": "string", "description": "Le code WGSL : au moins `@compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) id: vec3<u32>)`" },
             }),

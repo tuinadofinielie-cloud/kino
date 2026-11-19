@@ -1,0 +1,21 @@
+{
+  "kind": "effect",
+  "label": "Table de couleurs (LUT)",
+  "description": "Applique une table de couleurs 3D au format .cube (un « look » d'étalonnage, une conversion de caméra) ; elle s'applique aux valeurs sRGB de l'image.",
+  "params": [
+    {
+      "name": "file",
+      "type": "lut",
+      "default": "",
+      "description": "chemin complet du fichier .cube (table 3D, domaine 0..1) ; vide = aucune table"
+    },
+    {
+      "name": "amount",
+      "type": "number",
+      "default": 1,
+      "min": 0,
+      "max": 1,
+      "description": "force : 0 = image d'origine, 1 = table entière ; défaut 1"
+    }
+  ]
+}

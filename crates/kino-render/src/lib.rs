@@ -8,10 +8,12 @@ mod compose;
 mod effects;
 mod gpu;
 mod image;
+mod lut;
 mod masks;
 mod mix;
 mod png_io;
 mod proxy;
+mod scopes;
 mod streams;
 pub mod text;
 
@@ -22,6 +24,7 @@ pub use image::{DisplayImage, Image, WORK_FORMAT};
 pub use mix::{mix_sequence, sample_at, sample_time, MediaSounds, Mixed, SoundSource, MIX_CHANNELS};
 pub use png_io::{read_png, write_png};
 pub use proxy::{Proxy, ProxyFrames, ProxyMap};
+pub use scopes::{scopes, SCOPE_SIZE};
 pub use streams::StreamFrames;
 /// La version de wgpu utilisée, pour les crates qui partagent la carte.
 pub use wgpu;

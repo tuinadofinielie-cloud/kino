@@ -189,3 +189,12 @@ c'est un vrai agent avec une vraie demande :
 2. Mettre « Flou de mouvement » à 180 dans l'inspecteur. En lecture, le mouvement paraît-il filmé (traînée douce),
    sans images fantômes ni saccades ? Essayer 360 pour un flou plus long.
 3. Un clip immobile avec le flou à 180 doit rester parfaitement net.
+
+## L'étalonnage et les oscilloscopes (jalon 6, étape 6.6)
+1. Sur une vidéo, ajouter l'effet « Roues de couleur ». Baisser `lift` à −0,1, monter `gain` à 1,2, puis tirer
+   `gamma_color` vers le bleu (x = 0,3) : les réglages répondent-ils comme dans un logiciel d'étalonnage, sans
+   cassure ni bande dans les dégradés ?
+2. Ajouter l'effet « Table de couleurs (LUT) », « Choisir… » un fichier `.cube` connu (un look de Resolve, une
+   conversion LOG → Rec. 709) : le rendu ressemble-t-il à celui du logiciel d'origine ? Essayer `amount` à 0,5.
+3. Ouvrir Affichage → Oscilloscopes… (Ctrl+Maj+G) et lire la vidéo : la forme d'onde et le vecteurscope suivent-ils
+   l'image sans ralentir la lecture ? Une mire de barres de couleur doit tomber dans les carrés des cibles (75 %).

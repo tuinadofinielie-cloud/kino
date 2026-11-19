@@ -65,6 +65,7 @@ pub struct KinoApp {
     shortcuts: ShortcutsWindow,
     history: crate::history_ui::HistoryWindow,
     curves: crate::curves::CurvesWindow,
+    scopes: crate::scopes_ui::ScopesWindow,
     skills: crate::skills_ui::SkillsWindow,
     /// Le dossier global des skills (aucun dans les tests qui n'en veulent pas).
     skills_global: Option<PathBuf>,
@@ -145,6 +146,7 @@ impl KinoApp {
             shortcuts: ShortcutsWindow::default(),
             history: Default::default(),
             curves: Default::default(),
+            scopes: Default::default(),
             skills: Default::default(),
             skills_global: None,
             terminal: Default::default(),
@@ -274,6 +276,10 @@ impl KinoApp {
 
     pub fn curves_window_mut(&mut self) -> &mut crate::curves::CurvesWindow {
         &mut self.curves
+    }
+
+    pub fn scopes_window(&self) -> &crate::scopes_ui::ScopesWindow {
+        &self.scopes
     }
 
     pub fn skills_window(&self) -> &crate::skills_ui::SkillsWindow {
@@ -534,6 +540,8 @@ impl KinoApp {
         if let Some(batch) = self.curves.show(&ctx, self.lang, &self.snapshot, &selection, self.viewer.playhead) {
             self.session.apply(batch);
         }
+        let shown = self.viewer.shown().map(|s| (s, self.viewer.serial()));
+        self.scopes.show(&ctx, self.lang, &self.gpu_handle, shown);
         let (gpu, effects) = (Arc::clone(&self.gpu_handle), self.effects.current());
         if let Some(message) = self.export.show(&ctx, self.lang, &self.snapshot, &gpu, &effects) {
             self.message = Some(message);
@@ -633,6 +641,7 @@ impl KinoApp {
             Action::Shortcuts => self.shortcuts.open = true,
             Action::History => self.history.open = true,
             Action::Curves => self.curves.open = true,
+            Action::Scopes => self.scopes.open = true,
             Action::Skills => self.open_skills(),
             Action::ConnectAgent => self.open_connect(),
             Action::Terminal => {
@@ -731,6 +740,7 @@ impl KinoApp {
                     Action::Shortcuts,
                     Action::History,
                     Action::Curves,
+                    Action::Scopes,
                     Action::Skills,
                     Action::Terminal,
                     Action::ConnectAgent,
