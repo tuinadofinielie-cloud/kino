@@ -81,8 +81,9 @@ _Mis à jour après chaque commit._
   - Disque C: : 174 Go libres le 2026-11-18 (presque plein le 2026-11-16). Les compilations gardent
     `CARGO_INCREMENTAL=0` ; demander avant un `cargo clean`.
   - Travail en session cloud depuis le 2026-11-27 (voir `ROADMAP.md`, section 7) : la barrière complète passe
-    sous Linux avec lavapipe. Le dépôt est sur GitHub ; regarder le résultat du workflow après chaque envoi,
-    c'est lui qui vérifie Windows.
+    sous Linux avec lavapipe. Le dépôt est sur GitHub (branche de travail `claude/travail`) ; le workflow est vert
+    sous Windows et Ubuntu depuis le 2026-11-27 ; regarder son résultat après chaque envoi, c'est lui qui vérifie
+    Windows.
   - Échecs GPU intermittents vus le 2026-11-14 pendant des `cargo test` complets (lecture `[0,0,0,0]` dans
     `transparency_survives_premultiplication` et `adjustment_layers_change_what_is_below`), à un moment où
     d'autres essais GPU tournaient en parallèle. Non reproduits ensuite : 14 suites complètes, 6 suites
