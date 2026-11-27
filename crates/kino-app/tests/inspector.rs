@@ -212,6 +212,46 @@ fn effects_come_with_controls_from_their_manifest() {
 }
 
 #[test]
+fn an_audio_clip_takes_audio_effects() {
+    let mut ed = Editor::new(Project::new("Son"));
+    let media = ed
+        .apply(Command::ImportMedia {
+            path: "voix.wav".into(),
+            kind: MediaKind::Audio,
+            duration: Some(secs(4.0)),
+            width: None,
+            height: None,
+            fps: None,
+            has_audio: Some(true),
+        })
+        .unwrap()[0];
+    let track = ed.apply(Command::AddTrack { sequence_id: None, kind: TrackKind::Audio, name: None }).unwrap()[0];
+    let a = ed
+        .apply(Command::AddClip {
+            track_id: track,
+            media_id: Some(media),
+            source_sequence_id: None,
+            generator: None,
+            start: Time::ZERO,
+            source_in: None,
+            duration: Some(secs(4.0)),
+            audio_track_id: None,
+        })
+        .unwrap()[0];
+    let mut harness = harness(ed.project().clone());
+    select(&mut harness, &[a]);
+    click_label(&mut harness, "Ajouter un effet…");
+    // Les effets audio seulement.
+    assert!(harness.query_by_label("Vignette").is_none());
+    click_label(&mut harness, "Compresseur");
+    until(&mut harness, "effet ajouté", |app| app.snapshot().revision == 1);
+    assert_eq!(clip(&harness, a).effects[0].kind, "compressor");
+    for name in ["threshold", "ratio", "attack", "release", "makeup"] {
+        harness.get_by_role_and_label(Role::Label, name);
+    }
+}
+
+#[test]
 fn a_transition_joins_two_touching_clips() {
     let (project, a, b, c) = project();
     let mut harness = harness(project);

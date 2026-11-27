@@ -31,6 +31,7 @@ fn kind_name(kind: EffectKind) -> &'static str {
     match kind {
         EffectKind::Effect => "effect",
         EffectKind::Transition => "transition",
+        EffectKind::Audio => "audio",
     }
 }
 
@@ -66,31 +67,43 @@ fn track_kind(project: &Project, clip_id: Id) -> Option<TrackKind> {
 }
 
 /// Le nom d'effet (ou de transition) existe et chaque valeur convient à son
-/// manifeste. Seules les pistes vidéo sont vérifiées : les effets et
-/// transitions audio viendront avec le moteur audio. Une commande qui vise un
-/// effet créé plus tôt dans le même lot passe : il n'existe pas encore.
+/// manifeste. Sur une piste vidéo : un effet ou une transition vidéo ; sur une
+/// piste audio : un effet audio (les transitions audio sont toutes des fondus
+/// enchaînés, leur nom n'est pas vérifié). Une commande qui vise un effet créé
+/// plus tôt dans le même lot passe : il n'existe pas encore.
 pub fn check(cmd: &Command, project: &Project, registry: &EffectRegistry) -> Result<(), String> {
     let lookup = |name: &str, want: EffectKind| {
         let names = || {
             let list: Vec<_> = registry.iter().filter(|e| e.kind == want).map(|e| e.name.as_str()).collect();
             list.join(", ")
         };
+        let what = match want {
+            EffectKind::Effect => "effets vidéo",
+            EffectKind::Transition => "transitions",
+            EffectKind::Audio => "effets audio",
+        };
         match registry.get(name) {
             Some(spec) if spec.kind == want => Ok(spec),
-            Some(_) if want == EffectKind::Effect => {
-                Err(format!("« {name} » est une transition : add_transition ; effets : {}", names()))
+            Some(spec) => {
+                let (is, tool) = match spec.kind {
+                    EffectKind::Transition => ("une transition", "add_transition"),
+                    EffectKind::Audio => ("un effet audio, pour un clip d'une piste audio", "add_effect"),
+                    EffectKind::Effect => ("un effet vidéo, pour un clip d'une piste vidéo", "add_effect"),
+                };
+                Err(format!("« {name} » est {is} ({tool}) ; {what} : {}", names()))
             }
-            Some(_) => Err(format!("« {name} » est un effet : add_effect ; transitions : {}", names())),
-            None => Err(format!("« {name} » inconnu ; disponibles : {} (voir list_effects)", names())),
+            None => Err(format!("« {name} » inconnu ; {what} : {} (voir list_effects)", names())),
         }
     };
     let check_all = |spec: &kino_render::EffectSpec, params: &BTreeMap<String, KValue>| {
         params.iter().try_for_each(|(name, value)| spec.check(name, value))
     };
     match cmd {
-        Command::AddEffect { clip_id, kind, params } if track_kind(project, *clip_id) == Some(TrackKind::Video) => {
-            check_all(lookup(kind, EffectKind::Effect)?, params)
-        }
+        Command::AddEffect { clip_id, kind, params } => match track_kind(project, *clip_id) {
+            Some(TrackKind::Video) => check_all(lookup(kind, EffectKind::Effect)?, params),
+            Some(TrackKind::Audio) => check_all(lookup(kind, EffectKind::Audio)?, params),
+            None => Ok(()),
+        },
         Command::AddTransition { clip_id, kind, params, .. }
             if track_kind(project, *clip_id) == Some(TrackKind::Video) =>
         {
@@ -252,6 +265,52 @@ mod tests {
     }
 
     #[test]
+    fn a_clip_of_an_audio_track_takes_audio_effects_only() {
+        let (registry, _) = EffectRegistry::builtin();
+        let (mut ed, video_clip, audio) = setup();
+        let media = ed
+            .apply(Command::ImportMedia {
+                path: "voix.wav".into(),
+                kind: kino_core::MediaKind::Audio,
+                duration: Some(Time::from_secs(2.0)),
+                width: None,
+                height: None,
+                fps: None,
+                has_audio: Some(true),
+            })
+            .unwrap()[0];
+        let clip = ed
+            .apply(Command::AddClip {
+                track_id: audio,
+                media_id: Some(media),
+                source_sequence_id: None,
+                generator: None,
+                start: Time::ZERO,
+                source_in: None,
+                duration: Some(Time::from_secs(2.0)),
+                audio_track_id: None,
+            })
+            .unwrap()[0];
+        let p = ed.project().clone();
+        assert!(check(&add_effect(clip, "compressor", &[("ratio", KValue::Number(8.0))]), &p, &registry).is_ok());
+        let e = check(&add_effect(clip, "compressor", &[("ratio", KValue::Number(80.0))]), &p, &registry).unwrap_err();
+        assert!(e.contains("entre 1 et 20"), "{e}");
+        let e = check(&add_effect(clip, "gaussian_blur", &[]), &p, &registry).unwrap_err();
+        assert!(e.contains("piste vidéo") && e.contains("equalizer"), "{e}");
+        let e = check(&add_effect(video_clip, "gain", &[]), &p, &registry).unwrap_err();
+        assert!(e.contains("piste audio") && e.contains("vignette"), "{e}");
+        let e = check(&add_effect(clip, "reverb", &[]), &p, &registry).unwrap_err();
+        assert!(e.contains("inconnu") && e.contains("denoise") && !e.contains("vignette"), "{e}");
+        // Ses paramètres aussi, une fois posé.
+        let effect = ed.apply(add_effect(clip, "fade", &[])).unwrap()[0];
+        let p = ed.project().clone();
+        let set = |name: &str, value: KValue| Command::SetParam { effect_id: effect, name: name.into(), value };
+        assert!(check(&set("curve", KValue::Text("linear".into())), &p, &registry).is_ok());
+        assert!(check(&set("curve", KValue::Text("carrée".into())), &p, &registry).unwrap_err().contains("smooth"));
+        assert!(check(&set("fade_in", KValue::Number(-1.0)), &p, &registry).is_err());
+    }
+
+    #[test]
     fn transitions_are_checked_on_video_tracks_only() {
         let (registry, _) = EffectRegistry::builtin();
         let (ed, clip, _) = setup();
@@ -267,7 +326,7 @@ mod tests {
         let e = check(&transition(clip, "tourbillon"), p, &registry).unwrap_err();
         assert!(e.contains("cross_dissolve") && !e.contains("gaussian_blur"), "{e}");
         assert!(check(&transition(clip, "vignette"), p, &registry).unwrap_err().contains("add_effect"));
-        // Clip inconnu (ou sur une piste audio) : le cœur ou le futur moteur audio jugera.
+        // Clip inconnu : le cœur jugera.
         assert!(check(&transition(999, "crossfade"), p, &registry).is_ok());
     }
 
@@ -281,5 +340,8 @@ mod tests {
         assert_eq!((blur["params"][0]["min"].as_f64(), blur["params"][0]["max"].as_f64()), (Some(0.0), Some(250.0)));
         assert_eq!(blur["params"][0]["pixels"], true);
         assert_eq!(list["problems"][0], "un souci");
+        let eq = list["effects"].as_array().unwrap().iter().find(|e| e["name"] == "equalizer").unwrap();
+        assert_eq!(eq["kind"], "audio");
+        assert!(eq["params"].as_array().unwrap().iter().any(|p| p["name"] == "mid_q" && p["max"] == 10.0));
     }
 }

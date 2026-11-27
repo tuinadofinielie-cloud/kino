@@ -13,14 +13,21 @@
 //!   recalculés à chaque échantillon.
 //! - Vitesse et sens inverse : position dans la source calculée exactement en
 //!   entiers, interpolation linéaire entre deux échantillons.
+//! - Effets audio du clip (`audio_fx`) : appliqués au son du clip, dans l'ordre,
+//!   avant le volume et le panoramique, par morceaux d'une seconde calés sur le
+//!   début du clip (avec le contexte que demandent les filtres) : le résultat
+//!   ne dépend pas de la taille des blocs demandés, la lecture et l'export
+//!   entendent la même chose.
 //! - Transition sur une piste audio : fondu enchaîné à puissance constante.
 //! - Séquence imbriquée : son propre mixage, à son tour.
 
+use crate::audio_fx::{self, EffectsCache, Span};
 use crate::gpu::RenderError;
 use kino_core::{Clip, Id, Media, Param, Project, Sequence, Source, Time, Track, TrackKind, Value, TICKS_PER_SECOND};
 use kino_media::{AudioStream, MediaInfo};
 use std::collections::HashMap;
 use std::f64::consts::FRAC_PI_2;
+use std::hash::{Hash, Hasher};
 use std::path::Path;
 use std::sync::Arc;
 
@@ -39,6 +46,12 @@ pub trait SoundSource {
     /// l'échantillon `first` de la source, à `rate` Hz. Avant le début ou
     /// après la fin du fichier : du silence. Toujours `frames × 2` valeurs.
     fn sound(&mut self, media: &Media, first: i64, frames: usize, rate: u32) -> Result<Vec<f32>, String>;
+
+    /// Où garder le son traité par les effets audio d'un clip, s'il y a de quoi :
+    /// sans mémoire, chaque appel le retraite (même résultat, plus lent).
+    fn effects_cache(&mut self) -> Option<&mut EffectsCache> {
+        None
+    }
 }
 
 /// Un morceau mixé, et ce qui n'a pas pu y figurer.
@@ -195,6 +208,31 @@ impl Mix<'_> {
 
     /// Ajoute à `out` les échantillons `a..b` (timeline) du clip.
     fn clip(&mut self, clip: &Clip, reach: &Reach, a: i64, b: i64, out: &mut [f32]) {
+        let signal = if clip.effects.is_empty() { self.dry(clip, a, b) } else { self.processed(clip, reach, a, b) };
+        let Some(signal) = signal else { return };
+        let animated = ["volume", "pan"].iter().any(|n| matches!(clip.props.get(*n), Some(Param::Animated(_))));
+        let mut gains = clip_gains(clip, Time::ZERO);
+        for (i, m) in (a..b).enumerate() {
+            let t = sample_time(m, self.rate);
+            if animated {
+                gains = clip_gains(clip, t - clip.start);
+            }
+            let mut fade = 1.0;
+            if let Some(f) = reach.fade_in {
+                fade *= (progress(t, f) * FRAC_PI_2).sin();
+            }
+            if let Some(f) = reach.fade_out {
+                fade *= (progress(t, f) * FRAC_PI_2).cos();
+            }
+            let (left, right) = (gains.0 * fade as f32, gains.1 * fade as f32);
+            out[i * MIX_CHANNELS] += signal[i * MIX_CHANNELS] * left;
+            out[i * MIX_CHANNELS + 1] += signal[i * MIX_CHANNELS + 1] * right;
+        }
+    }
+
+    /// Le son du clip aux échantillons `a..b` de la timeline, vitesse comprise,
+    /// avant effets, volume et fondus.
+    fn dry(&mut self, clip: &Clip, a: i64, b: i64) -> Option<Vec<f32>> {
         // Avec une rampe, la position exacte tous les `RAMP_STRIDE` échantillons,
         // droite entre deux (l'intégrale de la rampe coûte trop pour chacun).
         let ramp = clip.has_ramp();
@@ -218,29 +256,77 @@ impl Mix<'_> {
         let (p1, _) = position(self, b - 1);
         let lo = p0.min(p1);
         let len = (p0.max(p1) - lo + 2) as usize;
-        let Some(source) = self.read(clip, lo, len) else { return };
-        let animated = ["volume", "pan"].iter().any(|n| matches!(clip.props.get(*n), Some(Param::Animated(_))));
-        let mut gains = clip_gains(clip, Time::ZERO);
-        for (i, m) in (a..b).enumerate() {
-            let t = sample_time(m, self.rate);
-            if animated {
-                gains = clip_gains(clip, t - clip.start);
-            }
-            let mut fade = 1.0;
-            if let Some(f) = reach.fade_in {
-                fade *= (progress(t, f) * FRAC_PI_2).sin();
-            }
-            if let Some(f) = reach.fade_out {
-                fade *= (progress(t, f) * FRAC_PI_2).cos();
-            }
-            let (left, right) = (gains.0 * fade as f32, gains.1 * fade as f32);
+        let source = self.read(clip, lo, len)?;
+        let mut out = Vec::with_capacity((b - a) as usize * MIX_CHANNELS);
+        for m in a..b {
             let (p, frac) = position(self, m);
             let j = (p - lo) as usize * MIX_CHANNELS;
             let frac = frac as f32;
-            let at = |c: usize| source[j + c] * (1.0 - frac) + source[j + MIX_CHANNELS + c] * frac;
-            out[i * MIX_CHANNELS] += at(0) * left;
-            out[i * MIX_CHANNELS + 1] += at(1) * right;
+            for c in 0..MIX_CHANNELS {
+                out.push(source[j + c] * (1.0 - frac) + source[j + MIX_CHANNELS + c] * frac);
+            }
         }
+        Some(out)
+    }
+
+    /// Le son du clip traité par ses effets audio, échantillons `a..b`.
+    fn processed(&mut self, clip: &Clip, reach: &Reach, a: i64, b: i64) -> Option<Vec<f32>> {
+        let (rs, re) = (sample_at(reach.start, self.rate), sample_at(reach.end, self.rate));
+        let len = self.rate as i64;
+        let key = self.effects_key(clip, reach);
+        let mut out = vec![0.0f32; (b - a) as usize * MIX_CHANNELS];
+        for k in (a - rs).div_euclid(len)..=(b - 1 - rs).div_euclid(len) {
+            let c0 = rs + k * len;
+            let chunk = match self.sounds.effects_cache().and_then(|cache| cache.get((key, k))) {
+                Some(chunk) => chunk,
+                None => {
+                    let chunk = Arc::new(self.effects_chunk(clip, rs, re, c0, (c0 + len).min(re))?);
+                    if let Some(cache) = self.sounds.effects_cache() {
+                        cache.insert((key, k), Arc::clone(&chunk));
+                    }
+                    chunk
+                }
+            };
+            let (from, to) = (a.max(c0), b.min(c0 + len));
+            let src = &chunk[(from - c0) as usize * MIX_CHANNELS..(to - c0) as usize * MIX_CHANNELS];
+            out[(from - a) as usize * MIX_CHANNELS..(to - a) as usize * MIX_CHANNELS].copy_from_slice(src);
+        }
+        Some(out)
+    }
+
+    /// Le morceau `c0..c1` du clip traité, calculé avec le contexte que
+    /// demandent ses effets (sans sortir de `rs..re`, où le clip sonne).
+    fn effects_chunk(&mut self, clip: &Clip, rs: i64, re: i64, c0: i64, c1: i64) -> Option<Vec<f32>> {
+        let (pre, post) = audio_fx::context(&clip.effects, self.rate);
+        let (lo, hi) = ((c0 - pre as i64).max(rs), (c1 + post as i64).min(re));
+        let mut buf = self.dry(clip, lo, hi)?;
+        let span = Span {
+            rate: self.rate,
+            first: lo,
+            clip_start: sample_at(clip.start, self.rate),
+            clip_end: sample_at(clip.end(), self.rate),
+            clip_time: clip.start,
+        };
+        let id = clip.id;
+        let mut problems = Vec::new();
+        audio_fx::run(&clip.effects, &span, &mut buf, &mut |p| problems.push(format!("clip {id} : {p}")));
+        for p in problems {
+            self.warn(p);
+        }
+        Some(buf[(c0 - lo) as usize * MIX_CHANNELS..(c1 - lo) as usize * MIX_CHANNELS].to_vec())
+    }
+
+    /// Empreinte de ce dont dépend le son traité d'un clip : le clip lui-même
+    /// (effets, vitesse, plage…), où il sonne, la fréquence, et la séquence
+    /// qu'il lit s'il en lit une.
+    fn effects_key(&self, clip: &Clip, reach: &Reach) -> u64 {
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        serde_json::to_vec(clip).unwrap_or_default().hash(&mut h);
+        if let Source::Sequence(id) = clip.source {
+            serde_json::to_vec(&self.project.sequence(id)).unwrap_or_default().hash(&mut h);
+        }
+        (reach.start, reach.end, self.rate).hash(&mut h);
+        h.finish()
     }
 
     /// Le son de la source du clip, échantillons `first..first + frames`.
@@ -301,6 +387,7 @@ pub struct MediaSounds {
     budget: usize,
     used: usize,
     clock: u64,
+    effects: EffectsCache,
 }
 
 impl MediaSounds {
@@ -313,6 +400,7 @@ impl MediaSounds {
             budget: budget_bytes,
             used: 0,
             clock: 0,
+            effects: EffectsCache::new(budget_bytes / 4),
         }
     }
 
@@ -355,6 +443,10 @@ impl MediaSounds {
 }
 
 impl SoundSource for MediaSounds {
+    fn effects_cache(&mut self) -> Option<&mut EffectsCache> {
+        Some(&mut self.effects)
+    }
+
     fn sound(&mut self, media: &Media, first: i64, frames: usize, rate: u32) -> Result<Vec<f32>, String> {
         let info = self
             .infos

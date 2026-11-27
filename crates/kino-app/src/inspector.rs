@@ -313,9 +313,6 @@ impl InspectorPanel {
 
         self.animation(ui, lang, sequence, clip, kind, out);
 
-        if kind != TrackKind::Video {
-            return;
-        }
         ui.add_space(8.0);
         ui.label(egui::RichText::new(t("inspector.effects")).strong());
         // Le registre en service à cette image (un agent peut en mettre un autre).
@@ -418,7 +415,9 @@ impl InspectorPanel {
             });
             ui.add_space(4.0);
         }
-        let mut available: Vec<_> = effects.iter().filter(|s| s.kind == EffectKind::Effect).collect();
+        // Un clip d'une piste audio prend les effets audio, un clip vidéo les effets vidéo.
+        let want = if kind == TrackKind::Video { EffectKind::Effect } else { EffectKind::Audio };
+        let mut available: Vec<_> = effects.iter().filter(|s| s.kind == want).collect();
         available.sort_by(|a, b| a.label.cmp(&b.label));
         ui.menu_button(t("inspector.add_effect"), |ui| {
             for spec in available {
@@ -432,6 +431,9 @@ impl InspectorPanel {
             }
         });
 
+        if kind != TrackKind::Video {
+            return;
+        }
         self.masks(ui, lang, sequence, clip, key_time, out);
 
         ui.add_space(8.0);

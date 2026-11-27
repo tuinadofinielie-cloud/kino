@@ -191,6 +191,47 @@ fn effects_are_listed_and_checked() {
 }
 
 #[test]
+fn an_agent_puts_audio_effects_on_a_sound_clip() {
+    let dir = dir("effets-audio");
+    let mut s = server(&dir);
+    let media = call(
+        &mut s,
+        "import_media",
+        json!({ "path": dir.join("voix.wav"), "kind": "audio", "duration": 3.0, "has_audio": true }),
+    )
+    .unwrap()["created_ids"][0]
+        .clone();
+    let track = call(&mut s, "add_track", json!({ "kind": "audio" })).unwrap()["created_ids"][0].clone();
+    let clip = call(&mut s, "add_clip", json!({ "track_id": track, "media_id": media, "start": 0.0, "duration": 3.0 }))
+        .unwrap()["created_ids"][0]
+        .clone();
+    let effect = call(
+        &mut s,
+        "add_effect",
+        json!({ "clip_id": clip, "kind": "equalizer", "params": { "low_gain": -6, "high_gain": 3 } }),
+    )
+    .unwrap()["created_ids"][0]
+        .clone();
+    call(&mut s, "add_effect", json!({ "clip_id": clip, "kind": "fade", "params": { "fade_in": 0.5 } })).unwrap();
+    let kinds: Vec<String> =
+        s.backend().project().main().tracks[0].clips[0].effects.iter().map(|e| e.kind.clone()).collect();
+    assert_eq!(kinds, ["equalizer", "fade"]);
+    let err = call(&mut s, "set_param", json!({ "effect_id": effect, "name": "low_gain", "value": 40 })).unwrap_err();
+    assert!(err.contains("entre -24 et 24"), "{err}");
+    let err = call(&mut s, "add_effect", json!({ "clip_id": clip, "kind": "vignette" })).unwrap_err();
+    assert!(err.contains("piste vidéo"), "{err}");
+    let listed = call(&mut s, "list_effects", json!({})).unwrap();
+    let audio: Vec<&str> = listed["effects"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|e| e["kind"] == "audio")
+        .map(|e| e["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(audio, ["compressor", "denoise", "equalizer", "fade", "gain"]);
+}
+
+#[test]
 fn skills_are_listed_and_read_but_never_outside_their_folder() {
     let dir = dir("skills");
     std::fs::create_dir_all(dir.join("skills")).unwrap();

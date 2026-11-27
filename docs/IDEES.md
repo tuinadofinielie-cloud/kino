@@ -53,3 +53,8 @@
   roues ; parade RVB et histogramme dans la fenêtre des oscilloscopes.
 - Outil MCP de mesure de l'image (niveaux min / max, luma moyenne, dominante de couleur) pour qu'un agent étalonne
   sans regarder ; chemins de LUT relatifs au projet.
+
+- Effets audio : couper un clip copie l'effet `fade` sur les deux moitiés. Mettre `fade_out` à 0 sur la moitié
+  gauche et `fade_in` à 0 sur la droite demanderait au cœur de connaître cet effet ; à reprendre avec des fondus en
+  propriétés du clip si c'est gênant. Autres pistes : réverbération, limiteur, profil de bruit appris sur un
+  passage choisi, égaliseur paramétrique à N bandes.

@@ -108,6 +108,8 @@ pub enum EffectKind {
     #[default]
     Effect,
     Transition,
+    /// Effet audio, intégré (voir `audio_fx`) : sur un clip d'une piste audio.
+    Audio,
 }
 
 /// Type d'un paramètre. Dans le shader : `f32`, `vec2<f32>`, `vec4<f32>`
@@ -269,7 +271,7 @@ impl EffectSpec {
 }
 
 impl EffectParam {
-    fn check(&self, value: &Value) -> Result<(), String> {
+    pub(crate) fn check(&self, value: &Value) -> Result<(), String> {
         if value.type_name() != self.kind.value_type() {
             return Err(format!("attend un {}, pas un {}", self.kind.value_type(), value.type_name()));
         }
@@ -325,6 +327,21 @@ impl EffectRegistry {
         let mut problems = Vec::new();
         for (name, manifest, shader) in BUILTIN {
             registry.add(name, manifest, shader, None, &mut problems);
+        }
+        for (name, label, description, params) in crate::audio_fx::specs() {
+            let spec = EffectSpec {
+                name: name.into(),
+                kind: EffectKind::Audio,
+                label: label.into(),
+                description: description.into(),
+                params,
+                passes: 0,
+                origin: None,
+                source: String::new(),
+                offsets: Vec::new(),
+                size: 0,
+            };
+            registry.specs.insert(name.into(), spec);
         }
         for dir in dirs {
             let entries = match std::fs::read_dir(dir) {
@@ -433,6 +450,9 @@ fn build(name: &str, manifest: &str, shader: &str, origin: Option<PathBuf>) -> R
     let m: Manifest = serde_json::from_str(manifest).map_err(|e| format!("effect.json : {e}"))?;
     if m.label.trim().is_empty() {
         return Err("effect.json : `label` est vide".into());
+    }
+    if m.kind == EffectKind::Audio {
+        return Err("effect.json : un effet audio ne s'écrit pas en WGSL (`kind` : effect ou transition)".into());
     }
     if !(1..=8).contains(&m.passes) {
         return Err("effect.json : `passes` doit être entre 1 et 8".into());

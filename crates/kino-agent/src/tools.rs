@@ -396,9 +396,12 @@ pub fn list() -> Vec<Value> {
         ),
         tool(
             "add_effect",
-            "Ajoute un effet à un clip d'une piste vidéo (ou à un calque d'effets, qui l'applique à tout ce qui est \
-             dessous). Les effets d'un clip s'enchaînent dans l'ordre d'ajout. Noms, paramètres, types et bornes : \
-             `list_effects` ; un nom inconnu ou une valeur hors bornes est refusé. Renvoie l'identifiant de l'effet.",
+            "Ajoute un effet à un clip. Piste vidéo : un effet vidéo (`kind: effect` dans list_effects), ou sur un \
+             calque d'effets, appliqué à tout ce qui est dessous. Piste audio : un effet audio (`kind: audio` : gain, \
+             fade, equalizer, compressor, denoise), appliqué au son du clip avant son volume et son panoramique. Les \
+             effets d'un clip s'enchaînent dans l'ordre d'ajout. Noms, paramètres, types et bornes : `list_effects` ; \
+             un nom inconnu, du mauvais type de piste ou une valeur hors bornes est refusé. Renvoie l'identifiant de \
+             l'effet (pour set_param, set_keyframe, remove_effect).",
             json!({
                 "clip_id": id("Clip"),
                 "kind": { "type": "string", "description": "Nom de l'effet, ex. gaussian_blur" },
@@ -721,8 +724,9 @@ pub fn list() -> Vec<Value> {
         ),
         tool(
             "list_effects",
-            "Liste les effets (pour add_effect) et les transitions (pour add_transition) : nom, description, \
-             paramètres avec type, défaut, bornes et choix possibles. `pixels: true` = valeur en pixels de la \
+            "Liste les effets (pour add_effect ; `kind` : effect pour la vidéo, audio pour le son) et les \
+             transitions (pour add_transition) : nom, description, paramètres avec type, défaut, bornes et choix \
+             possibles. `pixels: true` = valeur en pixels de la \
              séquence. `problems` : effets refusés au chargement, et pourquoi.",
             none.clone(),
             &[],

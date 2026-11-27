@@ -1098,3 +1098,36 @@ Les plus récentes en bas.
   reconnu ailleurs (`Agent::for_command`) ; la barre d'export reculait d'un cheveu entre la fin des images
   (0,95000005 en f32) et la finition (0,95) ; les tests du terminal lancent `sh` hors de Windows.
 - **Intégration continue** : ajout des en-têtes ALSA et udev sous Linux (cpal, egui).
+
+## 2026-11-27 : effets audio (étape 6.8)
+- **Les effets audio sont les effets d'un clip d'une piste audio** (`Clip.effects`, déjà là) : pas de nouveau
+  champ, pas de changement de format, et les commandes existantes servent (`AddEffect`, `SetParam`,
+  `SetKeyframe`, `RemoveEffect`). Le cœur ne fait que stocker ; `kino-agent` vérifie le nom selon le type de piste
+  (vidéo → effets vidéo, audio → effets audio). Alternative écartée : une liste `audio_effects` à part (plan du
+  jalon), qui demandait un format 4 et cinq commandes en double.
+- **Même registre que les effets vidéo, type `audio`** (`EffectKind::Audio`) : `list_effects` et l'inspecteur les
+  montrent sans code à part, avec les mêmes paramètres typés et bornés. Ils sont intégrés (du Rust, pas du WGSL) :
+  un fichier par effet dans `kino-render/src/audio_fx/`, plus une ligne dans `ALL`. Un `effect.json` de type
+  `audio` est refusé au chargement.
+- **Traités dans le mixage, avant le volume, le panoramique et les fondus enchaînés** : le compresseur entend le
+  son du clip, pas celui qu'on a baissé.
+- **Par morceaux d'une seconde calés sur le début du clip, avec leur contexte** (`context` : 100 ms pour
+  l'égaliseur, cinq constantes de temps pour le compresseur, une fenêtre de chaque côté pour la réduction de
+  bruit), jamais en dehors de là où le clip sonne. Le résultat ne dépend pas de la taille des blocs demandés
+  (mesuré : écart nul entre 3 s d'un coup et des blocs de 1 024) : la lecture et l'export entendent la même
+  chose, la lecture à l'envers aussi. Alternative écartée : garder l'état des filtres d'un bloc à l'autre, qui
+  donnait un son différent selon le chemin suivi et cassait l'égalité avec l'export.
+- **Mémoire des morceaux traités** (`EffectsCache`, dans `MediaSounds`, le quart de son budget) : la lecture
+  demande des blocs de 21 ms, un morceau n'est traité qu'une fois. Clé : empreinte du clip sérialisé (effets,
+  vitesse, plage…), de sa portée, de la fréquence, et de la séquence lue pour un clip de séquence (une séquence
+  imbriquée plus bas n'y est pas : modifiée, elle n'invalide pas la mémoire, jusqu'au prochain changement du clip).
+- **Effets** : gain (dB, s'anime) ; fondus (`fade_in`, `fade_out` en secondes depuis les bords du clip, courbe
+  linéaire, douce ou à puissance constante) ; égaliseur trois bandes (biquadratiques de Bristow-Johnson : plateaux
+  pente 1 et cloche) ; compresseur (crête des deux canaux, lissage attaque/relâchement en dB, gain de rattrapage) ;
+  réduction de bruit (`rustfft`, fenêtres de Hann de 2 048 au quart, masque doux `(niveau/seuil)²` borné par la
+  réduction, mêmes gains sur les deux canaux, fenêtres calées sur le début du clip). Mesurés dans
+  `kino-render/tests/audio_effects.rs`.
+- **Limite connue** : couper un clip copie ses fondus sur les deux moitiés (la moitié gauche descend à la coupe).
+  Noté dans `IDEES.md`.
+- **Retour arrière** : retirer `audio_fx`, la branche `processed` du mixage, `EffectKind::Audio` et la vérification
+  des pistes audio ; les projets gardent leurs effets, ignorés et signalés.

@@ -4,6 +4,7 @@
 //! 16 bits flottants : on ne passe en sRGB 8 bits qu'à l'entrée (image
 //! décodée) et à la sortie (écran, fichier).
 
+mod audio_fx;
 mod compose;
 mod effects;
 mod gpu;
@@ -17,6 +18,7 @@ mod scopes;
 mod streams;
 pub mod text;
 
+pub use audio_fx::EffectsCache;
 pub use compose::{render_sequence, FrameSource, MediaFrames, Rendered};
 pub use effects::{EffectKind, EffectParam, EffectRegistry, EffectSpec, Effects, ParamKind, PRELUDE};
 pub use gpu::{Gpu, RenderError};

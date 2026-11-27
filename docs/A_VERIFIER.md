@@ -198,3 +198,13 @@ c'est un vrai agent avec une vraie demande :
    conversion LOG → Rec. 709) : le rendu ressemble-t-il à celui du logiciel d'origine ? Essayer `amount` à 0,5.
 3. Ouvrir Affichage → Oscilloscopes… (Ctrl+Maj+G) et lire la vidéo : la forme d'onde et le vecteurscope suivent-ils
    l'image sans ralentir la lecture ? Une mire de barres de couleur doit tomber dans les carrés des cibles (75 %).
+
+## Les effets audio (jalon 6, étape 6.8)
+1. Sur une voix enregistrée, ajouter dans l'inspecteur « Réduction de bruit » : le souffle baisse-t-il sans que la
+   voix sonne « sous l'eau » (gargouillis) ? Essayer `threshold` à −45 puis −60, `reduction` à 12 puis 30.
+2. « Compresseur » à −20 dB, taux 4, puis `makeup` à 6 : la voix est-elle plus régulière, sans pompage audible ?
+   Essayer `attack` à 1 ms et `release` à 50 ms pour l'entendre pomper exprès.
+3. « Égaliseur » : `low_gain` à −12 enlève-t-il le grondement ? `mid_gain` à +6 autour de 3 000 Hz rend-il la voix
+   plus présente ?
+4. « Fondus » : 1 s d'entrée et 2 s de sortie, en `smooth` puis en `equal_power` : laquelle sonne le plus naturel ?
+5. Lire le passage, puis l'exporter en WAV : le son est-il le même ? (Il l'est à l'échantillon près par mesure.)
