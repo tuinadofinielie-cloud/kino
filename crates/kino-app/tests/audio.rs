@@ -91,17 +91,32 @@ fn job(project: &Arc<Project>, at: f64) -> Job {
     }
 }
 
+/// Attente maximale du départ du son : le premier décodage lance ffprobe et ffmpeg, ce qui a pris
+/// environ 43 s sur le serveur Windows de l'intégration continue le 2026-11-27 (tous les mixeurs bloqués
+/// ensemble dans leur premier décodage, puis 0,3 s pour les tests suivants).
+const START: Duration = Duration::from_secs(180);
+/// Une fois le son parti, attente maximale entre deux paquets : au-delà, le mixage est bloqué.
+const STALL: Duration = Duration::from_secs(20);
+
 /// Fait jouer `frames` instants à la « carte son », par paquets de 480 (10 ms),
 /// (la longueur doit en être un multiple), en attendant que le mixage ait rempli le tampon (comme une vraie carte, qui
 /// ne demande qu'à son rythme). Renvoie le canal gauche.
 fn listen(shared: &Shared, frames: usize) -> Vec<f32> {
     let mut left = Vec::with_capacity(frames);
     let mut buf = vec![0f32; 480 * 2];
-    let deadline = Instant::now() + Duration::from_secs(20);
     assert_eq!(frames % 480, 0, "des paquets entiers");
+    let started = wait_start(shared, || shared.playing());
     while left.len() < frames {
+        let wait = Instant::now();
         while !shared.playing() || shared.buffered() < 480 {
-            assert!(Instant::now() < deadline, "le mixage ne remplit pas le tampon");
+            assert!(
+                wait.elapsed() < STALL,
+                "le mixage ne remplit plus le tampon : {} instants sur {frames} entendus, en lecture : {}, \
+                 {} instants prêts, son parti après {started:?}",
+                left.len(),
+                shared.playing(),
+                shared.buffered(),
+            );
             std::thread::sleep(Duration::from_millis(1));
         }
         shared.render(&mut buf, 2);
@@ -109,6 +124,22 @@ fn listen(shared: &Shared, frames: usize) -> Vec<f32> {
     }
     left.truncate(frames);
     left
+}
+
+/// Attend `ready` (le son parti) au plus [`START`] ; renvoie le temps attendu.
+fn wait_start(shared: &Shared, ready: impl Fn() -> bool) -> Duration {
+    let begin = Instant::now();
+    while !ready() {
+        assert!(
+            begin.elapsed() < START,
+            "le son ne part pas après {:?} (en lecture : {}, {} instants prêts)",
+            begin.elapsed(),
+            shared.playing(),
+            shared.buffered()
+        );
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    begin.elapsed()
 }
 
 fn heard(samples: &[f32]) -> Vec<usize> {
@@ -184,9 +215,7 @@ fn a_hungry_card_gets_silence_and_the_clock_waits_for_the_sound() {
     let engine = AudioEngine::without_output(RATE);
     let project = project(wav("constant-faim.wav", 3, |_| 16_384));
     let clock = engine.play(&job(&project, 0.0), 1);
-    while !engine.shared().playing() {
-        std::thread::sleep(Duration::from_millis(1));
-    }
+    wait_start(engine.shared(), || engine.shared().playing());
     // La carte demande d'un coup une seconde, bien plus que les 200 ms du tampon.
     let mut buf = vec![0f32; 48_000 * 2];
     engine.shared().render(&mut buf, 2);
@@ -206,9 +235,7 @@ fn mono_and_surround_cards_get_the_right_channels() {
     let project = project(wav("constant-6.wav", 3, |_| 16_384));
     engine.play(&job(&project, 0.0), 1);
     let shared = engine.shared();
-    while shared.buffered() < 960 {
-        std::thread::sleep(Duration::from_millis(1));
-    }
+    wait_start(shared, || shared.buffered() >= 960);
     // 6 canaux : gauche et droite d'abord, le reste en silence.
     let mut six = vec![9i16; 480 * 6];
     shared.render(&mut six, 6);

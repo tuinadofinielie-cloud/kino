@@ -84,6 +84,10 @@ _Mis à jour après chaque commit._
     sous Linux avec lavapipe. Le dépôt est sur GitHub (branche de travail `claude/travail`) ; le workflow est vert
     sous Windows et Ubuntu depuis le 2026-11-27 ; regarder son résultat après chaque envoi, c'est lui qui vérifie
     Windows.
+  - Tests audio de `kino-app` instables sous Windows (intégration continue, 2026-11-27) : les quatre mixeurs
+    restés bloqués environ 43 s ensemble dans leur premier décodage (ffprobe/ffmpeg lents à partir sur le serveur),
+    alors que `listen` comptait ce démarrage dans ses 20 s. Corrigé dans le test : départ du son attendu jusqu'à
+    180 s, puis 20 s au plus entre deux paquets, et l'état du tampon dans le message. Le moteur n'est pas en cause.
   - Échecs GPU intermittents vus le 2026-11-14 pendant des `cargo test` complets (lecture `[0,0,0,0]` dans
     `transparency_survives_premultiplication` et `adjustment_layers_change_what_is_below`), à un moment où
     d'autres essais GPU tournaient en parallèle. Non reproduits ensuite : 14 suites complètes, 6 suites
