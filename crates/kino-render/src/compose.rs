@@ -313,18 +313,14 @@ impl Ctx<'_> {
             draw(base, dst, &Layer { blend: mode, ..layer });
             return Ok(true);
         }
-        // Flou de mouvement : chaque pose seule sur du transparent, la moyenne, puis posée d'un coup.
-        let blank = Image::new(self.gpu, size.0, size.1)?;
-        let pose = Image::new(self.gpu, size.0, size.1)?;
-        let mut sum = Image::new(self.gpu, size.0, size.1)?;
-        let mut next = Image::new(self.gpu, size.0, size.1)?;
-        let weight = 1.0 / poses.len() as f32;
-        for at in &poses {
-            let Some(layer) = layer_at(*at) else { continue };
-            draw(&blank, &pose, &layer);
-            accumulate(self.gpu, &sum, &pose, &next, weight);
-            std::mem::swap(&mut sum, &mut next);
-        }
+        // Flou de mouvement : la moyenne des poses sur du transparent, en une passe, puis posée d'un coup.
+        let sum = Image::new(self.gpu, size.0, size.1)?;
+        let layers: Vec<Layer> = poses.iter().filter_map(|at| layer_at(*at)).collect();
+        let (image, solid) = match &content {
+            Content::Picture(image, _, _) | Content::Overlay(image) => (Some(image), None),
+            Content::Solid(color) => (None, Some(*color)),
+        };
+        motion_blur(self.gpu, image.unwrap_or(base), solid, &layers, 1.0 / poses.len() as f32, &sum);
         composite(self.gpu, base, Some(&sum), None, dst, &Layer { blend: mode, ..Layer::plain(size) });
         Ok(true)
     }
@@ -525,16 +521,31 @@ fn blur_poses(
     (0..n).map(|i| start + Time((open.0 as f64 * (i as f64 + 0.5) / n as f64).round() as i64)).collect()
 }
 
-/// `dst` = `sum` + `pose` × `weight`.
-fn accumulate(gpu: &Gpu, sum: &Image, pose: &Image, dst: &Image, weight: f32) {
-    let params = uniform(gpu, &[[weight.to_bits(), 0, 0, 0]]);
-    let (a, b, c) = (view(&sum.texture), view(&pose.texture), view(&dst.texture));
-    gpu.accumulate.dispatch(
+/// `dst` = la moyenne de `layer` (ou de la couleur `solid`) posé selon chaque
+/// pose de `poses`, chacune comptant pour `weight` (sur du transparent).
+fn motion_blur(gpu: &Gpu, layer: &Image, solid: Option<[f32; 4]>, poses: &[Layer], weight: f32, dst: &Image) {
+    let mut rows = vec![
+        bits(solid.unwrap_or([0.0; 4])),
+        [poses.len().min(MAX_BLUR_POSES) as u32, solid.is_some() as u32, weight.to_bits(), 0],
+    ];
+    for i in 0..MAX_BLUR_POSES {
+        match poses.get(i) {
+            Some(l) => {
+                let [x, y] = l.to_uv;
+                rows.push(bits([x[0], x[1], x[2], l.opacity]));
+                rows.push(bits([y[0], y[1], y[2], 0.0]));
+            }
+            None => rows.extend([[0; 4], [0; 4]]),
+        }
+    }
+    let params = uniform(gpu, &rows);
+    let (layer_view, dst_view) = (view(&layer.texture), view(&dst.texture));
+    gpu.motion_blur.dispatch(
         gpu,
         &[
-            wgpu::BindingResource::TextureView(&a),
-            wgpu::BindingResource::TextureView(&b),
-            wgpu::BindingResource::TextureView(&c),
+            wgpu::BindingResource::TextureView(&layer_view),
+            wgpu::BindingResource::Sampler(&gpu.sampler),
+            wgpu::BindingResource::TextureView(&dst_view),
             params.as_entire_binding(),
         ],
         (dst.width, dst.height),

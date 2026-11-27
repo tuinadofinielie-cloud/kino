@@ -38,7 +38,7 @@ pub struct Gpu {
     /// Le cache de piste (calque de la piste au-dessus).
     pub(crate) matte: Pass,
     /// Le flou de mouvement : somme pondérée des poses d'un calque.
-    pub(crate) accumulate: Pass,
+    pub(crate) motion_blur: Pass,
     /// Lecture filtrée (bilinéaire), bords prolongés.
     pub(crate) sampler: wgpu::Sampler,
     /// Branchements communs aux shaders d'effets.
@@ -88,7 +88,7 @@ impl Gpu {
         let display = Pass::new(&device, "display", include_str!("shaders/display.wgsl"));
         let mask = Pass::new(&device, "mask", include_str!("shaders/mask.wgsl"));
         let matte = Pass::new(&device, "matte", include_str!("shaders/matte.wgsl"));
-        let accumulate = Pass::new(&device, "accumulate", include_str!("shaders/accumulate.wgsl"));
+        let motion_blur = Pass::new(&device, "motion_blur", include_str!("shaders/motion_blur.wgsl"));
         let scope_count = Pass::new(&device, "scope_count", include_str!("shaders/scope_count.wgsl"));
         let scope_draw = Pass::new(&device, "scope_draw", include_str!("shaders/scope_draw.wgsl"));
         let no_lut = crate::lut::texture(&device, &queue, 1, &[[0.0; 3]]);
@@ -116,7 +116,7 @@ impl Gpu {
             composite,
             mask,
             matte,
-            accumulate,
+            motion_blur,
             sampler,
             effect_layout,
             effect_pipeline_layout,
