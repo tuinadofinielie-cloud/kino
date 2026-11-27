@@ -93,3 +93,32 @@ Budget retenu : 50 ms par appel (médiane). Conclusions :
   19 ms par le relais, 64 ms au 95e centile. Une seule écriture par message et `TCP_NODELAY` : 1,1 ms.
 - Le premier lancement d'un `kino-mcp.exe` tout juste compilé prend 1 à 2 s (Windows l'examine) ; ensuite le
   branchement prend 50 à 260 ms, une seule fois par session de l'agent.
+
+## 2026-11-27 : fin du jalon 6 (session cloud : 4 processeurs, rendu logiciel llvmpipe, `--release`)
+
+Mesures **indicatives** (ROADMAP, section 7) : sans carte graphique, le rendu est fait par le processeur. Pour
+juger le rendu, chaque image est ramenée à l'image de référence (4 calques et flou), qui prend 10,7 ms sur la Quadro
+d'Elix (jalon 3) et 248 ms ici, soit environ 23 fois plus. Le son et le suivi tournent sur le processeur : leurs
+chiffres valent tels quels, à la vitesse près des processeurs.
+
+| Mesure | Ici | Estimé sur la Quadro | Budget |
+|---|---|---|---|
+| Une étape d'undo (500 clips) | 270 Ko | — | quelques Mo |
+| Ouvrir le projet (500 clips) | 1,5 ms | — | < 1000 ms |
+| Appliquer une commande (`Editor`) | 0,14 ms | — | < 5 ms |
+| Commande par la session, instantané reçu | 0,32 ms | — | < 5 ms |
+| Image de l'interface, 500 clips visibles | 1,39 ms | — | < 16 ms |
+| Image 1080p de référence (4 calques, flou) | 248 ms | 10,7 ms (mesuré) | < 16 ms |
+| Image 1080p : titre animé (`reveal`, contour), rastérisé à chaque image | 34 ms | ~1,5 ms | < 16 ms |
+| Image 1080p : calque rapide, flou de mouvement 180° (32 poses) | 101 ms | ~4,4 ms | < 16 ms |
+| Image 1080p : masque ellipse, contour progressif 60 px | 78 ms | ~3,4 ms | < 16 ms |
+| Son : 1 s traitée (égaliseur, compresseur, réduction de bruit, fondus) | 13,5 ms | — | < 250 ms |
+| Suivi : une image 1080p (motif 31 px, recherche ± 32 px) | 4,3 ms | — | < 33 ms |
+
+- **Corrigé pendant la mesure** : le flou de mouvement composait chaque pose sur toute l'image puis l'ajoutait à
+  la somme (deux passes 1080p par pose, jusqu'à 64) : 905 ms ici, environ 41 ms estimés sur la Quadro, hors
+  budget. Une seule passe (`shaders/motion_blur.wgsl`) lit le calque aux 32 poses et écrit la moyenne : 101 ms
+  ici, mêmes images (tests `motion_blur.rs` inchangés).
+- Le son traité coûte 1,4 % du temps réel par clip : une piste avec toute la chaîne ne gêne pas la lecture.
+- Le suivi d'une image 1080p prend 4 ms : un clip de 10 s se suit en 1 à 2 s, décodage compris.
+- À refaire sur la machine d'Elix (`cargo run --release -p kino-app --example mesures`) : voir `A_VERIFIER.md`.
