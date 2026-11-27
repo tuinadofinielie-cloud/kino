@@ -220,6 +220,20 @@ pub enum Command {
         #[serde(default)]
         keep_duration: bool,
     },
+    /// Arrêt sur image : à `at` (temps de la séquence, dans le clip), l'image
+    /// du clip est tenue pendant `duration` (défaut 2 s) ; ce qui suit sur les
+    /// pistes du clip et de ses clips liés (ou toutes avec `all_tracks`)
+    /// recule d'autant, le son lié laisse un silence. Le clip est coupé à `at`
+    /// et le segment arrêté (une copie du clip, `speed_ramp` à 0) est inséré.
+    /// Renvoie [segment arrêté].
+    FreezeFrame {
+        clip_id: Id,
+        at: Time,
+        #[serde(default)]
+        duration: Option<Time>,
+        #[serde(default)]
+        all_tracks: bool,
+    },
     /// Fixe une propriété du clip (voir `CLIP_PROPS`) ; retire son animation.
     SetClipProp {
         clip_id: Id,
@@ -363,6 +377,7 @@ impl Command {
             Command::SetKeyframe { .. } => "set_keyframe",
             Command::RemoveKeyframe { .. } => "remove_keyframe",
             Command::SetClipSpeed { .. } => "set_clip_speed",
+            Command::FreezeFrame { .. } => "freeze_frame",
             Command::SetClipProp { .. } => "set_clip_prop",
             Command::SetClipKeyframe { .. } => "set_clip_keyframe",
             Command::RemoveClipKeyframe { .. } => "remove_clip_keyframe",
@@ -846,14 +861,17 @@ impl Project {
         let source_in = if !info.timed {
             old.source_in
         } else if speed.is_reversed() {
-            old.source_in + speed.scale(old.end() - new_end)
+            old.source_in + old.span() - old.travel(new_end - old.start)
         } else {
-            old.source_in + speed.scale(delta)
+            old.source_in + old.travel(delta)
         };
         if duration <= Time::ZERO {
             return err(format!("la durée du clip {id} doit rester positive"));
         }
-        self.check_range(pos, info.limit, new_start, source_in, speed.scale(duration))?;
+        // La source parcourue par le clip rogné, mesurée sur la rampe d'avant (les clés reculent ensuite d'autant).
+        // Un arrêt sur image (rampe à 0) ne parcourt rien : au moins un tick, pour vérifier le point d'entrée.
+        let span = (old.travel(delta + duration) - old.travel(delta)).max(Time(1));
+        self.check_range(pos, info.limit, new_start, source_in, span)?;
         self.check_free(pos, new_start, duration, Some(old.id))?;
         let clip = &mut self.track_mut(pos).clips[ci];
         clip.start = new_start;
@@ -884,9 +902,9 @@ impl Project {
         let (left_in, right_in) = if !timed {
             (source_in, source_in)
         } else if speed.is_reversed() {
-            (source_in + speed.scale(end - at), source_in)
+            (source_in + right.span() - right.travel(offset), source_in)
         } else {
-            (source_in, source_in + speed.scale(offset))
+            (source_in, source_in + right.travel(offset))
         };
         right.id = self.alloc();
         right.start = at;
@@ -914,6 +932,25 @@ impl Project {
         Ok(new_id)
     }
 
+    /// Après un changement de la propriété `prop` : si c'est la rampe de
+    /// vitesse, la source doit défiler et couvrir toute la plage parcourue.
+    fn check_ramp(&self, clip_id: Id, prop: &str) -> Res<()> {
+        if prop != "speed_ramp" {
+            return Ok(());
+        }
+        let (pos, ci) = self.locate_clip(clip_id)?;
+        let clip = &self.track(pos).clips[ci];
+        let info = self.source_info(clip.source)?;
+        if !info.timed {
+            return err(format!(
+                "le clip {clip_id} est une image fixe : il ne défile pas, pas de rampe de vitesse"
+            ));
+        }
+        // Rampe à 0 : rien de parcouru, mais le point d'entrée doit rester dans le média.
+        self.check_range(pos, info.limit, clip.start, clip.source_in, clip.span().max(Time(1)))
+            .map_err(|e| EditError(format!("avec cette rampe de vitesse, {e}")))
+    }
+
     fn speed_one(&mut self, id: Id, speed: Speed, keep_duration: bool) -> Res<()> {
         let (pos, ci) = self.locate_clip(id)?;
         let fps = self.fps(pos);
@@ -926,13 +963,19 @@ impl Project {
         }
         if !keep_duration {
             // Même contenu, autre durée.
-            clip.duration = fps.snap(speed.duration_for(clip.span()));
+            let span = clip.span();
+            clip.speed = speed;
+            clip.duration = if clip.has_ramp() {
+                duration_covering(&clip, span, fps)?
+            } else {
+                fps.snap(speed.duration_for(span))
+            };
             if clip.duration <= Time::ZERO {
                 return err("le clip deviendrait plus court qu'une image");
             }
         }
         clip.speed = speed;
-        self.check_range(pos, info.limit, clip.start, clip.source_in, clip.span())?;
+        self.check_range(pos, info.limit, clip.start, clip.source_in, clip.span().max(Time(1)))?;
         self.check_free(pos, clip.start, clip.duration, Some(clip.id))?;
         self.track_mut(pos).clips[ci] = clip;
         Ok(())
@@ -1480,6 +1523,73 @@ impl Project {
                 Ok(vec![])
             }
 
+            Command::FreezeFrame { clip_id, at, duration, all_tracks } => {
+                let (pos, ci) = self.locate_clip(*clip_id)?;
+                let fps = self.fps(pos);
+                let clip = &self.track(pos).clips[ci];
+                if self.track(pos).kind != TrackKind::Video {
+                    return err("un arrêt sur image va sur un clip d'une piste vidéo");
+                }
+                if !self.source_info(clip.source)?.timed {
+                    return err(format!(
+                        "le clip {clip_id} est une image fixe ou un générateur : il est déjà immobile, rien à arrêter"
+                    ));
+                }
+                let at = fps.snap(*at);
+                if at < clip.start || at >= clip.end() {
+                    return err(format!(
+                        "l'arrêt doit tomber dans le clip, de {:.3}s à {:.3}s (exclu)",
+                        clip.start.as_secs(),
+                        clip.end().as_secs()
+                    ));
+                }
+                let hold = fps.snap(duration.unwrap_or(Time::from_secs(2.0)));
+                if hold <= Time::ZERO {
+                    return err("la durée de l'arrêt doit faire au moins une image");
+                }
+                let mut tracks = Vec::new();
+                for id in self.group(*clip_id)? {
+                    tracks.push(self.locate_clip(id)?.0);
+                }
+                let tracks = self.ripple_tracks(pos.0, tracks, *all_tracks);
+                // Comme une insertion : ce qui est à cheval sur `at` est coupé, puis tout ce qui suit recule.
+                let mut rights = Vec::new();
+                for &p in &tracks {
+                    if let Some(c) = self.track(p).clips.iter().find(|c| c.start < at && at < c.end()) {
+                        rights.push(self.split_one(c.id, at)?);
+                    }
+                }
+                self.relink_halves(&rights);
+                // La partie qui commence à `at` sur la piste du clip : c'est elle qu'on arrête.
+                let ci = self.track(pos).clips.iter().position(|c| c.start == at).expect("coupé à `at`");
+                let after = self.track(pos).clips[ci].clone();
+                self.shift_after(pos.0, &tracks, at, hold, *all_tracks)?;
+                let mut frozen = after.clone();
+                frozen.id = self.alloc();
+                frozen.start = at;
+                frozen.duration = hold;
+                frozen.link = None;
+                frozen.markers.clear();
+                for effect in &mut frozen.effects {
+                    effect.id = self.alloc();
+                }
+                // L'image montrée tout du long : celle du début de la suite (à l'envers, la fin de sa plage).
+                if after.speed.is_reversed() {
+                    frozen.source_in = after.source_in + after.span();
+                }
+                frozen.props.insert("speed_ramp".into(), Param::Static(Value::Number(0.0)));
+                let id = frozen.id;
+                self.check_free(pos, at, hold, None)?;
+                let track = self.track_mut(pos);
+                let index = track.clips.partition_point(|c| c.start < at);
+                track.clips.insert(index, frozen);
+                // Une transition qui entrait dans la suite entre maintenant dans l'arrêt.
+                for t in track.transitions.iter_mut().filter(|t| t.right == after.id) {
+                    t.right = id;
+                }
+                Ok(vec![id])
+            }
+
             Command::LinkClips { clip_ids } => {
                 let mut members = Vec::new();
                 let mut seq = None;
@@ -1640,6 +1750,7 @@ impl Project {
                 let clip = &mut self.track_mut(pos).clips[ci];
                 check_prop(name, kind, clip.source, value).map_err(EditError)?;
                 clip.props.insert(name.clone(), Param::Static(value.clone()));
+                self.check_ramp(*clip_id, name)?;
                 Ok(vec![])
             }
 
@@ -1658,6 +1769,7 @@ impl Project {
                     .or_insert_with(|| Param::Animated(Vec::new()))
                     .set_key(prop, key)
                     .map_err(EditError)?;
+                self.check_ramp(*clip_id, prop)?;
                 Ok(vec![])
             }
 
@@ -1677,6 +1789,7 @@ impl Project {
                     param.set_key(prop, Keyframe { time, ..key.clone() }).map_err(EditError)?;
                 }
                 clip.props.insert(prop.clone(), param);
+                self.check_ramp(*clip_id, prop)?;
                 Ok(vec![])
             }
 
@@ -1744,6 +1857,7 @@ impl Project {
                 let (pos, ci) = self.locate_clip(*clip_id)?;
                 let fps = self.fps(pos);
                 remove_key(&mut self.track_mut(pos).clips[ci].props, "propriété", prop, fps.snap(*time))?;
+                self.check_ramp(*clip_id, prop)?;
                 Ok(vec![])
             }
         }
@@ -1792,6 +1906,32 @@ fn remove_key(params: &mut BTreeMap<String, Param>, what: &str, name: &str, time
 
 /// Recule les images clés et les repères du clip de `by` (son début a avancé
 /// d'autant) : ils restent accrochés au contenu.
+/// La durée (sur la grille) qu'il faut au clip, avec sa rampe, pour parcourir
+/// `span` de source : la plus proche, par dichotomie sur le nombre d'images.
+fn duration_covering(clip: &Clip, span: Time, fps: Fps) -> Res<Time> {
+    let at = |n: i64| clip.travel(fps.frames_to_time(n));
+    // Une rampe qui reste à 0 n'avance plus : on s'arrête à 24 h d'images.
+    let cap = (fps.num as i64 * 86_400 / fps.den.max(1) as i64).max(1);
+    let mut hi = 1i64;
+    while at(hi) < span {
+        if hi >= cap {
+            return err("avec cette rampe, le clip n'avance pas assez : impossible de garder le même contenu");
+        }
+        hi = (hi * 2).min(cap);
+    }
+    let mut lo = 0i64;
+    while hi - lo > 1 {
+        let mid = (lo + hi) / 2;
+        if at(mid) < span {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    let n = if lo > 0 && span - at(lo) < at(hi) - span { lo } else { hi };
+    Ok(fps.frames_to_time(n))
+}
+
 fn shift_keyframes(clip: &mut Clip, by: Time) {
     let effect_params = clip.effects.iter_mut().flat_map(|e| e.params.values_mut());
     let mask_props = clip.masks.iter_mut().flat_map(|m| m.props.values_mut());

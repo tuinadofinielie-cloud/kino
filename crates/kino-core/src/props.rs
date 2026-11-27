@@ -26,6 +26,8 @@ pub enum PropGroup {
     Audio,
     /// Les clips de ces générateurs.
     Generator(&'static [Generator]),
+    /// Tout clip dont la source défile (vidéo, son, séquence), sur toute piste.
+    Timed,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -144,6 +146,16 @@ pub static CLIP_PROPS: &[PropSpec] = &[
                       darken, lighten, difference ; défaut normal ; ne s'anime pas",
         default: Default::Text("normal"),
         rule: Rule::OneOf(BLEND_MODES),
+    },
+    PropSpec {
+        name: "speed_ramp",
+        group: PropGroup::Timed,
+        description: "nombre de 0 à 100, multiplie la vitesse du clip (`set_clip_speed`) à chaque instant : animé, \
+                      il donne une rampe de vitesse (ex. clés 1 → 0.2 → 1 en `smooth` : un ralenti qui arrive et \
+                      repart en douceur) ; 0 = image arrêtée. La durée du clip ne change pas, la source parcourue \
+                      si : elle doit tenir dans le média. Une vidéo et son son liés se règlent chacun ; défaut 1",
+        default: Default::Number(1.0),
+        rule: Rule::Between(0.0, 100.0),
     },
     PropSpec {
         name: "matte",
@@ -309,6 +321,8 @@ impl PropSpec {
             PropGroup::Visual => kind == TrackKind::Video,
             PropGroup::Audio => kind == TrackKind::Audio,
             PropGroup::Generator(list) => matches!(source, Source::Generator(g) if list.contains(&g)),
+            // Une image fixe passe ici : la commande la refuse (le média dit s'il défile).
+            PropGroup::Timed => !matches!(source, Source::Generator(_)),
         }
     }
 

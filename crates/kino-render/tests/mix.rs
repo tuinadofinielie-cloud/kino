@@ -357,3 +357,30 @@ fn sounds_from_a_real_file_match_its_samples() {
     assert!(near(at(&m, 100_000).0, expected(48_000 + 43_999)));
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn a_speed_ramp_reads_the_source_where_the_core_says() {
+    let mut ed = editor();
+    let a = audio_track(&mut ed, None);
+    let media = import(&mut ed, "rampe.wav", 10.0);
+    let clip = add(&mut ed, a, Source::Media(media), 0.0, 0.0, 2.0);
+    // 1 → 2 sur la première seconde, puis 2 : 3 s de source en 2 s.
+    let keys = vec![
+        Keyframe { time: secs(0.0), value: Value::Number(1.0), interp: Interp::Smooth },
+        Keyframe { time: secs(1.0), value: Value::Number(2.0), interp: Interp::Linear },
+    ];
+    ed.apply(Command::SetClipAnimation { clip_id: clip, prop: "speed_ramp".into(), keys }).unwrap();
+    // La source dit où on la lit : l'échantillon n vaut n / 10⁶.
+    let mut fake = Fake::default().with("rampe.wav", |n| (n as f32 / 1e6, n as f32 / 1e6));
+    let m = mix(&ed, &mut fake, 0.0, 2.0);
+    let c = ed.project().clip(clip).unwrap().clone();
+    for n in [0usize, 1_000, 24_000, 47_999, 48_000, 70_123, 95_000] {
+        let want = c.source_time(secs(n as f64 / RATE as f64)).as_secs() * RATE as f64 / 1e6;
+        let got = at(&m, n).0 as f64;
+        assert!((got - want).abs() < 2e-6, "échantillon {n} : source {} au lieu de {}", got * 1e6, want * 1e6);
+    }
+    // Arrêtée (rampe à 0) : la même position tout du long.
+    set(&mut ed, clip, "speed_ramp", 0.0);
+    let m = mix(&ed, &mut fake, 0.0, 2.0);
+    assert!(near(at(&m, 10).0, at(&m, 90_000).0));
+}

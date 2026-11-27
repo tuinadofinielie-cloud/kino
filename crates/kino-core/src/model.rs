@@ -1,5 +1,5 @@
 use crate::time::{Fps, Time};
-use crate::value::{Param, Value};
+use crate::value::{Interp, Keyframe, Param, Value};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -311,7 +311,14 @@ impl Clip {
 
     /// Longueur de source parcourue : `[source_in, source_in + span)`.
     pub fn span(&self) -> Time {
-        self.speed.scale(self.duration)
+        self.travel(self.duration)
+    }
+
+    /// Source parcourue (sens ignoré) entre le début du clip et son instant
+    /// `t` (négatif : avant le début) : la vitesse du clip fois l'intégrale de
+    /// sa rampe `speed_ramp`.
+    pub fn travel(&self, t: Time) -> Time {
+        self.speed.scale(ramp_integral(self.props.get("speed_ramp"), t))
     }
 
     /// Instant de la source montré à l'instant `t` du clip (relatif à son début).
@@ -319,11 +326,88 @@ impl Clip {
     /// rendu montre alors l'image qui s'achève à cet instant.
     pub fn source_time(&self, t: Time) -> Time {
         if self.speed.is_reversed() {
-            self.source_in + self.span() - self.speed.scale(t)
+            self.source_in + self.span() - self.travel(t)
         } else {
-            self.source_in + self.speed.scale(t)
+            self.source_in + self.travel(t)
         }
     }
+
+    /// Vrai si le clip a une rampe de vitesse (`speed_ramp` autre que 1).
+    pub fn has_ramp(&self) -> bool {
+        match self.props.get("speed_ramp") {
+            None => false,
+            Some(Param::Static(Value::Number(v))) => *v != 1.0,
+            Some(_) => true,
+        }
+    }
+}
+
+/// Sous-intervalles de la méthode de Simpson pour un segment de rampe courbe.
+const RAMP_STEPS: i128 = 32;
+
+/// `∫₀ᵗ rampe`, en ticks : la rampe (rapport de vitesse, 1 = normal) est
+/// absente (1), fixe, ou animée. Calcul en entiers : vitesses en millionièmes
+/// ([`Speed`]) ; exact par morceaux fixes et linéaires, méthode de Simpson
+/// (32 pas, vitesses arrondies au millionième) pour les autres courbes. Le
+/// résultat ne dépend que des clés : deux appels donnent les mêmes ticks.
+pub(crate) fn ramp_integral(ramp: Option<&Param>, t: Time) -> Time {
+    let keys = match ramp {
+        None => return t,
+        Some(Param::Static(v)) => return Speed(speed_of(v)).scale(t),
+        Some(Param::Animated(keys)) if !keys.is_empty() => keys,
+        Some(Param::Animated(_)) => return t,
+    };
+    Time((area_to(keys, t.0 as i128) - area_to(keys, 0)) as i64)
+}
+
+/// Une valeur de rampe en millionièmes, jamais négative.
+fn speed_of(v: &Value) -> i64 {
+    match v {
+        Value::Number(n) => Speed::from_ratio(n.max(0.0)).0,
+        _ => Speed::NORMAL.0,
+    }
+}
+
+/// `∫` de la rampe depuis la première clé jusqu'à `x` (ticks ; négatif avant
+/// elle). Avant la première clé et après la dernière, la rampe garde leur valeur.
+fn area_to(keys: &[Keyframe], x: i128) -> i128 {
+    const UNIT: i128 = 1_000_000;
+    let first = &keys[0];
+    let t0 = first.time.0 as i128;
+    if x <= t0 {
+        return (x - t0) * speed_of(&first.value) as i128 / UNIT;
+    }
+    let mut total = 0i128;
+    for pair in keys.windows(2) {
+        let (a, b) = (&pair[0], &pair[1]);
+        let (ta, tb) = (a.time.0 as i128, b.time.0 as i128);
+        let y = x.min(tb);
+        let dt = y - ta;
+        let (va, vb) = (speed_of(&a.value) as i128, speed_of(&b.value) as i128);
+        total += match a.interp {
+            Interp::Hold => dt * va / UNIT,
+            Interp::Linear => (va * dt + (vb - va) * dt * dt / (2 * (tb - ta))) / UNIT,
+            interp => {
+                // Simpson sur [ta, y] : poids 1, 4, 2, 4, …, 4, 1.
+                let len = (tb - ta) as f64;
+                let at = |u: i128| {
+                    let v = a.value.lerp(&b.value, interp.ease((u - ta) as f64 / len));
+                    speed_of(&v) as i128
+                };
+                let mut sum = 0i128;
+                for j in 0..=RAMP_STEPS {
+                    let w = if j == 0 || j == RAMP_STEPS { 1 } else if j % 2 == 1 { 4 } else { 2 };
+                    sum += w * at(ta + dt * j / RAMP_STEPS);
+                }
+                dt * sum / (3 * RAMP_STEPS * UNIT)
+            }
+        };
+        if x <= tb {
+            return total;
+        }
+    }
+    let last = &keys[keys.len() - 1];
+    total + (x - last.time.0 as i128) * speed_of(&last.value) as i128 / UNIT
 }
 
 /// Vitesse de lecture d'un clip, en millionièmes : un entier, pour que le

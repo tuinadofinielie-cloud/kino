@@ -169,7 +169,7 @@ impl Value {
 
     /// Mélange composante par composante ; `x` = 0 donne `self`, 1 donne `to`.
     /// Deux valeurs qui ne s'interpolent pas : on garde `self`.
-    fn lerp(&self, to: &Value, x: f64) -> Value {
+    pub(crate) fn lerp(&self, to: &Value, x: f64) -> Value {
         let mix = |a: f64, b: f64| a + (b - a) * x;
         match (self, to) {
             (Value::Number(a), Value::Number(b)) => Value::Number(mix(*a, *b)),
@@ -256,7 +256,7 @@ impl Interp {
 
     /// Avancement de la valeur (0 = clé de départ, 1 = clé d'arrivée) quand
     /// le temps est à la fraction `x` du chemin entre les deux clés.
-    fn ease(&self, x: f64) -> f64 {
+    pub(crate) fn ease(&self, x: f64) -> f64 {
         match *self {
             Interp::Hold => 0.0,
             Interp::Linear => x,

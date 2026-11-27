@@ -37,6 +37,7 @@ const COMMANDS: &[&str] = &[
     "set_mask_prop",
     "set_mask_animation",
     "set_clip_speed",
+    "freeze_frame",
     "link_clips",
     "unlink_clips",
     "add_transition",
@@ -60,6 +61,7 @@ fn clip_props_doc() -> String {
         let target = match p.group {
             PropGroup::Visual => "clips des pistes vidéo".to_string(),
             PropGroup::Audio => "clips des pistes audio".to_string(),
+            PropGroup::Timed => "clips vidéo ou audio dont la source défile".to_string(),
             PropGroup::Generator(list) => {
                 let names: Vec<_> = list.iter().map(|g| json!(g).as_str().unwrap_or("?").to_string()).collect();
                 format!("générateurs {}", names.join(", "))
@@ -441,13 +443,24 @@ pub fn list() -> Vec<Value> {
              défaut le clip montre le même contenu et sa durée change (refusé s'il mord alors sur le clip suivant) ; \
              avec keep_duration, il garde sa durée et c'est la portion de source utilisée qui change. Le rognage et \
              la coupe tiennent compte de la vitesse. Sans effet possible sur une image fixe ou un générateur. \
-             S'applique aussi aux clips liés.",
+             S'applique aussi aux clips liés. Pour une vitesse qui varie (rampe, ralenti progressif), animer la              propriété `speed_ramp` du clip avec set_clip_animation : elle multiplie cette vitesse.",
             json!({
                 "clip_id": id("Clip"),
                 "speed": { "type": "number", "description": "Rapport de vitesse, ex. 0.5, 2, -1" },
                 "keep_duration": { "type": "boolean", "description": "Garder la durée du clip ; false par défaut" },
             }),
             &["clip_id", "speed"],
+        ),
+        tool(
+            "freeze_frame",
+            "Arrêt sur image : à l'instant `at` (temps de la séquence, dans le clip), l'image du clip vidéo est tenue              pendant `duration` secondes (défaut 2). Le clip est coupé à `at`, un segment arrêté (copie du clip avec              speed_ramp à 0, mêmes effets et propriétés) est inséré, et ce qui suit sur les pistes du clip et de ses              clips liés recule d'autant (le son lié laisse un silence) ; avec all_tracks, toutes les pistes reculent.              Renvoie l'identifiant du segment arrêté. Refusé sur une image fixe, un générateur ou une piste audio.",
+            json!({
+                "clip_id": id("Clip vidéo"),
+                "at": secs("Instant à arrêter, temps de la séquence"),
+                "duration": secs("Durée de l'arrêt (défaut 2)"),
+                "all_tracks": { "type": "boolean", "description": "Faire reculer toutes les pistes ; false par défaut" },
+            }),
+            &["clip_id", "at"],
         ),
         tool(
             "link_clips",

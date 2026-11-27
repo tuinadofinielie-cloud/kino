@@ -130,6 +130,9 @@ fn number(value: Option<Value>, default: f64) -> f64 {
     }
 }
 
+/// Avec une rampe de vitesse, échantillons entre deux positions calculées exactement.
+const RAMP_STRIDE: usize = 256;
+
 /// Gains gauche et droite d'un clip à l'instant `local` (depuis son début).
 fn clip_gains(clip: &Clip, local: Time) -> (f32, f32) {
     let gain = 10f64.powf(number(clip.prop("volume", local), 0.0) / 20.0);
@@ -177,10 +180,42 @@ impl Mix<'_> {
         (num.div_euclid(den) as i64, num.rem_euclid(den) as f64 / den as f64)
     }
 
+    /// Avec une rampe de vitesse : la position dans la source (en
+    /// échantillons, fraction comprise) de l'échantillon `m` de la timeline.
+    fn ramp_position(&self, clip: &Clip, m: i64) -> f64 {
+        let local = Time((m as i128 * TICKS / self.rate as i128) as i64) - clip.start;
+        let at = clip.source_time(local).0 as f64 * self.rate as f64 / TICKS as f64;
+        // À l'envers : l'échantillon qui précède la fin (exclue), comme sans rampe.
+        if clip.speed.is_reversed() {
+            at - 1.0
+        } else {
+            at
+        }
+    }
+
     /// Ajoute à `out` les échantillons `a..b` (timeline) du clip.
     fn clip(&mut self, clip: &Clip, reach: &Reach, a: i64, b: i64, out: &mut [f32]) {
-        let (p0, _) = self.source_position(clip, a);
-        let (p1, _) = self.source_position(clip, b - 1);
+        // Avec une rampe, la position exacte tous les `RAMP_STRIDE` échantillons,
+        // droite entre deux (l'intégrale de la rampe coûte trop pour chacun).
+        let ramp = clip.has_ramp();
+        let anchors: Vec<f64> = if ramp {
+            (0..=((b - a) as usize).div_ceil(RAMP_STRIDE))
+                .map(|k| self.ramp_position(clip, a + (k * RAMP_STRIDE) as i64))
+                .collect()
+        } else {
+            Vec::new()
+        };
+        let position = |this: &Self, m: i64| -> (i64, f64) {
+            if !ramp {
+                return this.source_position(clip, m);
+            }
+            let i = (m - a) as usize;
+            let (k, r) = (i / RAMP_STRIDE, (i % RAMP_STRIDE) as f64 / RAMP_STRIDE as f64);
+            let at = anchors[k] + (anchors[k + 1] - anchors[k]) * r;
+            (at.floor() as i64, at - at.floor())
+        };
+        let (p0, _) = position(self, a);
+        let (p1, _) = position(self, b - 1);
         let lo = p0.min(p1);
         let len = (p0.max(p1) - lo + 2) as usize;
         let Some(source) = self.read(clip, lo, len) else { return };
@@ -199,7 +234,7 @@ impl Mix<'_> {
                 fade *= (progress(t, f) * FRAC_PI_2).cos();
             }
             let (left, right) = (gains.0 * fade as f32, gains.1 * fade as f32);
-            let (p, frac) = self.source_position(clip, m);
+            let (p, frac) = position(self, m);
             let j = (p - lo) as usize * MIX_CHANNELS;
             let frac = frac as f32;
             let at = |c: usize| source[j + c] * (1.0 - frac) + source[j + MIX_CHANNELS + c] * frac;
