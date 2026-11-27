@@ -303,9 +303,24 @@ impl Drop for Cleanup {
             let _ = child.wait();
         }
         for file in &self.files {
-            let _ = std::fs::remove_file(file);
+            remove_soon(file);
         }
     }
+}
+
+/// Supprime `file`, en réessayant un moment s'il est encore pris. Sous
+/// Windows, un fichier que tenait un processus qu'on vient de tuer, ou que
+/// l'antivirus ou l'indexation lisent, refuse un temps d'être supprimé :
+/// sans attendre, l'annulation laissait les fichiers provisoires derrière elle.
+fn remove_soon(file: &Path) {
+    for _ in 0..50 {
+        match std::fs::remove_file(file) {
+            Ok(()) => return,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return,
+            Err(_) => std::thread::sleep(Duration::from_millis(40)),
+        }
+    }
+    // Toujours pris après 2 s : on n'insiste pas, le test d'annulation le verra.
 }
 
 /// `nom.partiel.ext` à côté de `path`.

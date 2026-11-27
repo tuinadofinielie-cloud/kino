@@ -1083,10 +1083,17 @@ Les plus récentes en bas.
   couleur d'un pixel transparent ne compte pas : le fond vert s'écartait de 224 niveaux sur des pixels invisibles),
   écart de 8 niveaux au plus, et au plus 1 % des pixels au-delà de 2. Près du noir, l'encodage sRGB grossit un
   écart infime en lumière linéaire en 3 à 5 niveaux entre lavapipe et la Quadro. Les mêmes images servent partout.
-- **Captures de l'interface rangées par système** (`tests/snapshots` pour Windows, `tests/snapshots/linux`) : les
-  vignettes viennent de ffmpeg, qui ne décode pas au pixel près d'une version à l'autre (9.0 sous Windows, 6.1
-  sous Ubuntu 24.04 comme l'intégration continue). Les captures Linux ont été regardées : identiques à celles de
-  Windows en dehors des vignettes et de la position de la souris simulée.
+- **Captures de l'interface : les mêmes partout, avec une tolérance** (`common::snapshot_options` : seuil 1,0,
+  400 pixels ; 5 000 pour `montage` et `timeline`, qui montrent des vignettes vidéo). La mise à l'échelle de
+  ffmpeg ne donne pas les mêmes pixels d'une machine à l'autre : la session cloud s'écartait de jusqu'à 3 600
+  pixels sur les vignettes, alors que l'Ubuntu de l'intégration continue retombait sur les images de Windows.
+  Une capture par système a été essayée puis retirée : elle dépendait de la machine, pas du système. Une mise en
+  page changée touche bien plus de pixels que la tolérance.
+- **Annulation d'un export sous Windows** : les fichiers provisoires restaient (vu sur l'intégration continue) ;
+  un fichier que tenait ffmpeg, tué à l'instant, ou que lit l'antivirus, refuse un temps d'être supprimé.
+  `remove_soon` réessaie pendant 2 s.
+- **Capture `effet_agent`** : attendait 400 ms au lieu d'attendre l'image du projet à jour ; trop court pour le
+  rendu logiciel de l'intégration continue.
 - **Corrigés au passage, vus seulement sous Linux** : un chemin Windows (`C:\outils\codex.exe`) n'était pas
   reconnu ailleurs (`Agent::for_command`) ; la barre d'export reculait d'un cheveu entre la fin des images
   (0,95000005 en f32) et la finition (0,95) ; les tests du terminal lancent `sh` hors de Windows.

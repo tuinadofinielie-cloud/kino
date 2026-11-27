@@ -101,10 +101,10 @@ pub fn gpu() -> Arc<kino_render::Gpu> {
     Arc::clone(GPU.get_or_init(|| Arc::new(kino_render::Gpu::new().expect("le rendu a besoin d'une carte graphique"))))
 }
 
-/// Où ranger les captures de l'interface. Les vignettes viennent de ffmpeg, qui
-/// ne décode pas au pixel près d'une version à l'autre (9.0 sous Windows, 6.1
-/// sous Ubuntu 24.04, comme l'intégration continue) : une capture par système.
+/// Les réglages des captures de l'interface. Les vignettes viennent de ffmpeg,
+/// dont la mise à l'échelle ne donne pas les mêmes pixels d'une machine à
+/// l'autre (instructions du processeur, version) : une petite part de pixels
+/// différents est tolérée, une mise en page changée en touche bien plus.
 pub fn snapshot_options() -> egui_kittest::SnapshotOptions {
-    let dir = if cfg!(windows) { "snapshots" } else { "snapshots/linux" };
-    egui_kittest::SnapshotOptions::new().output_path(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests").join(dir))
+    egui_kittest::SnapshotOptions::new().threshold(1.0).max_failed_pixels(400)
 }

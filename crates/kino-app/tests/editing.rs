@@ -517,7 +517,11 @@ fn the_drag_preview_shows_where_clips_go() {
     }
     assert!(harness.state().timeline().busy());
     assert_eq!(*harness.state().timeline().selection(), set(&[ids.c]));
-    harness.snapshot_options("montage", &common::snapshot_options().threshold(1.0).max_failed_pixels(600));
+    harness.snapshot_options(
+        "montage",
+        // Vignettes vidéo : jusqu'à 4 000 pixels varient d'une machine à l'autre (voir `snapshot_options`).
+        &common::snapshot_options().max_failed_pixels(5000),
+    );
     // Échap : le geste est abandonné, rien n'est envoyé.
     harness.key_press(egui::Key::Escape);
     settle(&mut harness);

@@ -294,9 +294,9 @@ GitHub privé, pour ne plus charger le PC d'Elix.
 3. **Windows est vérifié par l'intégration continue** (`.github/workflows/ci.yml`). Après chaque envoi, regarder
    son résultat ; un échec sous Windows se corrige avant d'avancer.
 4. **Rendu** : lavapipe pour les tests et les PNG de vérification, regardés avant d'être gardés.
-5. **Captures de l'interface** : une par système (`tests/snapshots` pour Windows, `tests/snapshots/linux`). Une
-   capture Windows qui doit changer ne peut pas être refaite ici : la noter dans `A_VERIFIER.md` avec la commande
-   (`UPDATE_SNAPSHOTS=1 cargo test -p kino-app --test <fichier>`) pour qu'Elix la refasse et la regarde.
+5. **Captures de l'interface** : les mêmes partout, avec une tolérance (`common::snapshot_options`). Une capture
+   refaite ici (`UPDATE_SNAPSHOTS=1`) doit être regardée, puis vérifiée par l'intégration continue sous Windows ;
+   si Windows s'en écarte, le noter dans `A_VERIFIER.md` pour qu'Elix la refasse chez lui.
 6. **Ce qui ne se vérifie que sous Windows ou sur une vraie carte** (ConPTY, encodeurs matériels, fluidité,
    budgets de performance) va dans `A_VERIFIER.md` avec les étapes exactes, et on continue.
 7. **Les mesures de performance prises ici sont indicatives** (2 processeurs, rendu logiciel) : les noter comme

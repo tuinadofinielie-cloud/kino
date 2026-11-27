@@ -240,7 +240,11 @@ fn the_timeline_shows_clips_transitions_markers_and_waveforms() {
     assert_eq!(timeline.view.left, Time::ZERO);
     let end = timeline.view.x(secs(6.0));
     assert!((end - timeline.width() * 0.95).abs() < 1.0, "{end} / {}", timeline.width());
-    harness.snapshot_options("timeline", &common::snapshot_options().threshold(1.0).max_failed_pixels(600));
+    harness.snapshot_options(
+        "timeline",
+        // Vignettes vidéo : jusqu'à 4 000 pixels varient d'une machine à l'autre (voir `snapshot_options`).
+        &common::snapshot_options().max_failed_pixels(5000),
+    );
 }
 
 #[test]

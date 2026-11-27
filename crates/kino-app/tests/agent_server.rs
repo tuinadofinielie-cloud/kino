@@ -42,7 +42,8 @@ fn harness(info: &Path) -> Harness<'static, KinoApp> {
 
 /// Fait tourner l'interface (elle lit les événements de la session) jusqu'à `done`.
 fn until(harness: &mut Harness<'_, KinoApp>, what: &str, done: impl Fn(&KinoApp) -> bool) {
-    let deadline = Instant::now() + Duration::from_secs(10);
+    // Large : le rendu logiciel de l'intégration continue est lent.
+    let deadline = Instant::now() + Duration::from_secs(30);
     while !done(harness.state()) {
         assert!(Instant::now() < deadline, "en attente : {what}");
         std::thread::sleep(Duration::from_millis(5));
@@ -287,10 +288,15 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
     until(&mut harness, "effet sur le clip", |app| {
         app.snapshot().project.main().tracks.first().and_then(|t| t.clips.first()).is_some_and(|c| c.effects.len() == 1)
     });
-    // L'inspecteur le montre sous son nom, et la visionneuse le rend.
-    for _ in 0..20 {
+    // L'inspecteur le montre sous son nom, et la visionneuse le rend : on attend l'image de ce projet-là, à
+    // cet instant-là (un temps fixe ne suffisait pas au rendu logiciel lent de l'intégration continue).
+    until(&mut harness, "image avec l'effet", |app| {
+        app.viewer().shown().is_some_and(|s| {
+            std::sync::Arc::ptr_eq(&s.job.project, &app.snapshot().project) && s.job.at == app.viewer().playhead
+        })
+    });
+    for _ in 0..3 {
         harness.step();
-        std::thread::sleep(Duration::from_millis(20));
     }
     use egui_kittest::kittest::Queryable;
     harness.get_by_label("Peinture rouge");
