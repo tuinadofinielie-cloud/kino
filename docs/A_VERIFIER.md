@@ -234,3 +234,8 @@ c'est un vrai agent avec une vraie demande :
    donne-t-il le même rendu ? Un seul Ctrl+Z l'enlève-t-il ?
 3. La bibliothèque est-elle pratique pour trouver un effet (recherche « flou », « noir ») ? Préférerais-tu un
    onglet fixe à côté de la bibliothèque de médias, ou le glisser-déposer d'un effet sur un clip ?
+
+## Les budgets du jalon 6 sur ta machine (jalon 6, étape 6.12)
+1. `cargo run --release -p kino-app --example mesures` dans le dossier du projet.
+2. Les lignes « titre animé », « flou de mouvement » et « masque » doivent rester sous 16 ms sur la Quadro
+   (estimées à 1,5, 4,4 et 3,4 ms depuis la session cloud). Copier le tableau dans `docs/MESURES.md` ou me le donner.
