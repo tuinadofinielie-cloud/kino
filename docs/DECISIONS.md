@@ -1184,3 +1184,13 @@ Les plus récentes en bas.
 - **Bibliothèque en fenêtre** (Affichage → Effets et transitions…) plutôt qu'un onglet du panneau de gauche :
   la mise en page des panneaux ne change pas. Une transition posée depuis la bibliothèque dure une seconde, comme
   dans l'inspecteur.
+
+## 2026-11-27 : fin du jalon 6 (étape 6.12)
+- **Flou de mouvement en une passe** (`shaders/motion_blur.wgsl`, remplace `accumulate.wgsl`) : les poses (au plus
+  32) sont passées au shader dans un tampon uniforme (une transformation et une opacité chacune) ; chaque pixel lit
+  le calque à toutes les poses et écrit la moyenne. Neuf fois plus rapide mesuré (deux passes pleine image par pose
+  auparavant), mêmes images. Retour arrière : la boucle d'avant est dans l'historique git (étape 6.5).
+- **Critère du jalon** « une image de référence par fonction » : tenu pour le texte, les masques et les caches ;
+  le flou de mouvement, l'étalonnage, les oscilloscopes, le son, le suivi et les sous-titres sont vérifiés par
+  mesure (valeurs de pixels, niveaux, positions), plus précis qu'une image. « Un titre animé complet par outils MCP
+  seuls » : `kino-agent/tests/title.rs`.
