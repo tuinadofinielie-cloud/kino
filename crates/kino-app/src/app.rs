@@ -20,7 +20,7 @@ use crate::timeline_ui::TimelinePanel;
 use crate::viewer::Preview;
 use crate::viewer_ui::ViewerPanel;
 use eframe::egui::{self, ViewportCommand};
-use kino_core::{Project, Time, TrackKind};
+use kino_core::{Command, Id, Project, Time, TrackKind};
 use kino_render::{EffectRegistry, Effects, Gpu};
 use kino_session::{Event, Request, Session, Snapshot};
 use std::path::PathBuf;
@@ -278,6 +278,53 @@ impl KinoApp {
 
     pub fn curves_window_mut(&mut self) -> &mut crate::curves::CurvesWindow {
         &mut self.curves
+    }
+
+    /// Pose les répliques d'un fichier `.srt` sur une nouvelle piste « Sous-titres »
+    /// (un seul Ctrl+Z) ; une erreur de lecture va dans la barre d'état.
+    pub fn import_subtitles(&mut self, path: &std::path::Path) {
+        match kino_core::read_srt_file(path) {
+            Ok(cues) if cues.is_empty() => {
+                self.message = Some(format!("{} : 0 {}", path.display(), self.t("subtitles.imported")))
+            }
+            Ok(cues) => {
+                let n = cues.len();
+                self.session.apply(vec![Command::AddSubtitles {
+                    sequence_id: None,
+                    track_id: None,
+                    cues,
+                    style: Default::default(),
+                }]);
+                self.message = Some(format!("{n} {}", self.t("subtitles.imported")));
+            }
+            Err(e) => self.message = Some(e),
+        }
+    }
+
+    /// La piste dont on exporte les sous-titres : celle du clip de texte choisi,
+    /// sinon la plus haute piste vidéo qui a des clips de texte.
+    pub fn subtitle_track(&self) -> Option<Id> {
+        let seq = self.snapshot.project.main();
+        let is_text = |c: &kino_core::Clip| c.source == kino_core::Source::Generator(kino_core::Generator::Text);
+        let selected =
+            seq.tracks.iter().find(|t| t.clips.iter().any(|c| is_text(c) && self.timeline.selection().contains(&c.id)));
+        selected
+            .or_else(|| seq.tracks.iter().rev().find(|t| t.kind == TrackKind::Video && t.clips.iter().any(is_text)))
+            .map(|t| t.id)
+    }
+
+    /// Écrit les clips de texte de la piste `track` dans `path`.
+    pub fn export_subtitles(&mut self, track: Id, path: &std::path::Path) {
+        let cues = kino_core::cues_of_track(&self.snapshot.project, track).unwrap_or_default();
+        self.message = Some(match std::fs::write(path, kino_core::write_srt(&cues)) {
+            Ok(()) => format!("{} {} {}", cues.len(), self.t("subtitles.exported"), path.display()),
+            Err(e) => format!("{} : {e}", path.display()),
+        });
+    }
+
+    /// Le message de la barre d'état (tests).
+    pub fn status_message(&self) -> Option<&str> {
+        self.message.as_deref()
     }
 
     /// Le dernier message de la fenêtre de suivi (tests).
@@ -673,6 +720,29 @@ impl KinoApp {
             Action::Undo => self.session.send(Request::Undo),
             Action::Redo => self.session.send(Request::Redo),
             Action::Import => self.library.open_import(&self.snapshot, self.lang),
+            Action::ImportSubtitles => {
+                let dialog = rfd::FileDialog::new()
+                    .set_title(self.t("action.import_subtitles"))
+                    .add_filter("SRT", &["srt", "SRT"]);
+                if let Some(path) = dialog.pick_file() {
+                    self.import_subtitles(&path);
+                }
+            }
+            Action::ExportSubtitles => match self.subtitle_track() {
+                None => self.message = Some(self.t("subtitles.none").into()),
+                Some(track) => {
+                    let mut dialog = rfd::FileDialog::new()
+                        .set_title(self.t("action.export_subtitles"))
+                        .add_filter("SRT", &["srt"])
+                        .set_file_name(format!("{}.srt", self.snapshot.project.name));
+                    if let Some(dir) = self.snapshot.path.as_deref().and_then(|p| p.parent()) {
+                        dialog = dialog.set_directory(dir);
+                    }
+                    if let Some(path) = dialog.save_file() {
+                        self.export_subtitles(track, &path);
+                    }
+                }
+            },
             Action::ImportFolder => self.library.open_import_folder(&self.snapshot, self.lang),
             Action::Split => batch = self.timeline.split_commands(sequence, playhead),
             Action::FreezeFrame => batch = self.timeline.freeze_command(sequence, playhead).into_iter().collect(),
@@ -793,14 +863,16 @@ impl KinoApp {
                     }
                 }
                 ui.separator();
-                for action in [Action::Import, Action::ImportFolder] {
+                for action in [Action::Import, Action::ImportFolder, Action::ImportSubtitles] {
                     if self.menu_item(ui, action) {
                         chosen = Some(action);
                     }
                 }
                 ui.separator();
-                if self.menu_item(ui, Action::Export) {
-                    chosen = Some(Action::Export);
+                for action in [Action::Export, Action::ExportSubtitles] {
+                    if self.menu_item(ui, action) {
+                        chosen = Some(action);
+                    }
                 }
                 ui.separator();
                 if self.menu_item(ui, Action::Quit) {

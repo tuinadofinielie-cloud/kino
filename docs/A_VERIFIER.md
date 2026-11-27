@@ -219,3 +219,10 @@ c'est un vrai agent avec une vraie demande :
 4. Un masque ellipse avec un contour progressif et un flou sur un visage, « Poser sur » ce masque : le visage
    reste-t-il caché ?
 5. Demander à un agent : « Fais suivre le titre sur la voiture. » (outil `track_point`).
+
+## Les sous-titres (jalon 6, étape 6.10)
+1. Fichier → Importer des sous-titres (.srt)… avec un vrai fichier (téléchargé ou exporté d'un autre logiciel),
+   y compris un vieux fichier en Latin-1 avec des accents : les accents sont-ils justes ?
+2. En lecture, les sous-titres tombent-ils au bon moment, lisibles sur une image claire comme sombre ?
+3. Modifier un texte et un timing dans la timeline, puis Fichier → Exporter les sous-titres (.srt)… et ouvrir le
+   fichier dans VLC avec la vidéo exportée : le résultat est-il celui de Kino ?

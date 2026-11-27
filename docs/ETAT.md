@@ -29,7 +29,9 @@ _Mis à jour après chaque commit._
   inspecteur des clips audio) ; 6.9 (suivi : crate `kino-analysis` (`track.rs` corrélation normalisée et affinage
   sous le pixel, `geometry.rs` calque ↔ séquence, `follow.rs` suivi d'un clip et application : clip qui suit,
   stabilisation, masque) ; outil `track_point` ; fenêtre « Suivre un point » (`track_ui.rs`, fil `kino-suivi`,
-  progression, arrêt) ; en un seul lot de commandes existantes).
+  progression, arrêt) ; en un seul lot de commandes existantes) ; 6.10 (sous-titres : `kino-core/src/subtitles.rs`
+  (lecture tolérante, écriture), commande `AddSubtitles`, outils `add_subtitles`, `import_srt`, `export_srt`, actions
+  Fichier → Importer / Exporter des sous-titres).
 - **Jalon 5** (agents dans l'application), étiquette `jalon-5`, plan dans `docs/plans/jalon-5.md`.
   Fait : 5.1 (crate `kino-agent` : le serveur MCP en bibliothèque derrière le trait `Backend`, `FileBackend` ;
   `kino-mcp` réduit à la boucle stdio ; premiers tests du protocole et du binaire) ; 5.2 (auteur et commandes de
@@ -83,9 +85,12 @@ _Mis à jour après chaque commit._
   transitions, repères, montage en décalage, copier-coller, chemins relatifs) ; 2b.1 à 2b.7 (espace de couleur,
   `kino-render`, composition, registre d'effets, quatorze effets, `list_effects` et `render_frame`, relecture,
   format 2 figé). Détails et mesures dans `DECISIONS.md`.
-- **Prochaine action** : étape 6.10 : sous-titres SRT (`import_srt` : une piste de clips de texte avec un style ;
-  `export_srt` : les clips de texte d'une piste).
+- **Prochaine action** : étape 6.11 : préréglages d'effets enregistrables (la pile d'effets d'un clip enregistrée
+  sous un nom, réappliquée ailleurs), bibliothèque des transitions dans l'interface.
 - **Points ouverts** :
+  - Session cloud : une compilation complète remplit environ 20 Go dans `target` ; après une mise à jour de Rust
+    (la CI prend la dernière stable, la session aussi depuis le 2026-11-27 : 1.100), faire `cargo clean` avant de
+    recompiler, sinon le disque de la session se remplit.
   - Disque C: : 174 Go libres le 2026-11-18 (presque plein le 2026-11-16). Les compilations gardent
     `CARGO_INCREMENTAL=0` ; demander avant un `cargo clean`.
   - Travail en session cloud depuis le 2026-11-27 (voir `ROADMAP.md`, section 7) : la barrière complète passe

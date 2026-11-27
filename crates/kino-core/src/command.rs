@@ -1,7 +1,7 @@
 use crate::model::*;
 use crate::props::{check_mask_prop, check_prop, PropSpec};
 use crate::time::{Fps, Time};
-use crate::value::{Interp, Keyframe, Param, Value};
+use crate::value::{Color, Interp, Keyframe, Param, Point, Value};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::fmt;
@@ -148,6 +148,23 @@ pub enum Command {
         track_id: Id,
         start: Time,
         clip: Box<Clip>,
+    },
+    /// Pose des sous-titres : une réplique = un clip de texte, calé sur la
+    /// grille d'images (deux répliques qui se chevauchent : la première est
+    /// raccourcie ; qui commencent sur la même image : réunies). Sur
+    /// `track_id` (piste vidéo, libre à ces endroits) ou, sans elle, sur une
+    /// nouvelle piste « Sous-titres » de la séquence (la principale par
+    /// défaut). `style` : propriétés de texte (`font_size`, `color`,
+    /// `outline_width`, `position`…) qui remplacent le style par défaut (blanc
+    /// cerné de noir, en bas de l'image). Renvoie [piste, clips…].
+    AddSubtitles {
+        #[serde(default)]
+        sequence_id: Option<Id>,
+        #[serde(default)]
+        track_id: Option<Id>,
+        cues: Vec<crate::subtitles::Cue>,
+        #[serde(default)]
+        style: BTreeMap<String, Value>,
     },
     /// Supprime le clip et ceux qui lui sont liés.
     RemoveClip {
@@ -373,6 +390,7 @@ impl Command {
             Command::SplitClip { .. } => "split_clip",
             Command::AddEffect { .. } => "add_effect",
             Command::RemoveEffect { .. } => "remove_effect",
+            Command::AddSubtitles { .. } => "add_subtitles",
             Command::SetParam { .. } => "set_param",
             Command::SetKeyframe { .. } => "set_keyframe",
             Command::RemoveKeyframe { .. } => "remove_keyframe",
@@ -1457,6 +1475,97 @@ impl Project {
                 // Les moitiés gauches gardent le groupe ; les droites en forment un nouveau.
                 self.relink_halves(&rights);
                 Ok(rights)
+            }
+
+            Command::AddSubtitles { sequence_id, track_id, cues, style } => {
+                if cues.is_empty() {
+                    return err("aucune réplique à poser");
+                }
+                let (track, si) = match track_id {
+                    Some(id) => {
+                        let pos = self.unlocked_track(*id)?;
+                        if self.track(pos).kind != TrackKind::Video {
+                            return err(format!(
+                                "la piste {id} n'est pas une piste vidéo : un texte va sur une piste vidéo"
+                            ));
+                        }
+                        if sequence_id.is_some_and(|s| s != self.sequences[pos.0].id) {
+                            return err(format!("la piste {id} n'est pas dans la séquence demandée"));
+                        }
+                        (*id, pos.0)
+                    }
+                    None => {
+                        let si = self.seq_index(*sequence_id)?;
+                        let seq = Some(self.sequences[si].id);
+                        let add = Command::AddTrack {
+                            sequence_id: seq,
+                            kind: TrackKind::Video,
+                            name: Some("Sous-titres".into()),
+                        };
+                        (self.apply_one(&add)?[0], si)
+                    }
+                };
+                let settings = self.sequences[si].settings.clone();
+                let (fps, h) = (settings.fps, settings.height as f64);
+                // Style par défaut : 5 % de la hauteur, en bas, blanc cerné de noir.
+                let size = (h * 0.05).round().max(8.0);
+                let mut props: BTreeMap<String, Value> = BTreeMap::from([
+                    ("font_size".to_string(), Value::Number(size)),
+                    ("position".to_string(), Value::Point(Point { x: 0.0, y: (h / 2.0 - h * 0.1).round() })),
+                    ("outline_width".to_string(), Value::Number((size * 0.08).round().max(1.0))),
+                    ("outline_color".to_string(), Value::Color(Color { r: 0.0, g: 0.0, b: 0.0, a: 1.0 })),
+                ]);
+                props.extend(style.iter().map(|(k, v)| (k.clone(), v.clone())));
+                if props.contains_key("text") {
+                    return err("`style` ne donne pas le texte : il vient de chaque réplique");
+                }
+                // Calées sur les images, réunies ou raccourcies si elles se gênent.
+                let frame = fps.frames_to_time(1);
+                let mut sorted = cues.clone();
+                sorted.sort_by_key(|c| c.start);
+                let mut placed: Vec<(Time, Time, String)> = Vec::new();
+                for cue in sorted {
+                    if cue.start < Time::ZERO || cue.end <= cue.start {
+                        return err(format!("réplique « {} » : la fin doit suivre le début, à partir de 0", cue.text));
+                    }
+                    if cue.text.trim().is_empty() {
+                        continue;
+                    }
+                    let start = fps.snap(cue.start);
+                    let end = fps.snap(cue.end).max(start + frame);
+                    if let Some(last) = placed.last_mut() {
+                        if last.0 == start {
+                            last.1 = last.1.max(end);
+                            last.2 = format!("{}\n{}", last.2, cue.text);
+                            continue;
+                        }
+                        last.1 = last.1.min(start);
+                    }
+                    placed.push((start, end, cue.text));
+                }
+                let mut ids = vec![track];
+                for (start, end, text) in placed {
+                    let add = Command::AddClip {
+                        track_id: track,
+                        media_id: None,
+                        source_sequence_id: None,
+                        generator: Some(Generator::Text),
+                        start,
+                        source_in: None,
+                        duration: Some(end - start),
+                        audio_track_id: None,
+                    };
+                    let id = self.apply_one(&add)?[0];
+                    for (name, value) in props.iter().chain([(&"text".to_string(), &Value::Text(text))]) {
+                        self.apply_one(&Command::SetClipProp {
+                            clip_id: id,
+                            name: name.clone(),
+                            value: value.clone(),
+                        })?;
+                    }
+                    ids.push(id);
+                }
+                Ok(ids)
             }
 
             Command::AddEffect { clip_id, kind, params } => {

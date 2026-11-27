@@ -10,6 +10,7 @@ mod editor;
 mod format;
 mod model;
 mod props;
+pub mod subtitles;
 mod time;
 mod value;
 
@@ -18,5 +19,6 @@ pub use editor::{Editor, History, Step, UNDO_LIMIT, USER};
 pub use format::{LoadError, FORMAT_VERSION};
 pub use model::*;
 pub use props::{MaskPropSpec, PropGroup, PropSpec, BLEND_MODES, CLIP_PROPS, MASK_PROPS, MATTES};
+pub use subtitles::{cues_of_track, parse_srt, read_srt_file, write_srt, Cue};
 pub use time::{Fps, Time, TICKS_PER_SECOND};
 pub use value::{Color, Interp, Keyframe, Param, PathPoint, Point, Value};

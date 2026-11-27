@@ -24,6 +24,7 @@ const COMMANDS: &[&str] = &[
     "split_clip",
     "add_effect",
     "remove_effect",
+    "add_subtitles",
     "set_param",
     "set_keyframe",
     "remove_keyframe",
@@ -415,6 +416,37 @@ pub fn list() -> Vec<Value> {
         ),
         tool("remove_effect", "Retire un effet.", json!({ "effect_id": id("Effet") }), &["effect_id"]),
         tool(
+            "add_subtitles",
+            "Pose des sous-titres : chaque réplique devient un clip de texte, calé sur la grille d'images (deux \
+             répliques qui se chevauchent : la première est raccourcie ; qui commencent sur la même image : réunies). \
+             Sans `track_id`, une nouvelle piste vidéo « Sous-titres » est créée. Style par défaut : blanc cerné de \
+             noir, 5 % de la hauteur, en bas ; `style` le remplace en partie. Un seul Ctrl+Z. Renvoie [piste, clips…]. \
+             Pour un fichier .srt : import_srt.",
+            json!({
+                "cues": {
+                    "type": "array",
+                    "description": "Les répliques",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "start": secs("Début"),
+                            "end": secs("Fin"),
+                            "text": { "type": "string", "description": "Texte ; une nouvelle ligne avec \\n" },
+                        },
+                        "required": ["start", "end", "text"],
+                    },
+                },
+                "track_id": id("Piste vidéo où les poser (libre à ces endroits) ; par défaut une nouvelle piste"),
+                "sequence_id": id("Séquence ; par défaut la séquence principale"),
+                "style": {
+                    "type": "object",
+                    "additionalProperties": value("Valeur"),
+                    "description": "Propriétés de texte des clips (font_size, font, weight, color, outline_width, outline_color, position, align…), ex. {\"font_size\": 64, \"color\": {\"r\": 1, \"g\": 1, \"b\": 0, \"a\": 1}}",
+                },
+            }),
+            &["cues"],
+        ),
+        tool(
             "set_param",
             "Fixe un paramètre d'effet à une valeur constante (supprime son animation).",
             json!({ "effect_id": id("Effet"), "name": { "type": "string" }, "value": value("Nouvelle valeur") }),
@@ -803,6 +835,31 @@ pub fn list() -> Vec<Value> {
                 },
             }),
             &["from_clip_id", "to_clip_ids"],
+        ),
+        tool(
+            "import_srt",
+            "Importe un fichier de sous-titres .srt : chaque réplique devient un clip de texte, comme \
+             add_subtitles (mêmes options `track_id`, `sequence_id`, `style`). `offset` décale toutes les \
+             répliques (secondes, négatif pour avancer ; celles qui tomberaient avant 0 sont écartées). Renvoie la \
+             piste, le nombre de répliques et les identifiants des clips.",
+            json!({
+                "path": { "type": "string", "description": "Chemin du fichier .srt (UTF-8)" },
+                "offset": secs("Décalage ajouté à chaque réplique"),
+                "track_id": id("Piste vidéo où les poser ; par défaut une nouvelle piste « Sous-titres »"),
+                "sequence_id": id("Séquence ; par défaut la séquence principale"),
+                "style": { "type": "object", "additionalProperties": value("Valeur"), "description": "Comme pour add_subtitles" },
+            }),
+            &["path"],
+        ),
+        tool(
+            "export_srt",
+            "Écrit les clips de texte d'une piste dans un fichier .srt (dans l'ordre, le texte de chaque clip à \
+             son début). Renvoie le chemin et le nombre de répliques.",
+            json!({
+                "track_id": id("Piste dont les textes deviennent les répliques"),
+                "path": { "type": "string", "description": "Fichier .srt à écrire (remplacé s'il existe)" },
+            }),
+            &["track_id", "path"],
         ),
         tool(
             "track_point",

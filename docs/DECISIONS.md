@@ -1156,3 +1156,18 @@ Les plus récentes en bas.
 - **Fenêtre « Suivre un point »** (`track_ui.rs`) : le point se règle en nombres (par défaut le centre du clip à
   l'écran), pas encore d'un clic dans la visionneuse (noté dans `IDEES.md`).
 - **Retour arrière** : retirer la crate, l'outil `track_point`, la fenêtre et l'action ; rien dans le format.
+
+## 2026-11-27 : sous-titres SRT (étape 6.10)
+- **Lecture et écriture dans `kino-core`** (`subtitles.rs`, du texte seulement) ; lecture tolérante : marque d'ordre
+  des octets, fins de ligne Windows, numéros absents, point décimal, positions après la fin, balises `<i>` et `{…}`
+  retirées (le style est celui de la piste), UTF-8 puis Latin-1 en secours. Écriture en fins de ligne Windows,
+  comprises partout.
+- **Une commande `AddSubtitles`** (règle des 4 choses) plutôt qu'un lot fabriqué par l'outil : l'interface, l'outil
+  `import_srt` et un agent qui pose sa propre transcription (`add_subtitles`, jalon 7) passent par la même porte, un
+  seul Ctrl+Z. Elle s'appuie sur `AddTrack`, `AddClip` et `SetClipProp`, donc sur leurs vérifications.
+- **Répliques calées sur les images** ; chevauchement : la première est raccourcie ; même image de départ : textes
+  réunis. Style par défaut : 5 % de la hauteur, 10 % au-dessus du bas, contour noir de 8 % de la taille.
+- **Export** : les clips de texte d'une piste, le texte de chaque clip à son début (un texte animé n'a pas de sens
+  en SRT). Dans l'application : la piste du clip de texte choisi, sinon la plus haute piste vidéo qui a des textes.
+- **Retour arrière** : retirer la commande, le module et les deux actions ; rien dans le format (les sous-titres
+  posés sont des clips de texte ordinaires).

@@ -58,6 +58,8 @@ actions! {
     Redo = "redo", ["Ctrl+Shift+Z", "Ctrl+Y"], false;
     Import = "import", ["Ctrl+I"], false;
     ImportFolder = "import_folder", [], false;
+    ImportSubtitles = "import_subtitles", [], false;
+    ExportSubtitles = "export_subtitles", [], false;
     Export = "export", ["Ctrl+M"], true;
     Split = "split", ["Ctrl+B"], false;
     FreezeFrame = "freeze_frame", ["Shift+F"], false;
@@ -98,6 +100,8 @@ impl Action {
             Action::Shortcuts => "action.shortcuts",
             Action::History => "action.history",
             Action::Curves => "action.curves",
+            Action::ImportSubtitles => "action.import_subtitles",
+            Action::ExportSubtitles => "action.export_subtitles",
             Action::Scopes => "action.scopes",
             Action::TrackPoint => "action.track_point",
             Action::Skills => "action.skills",

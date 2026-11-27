@@ -232,6 +232,39 @@ fn an_agent_puts_audio_effects_on_a_sound_clip() {
 }
 
 #[test]
+fn subtitles_go_in_from_a_file_and_back_out() {
+    let dir = dir("sous-titres");
+    let mut s = server(&dir);
+    let srt = dir.join("film.srt");
+    std::fs::write(
+        &srt,
+        "1\n00:00:01,000 --> 00:00:02,500\nBonjour.\n\n2\n00:00:03,000 --> 00:00:04,000\n<i>Au revoir</i>\n",
+    )
+    .unwrap();
+    let imported =
+        call(&mut s, "import_srt", json!({ "path": srt, "offset": 0.5, "style": { "font_size": 40 } })).unwrap();
+    assert_eq!(imported["cues"], 2);
+    let track = imported["track_id"].clone();
+    let clips = imported["clip_ids"].as_array().unwrap().clone();
+    let project = s.backend().project();
+    let first = project.clip(clips[0].as_u64().unwrap()).unwrap();
+    assert_eq!((first.start.as_secs(), first.end().as_secs()), (1.5, 3.0));
+    assert_eq!(first.prop("font_size", kino_core::Time::ZERO), Some(kino_core::Value::Number(40.0)));
+    // Exporté puis relu : les mêmes répliques, décalées.
+    let out = dir.join("sortie.srt");
+    let exported = call(&mut s, "export_srt", json!({ "track_id": track, "path": out })).unwrap();
+    assert_eq!(exported["cues"], 2);
+    let text = std::fs::read_to_string(&out).unwrap();
+    assert!(text.contains("00:00:01,500 --> 00:00:03,000\r\nBonjour.") && text.contains("Au revoir"), "{text}");
+    // Posés directement par un agent (une transcription, par exemple), sur une nouvelle piste.
+    let added =
+        call(&mut s, "add_subtitles", json!({ "cues": [{ "start": 5.0, "end": 6.0, "text": "Fin" }] })).unwrap();
+    assert_eq!(added["created_ids"].as_array().unwrap().len(), 2);
+    let e = call(&mut s, "import_srt", json!({ "path": dir.join("absent.srt") })).unwrap_err();
+    assert!(e.contains("absent.srt"), "{e}");
+}
+
+#[test]
 fn skills_are_listed_and_read_but_never_outside_their_folder() {
     let dir = dir("skills");
     std::fs::create_dir_all(dir.join("skills")).unwrap();

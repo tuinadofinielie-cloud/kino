@@ -233,6 +233,19 @@ impl<B: Backend> Server<B> {
             "apply_animation_preset" => self.apply_preset(&args),
             "paste_animation" => self.paste_animation(&args),
             "track_point" => self.track_point(&args),
+            "import_srt" => self.import_srt(&args),
+            "export_srt" => {
+                let track = args.get("track_id").and_then(Value::as_u64).ok_or("`track_id` requis")?;
+                let path = args.get("path").and_then(Value::as_str).ok_or("`path` requis")?;
+                let project = self.backend.project();
+                let cues =
+                    kino_core::cues_of_track(&project, track).ok_or_else(|| format!("piste {track} introuvable"))?;
+                if cues.is_empty() {
+                    return Err(format!("la piste {track} n'a aucun clip de texte : rien à écrire"));
+                }
+                std::fs::write(path, kino_core::write_srt(&cues)).map_err(|e| format!("{path} : {e}"))?;
+                Ok(json!({ "path": path, "cues": cues.len() }))
+            }
             "contact_sheet" => self.contact_sheet(&args),
             "timeline_summary" => {
                 let project = self.backend.project();
@@ -338,6 +351,33 @@ impl<B: Backend> Server<B> {
             return Err(format!("rien à coller : le clip {from} n'a pas d'animation qui aille sur ces clips"));
         }
         self.run(commands)
+    }
+
+    /// Lit un .srt et pose ses répliques (voir l'outil `import_srt`).
+    fn import_srt(&mut self, args: &Value) -> Result<Value, String> {
+        let path = args.get("path").and_then(Value::as_str).ok_or("`path` requis")?;
+        let mut cues = kino_core::read_srt_file(std::path::Path::new(path))?;
+        let offset = match args.get("offset") {
+            None | Some(Value::Null) => Time::ZERO,
+            Some(v) => Time::from_secs(v.as_f64().filter(|s| s.is_finite()).ok_or("`offset` : des secondes")?),
+        };
+        for cue in &mut cues {
+            cue.start = cue.start + offset;
+            cue.end = cue.end + offset;
+        }
+        cues.retain(|c| c.start >= Time::ZERO);
+        if cues.is_empty() {
+            return Err(format!("{path} : aucune réplique à poser"));
+        }
+        let style = match args.get("style") {
+            None | Some(Value::Null) => Default::default(),
+            Some(v) => serde_json::from_value(v.clone()).map_err(|e| format!("`style` : {e}"))?,
+        };
+        let id = |name: &str| args.get(name).and_then(Value::as_u64);
+        let count = cues.len();
+        let cmd = Command::AddSubtitles { sequence_id: id("sequence_id"), track_id: id("track_id"), cues, style };
+        let created = self.backend.apply(vec![cmd], &self.author)?;
+        Ok(json!({ "track_id": created[0], "cues": count, "clip_ids": &created[1..] }))
     }
 
     /// Suit un point d'un clip, puis pose le résultat (voir l'outil `track_point`).
