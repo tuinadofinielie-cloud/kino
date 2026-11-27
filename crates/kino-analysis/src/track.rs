@@ -23,7 +23,9 @@ impl Gray {
     pub fn from_frame(frame: &Frame) -> Gray {
         let data = frame
             .pixels
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .map(|p| (0.2126 * p[0] as f32 + 0.7152 * p[1] as f32 + 0.0722 * p[2] as f32) / 255.0)
             .collect();
         Gray::new(frame.width as usize, frame.height as usize, data)
