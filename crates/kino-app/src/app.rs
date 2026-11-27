@@ -66,6 +66,7 @@ pub struct KinoApp {
     history: crate::history_ui::HistoryWindow,
     curves: crate::curves::CurvesWindow,
     scopes: crate::scopes_ui::ScopesWindow,
+    track: crate::track_ui::TrackWindow,
     skills: crate::skills_ui::SkillsWindow,
     /// Le dossier global des skills (aucun dans les tests qui n'en veulent pas).
     skills_global: Option<PathBuf>,
@@ -147,6 +148,7 @@ impl KinoApp {
             history: Default::default(),
             curves: Default::default(),
             scopes: Default::default(),
+            track: Default::default(),
             skills: Default::default(),
             skills_global: None,
             terminal: Default::default(),
@@ -276,6 +278,15 @@ impl KinoApp {
 
     pub fn curves_window_mut(&mut self) -> &mut crate::curves::CurvesWindow {
         &mut self.curves
+    }
+
+    /// Le dernier message de la fenêtre de suivi (tests).
+    pub fn track_window_message(&self) -> Option<String> {
+        self.track.message().map(str::to_owned)
+    }
+
+    pub fn track_window_mut(&mut self) -> &mut crate::track_ui::TrackWindow {
+        &mut self.track
     }
 
     pub fn scopes_window(&self) -> &crate::scopes_ui::ScopesWindow {
@@ -540,6 +551,9 @@ impl KinoApp {
         if let Some(batch) = self.curves.show(&ctx, self.lang, &self.snapshot, &selection, self.viewer.playhead) {
             self.session.apply(batch);
         }
+        if let Some(batch) = self.track.show(&ctx, self.lang, &self.snapshot, &selection, self.viewer.playhead) {
+            self.session.apply(batch);
+        }
         let shown = self.viewer.shown().map(|s| (s, self.viewer.serial()));
         self.scopes.show(&ctx, self.lang, &self.gpu_handle, shown);
         let (gpu, effects) = (Arc::clone(&self.gpu_handle), self.effects.current());
@@ -643,6 +657,7 @@ impl KinoApp {
             Action::History => self.history.open = true,
             Action::Curves => self.curves.open = true,
             Action::Scopes => self.scopes.open = true,
+            Action::TrackPoint => self.track.open = true,
             Action::Skills => self.open_skills(),
             Action::ConnectAgent => self.open_connect(),
             Action::Terminal => {
@@ -751,6 +766,7 @@ impl KinoApp {
                     Action::History,
                     Action::Curves,
                     Action::Scopes,
+                    Action::TrackPoint,
                     Action::Skills,
                     Action::Terminal,
                     Action::ConnectAgent,

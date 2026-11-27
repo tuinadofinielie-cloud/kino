@@ -26,7 +26,10 @@ _Mis à jour après chaque commit._
   un fichier par effet (`gain`, `fade`, `equalizer`, `compressor`, `denoise` avec `rustfft`), type `audio` dans le
   registre ; ce sont les effets d'un clip d'une piste audio, sans changement de format ; mixage par morceaux d'une
   seconde avec contexte, mémoire `EffectsCache` dans `MediaSounds` ; vérification par piste dans `kino-agent` ;
-  inspecteur des clips audio).
+  inspecteur des clips audio) ; 6.9 (suivi : crate `kino-analysis` (`track.rs` corrélation normalisée et affinage
+  sous le pixel, `geometry.rs` calque ↔ séquence, `follow.rs` suivi d'un clip et application : clip qui suit,
+  stabilisation, masque) ; outil `track_point` ; fenêtre « Suivre un point » (`track_ui.rs`, fil `kino-suivi`,
+  progression, arrêt) ; en un seul lot de commandes existantes).
 - **Jalon 5** (agents dans l'application), étiquette `jalon-5`, plan dans `docs/plans/jalon-5.md`.
   Fait : 5.1 (crate `kino-agent` : le serveur MCP en bibliothèque derrière le trait `Backend`, `FileBackend` ;
   `kino-mcp` réduit à la boucle stdio ; premiers tests du protocole et du binaire) ; 5.2 (auteur et commandes de
@@ -80,8 +83,8 @@ _Mis à jour après chaque commit._
   transitions, repères, montage en décalage, copier-coller, chemins relatifs) ; 2b.1 à 2b.7 (espace de couleur,
   `kino-render`, composition, registre d'effets, quatorze effets, `list_effects` et `render_frame`, relecture,
   format 2 figé). Détails et mesures dans `DECISIONS.md`.
-- **Prochaine action** : étape 6.9 : suivi d'un point (corrélation de blocs sur les images décodées, dans un fil avec
-  annulation), stabilisation, suivi appliqué à un calque ou à un point de masque.
+- **Prochaine action** : étape 6.10 : sous-titres SRT (`import_srt` : une piste de clips de texte avec un style ;
+  `export_srt` : les clips de texte d'une piste).
 - **Points ouverts** :
   - Disque C: : 174 Go libres le 2026-11-18 (presque plein le 2026-11-16). Les compilations gardent
     `CARGO_INCREMENTAL=0` ; demander avant un `cargo clean`.

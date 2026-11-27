@@ -208,3 +208,14 @@ c'est un vrai agent avec une vraie demande :
    plus présente ?
 4. « Fondus » : 1 s d'entrée et 2 s de sortie, en `smooth` puis en `equal_power` : laquelle sonne le plus naturel ?
 5. Lire le passage, puis l'exporter en WAV : le son est-il le même ? (Il l'est à l'échantillon près par mesure.)
+
+## Le suivi d'un point (jalon 6, étape 6.9)
+1. Une vidéo où un objet contrasté traverse l'image (une voiture, un visage). Ajouter un titre au-dessus.
+2. Choisir la vidéo, placer la tête de lecture au début, Affichage → Suivre un point… ; régler le point sur l'objet
+   (regarder la position dans la visionneuse), « Poser sur » le titre, « Suivre ». Le titre colle-t-il à l'objet en
+   lecture, sans tremblement ? Ctrl+Z l'annule-t-il d'un coup ?
+3. Sur une vidéo tournée à la main, « Stabiliser ce clip » sur un détail du décor : l'image est-elle plus calme ?
+   (Les bords noirs qui apparaissent sont attendus : agrandir un peu le clip avec Échelle.)
+4. Un masque ellipse avec un contour progressif et un flou sur un visage, « Poser sur » ce masque : le visage
+   reste-t-il caché ?
+5. Demander à un agent : « Fais suivre le titre sur la voiture. » (outil `track_point`).

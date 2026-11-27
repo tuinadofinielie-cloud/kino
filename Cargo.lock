@@ -1770,12 +1770,21 @@ name = "kino-agent"
 version = "0.1.0"
 dependencies = [
  "epaint_default_fonts",
+ "kino-analysis",
  "kino-core",
  "kino-export",
  "kino-media",
  "kino-render",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "kino-analysis"
+version = "0.1.0"
+dependencies = [
+ "kino-core",
+ "kino-media",
 ]
 
 [[package]]
@@ -1788,6 +1797,7 @@ dependencies = [
  "egui_kittest",
  "getrandom 0.4.3",
  "kino-agent",
+ "kino-analysis",
  "kino-core",
  "kino-export",
  "kino-media",

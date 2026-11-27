@@ -232,6 +232,7 @@ impl<B: Backend> Server<B> {
             }
             "apply_animation_preset" => self.apply_preset(&args),
             "paste_animation" => self.paste_animation(&args),
+            "track_point" => self.track_point(&args),
             "contact_sheet" => self.contact_sheet(&args),
             "timeline_summary" => {
                 let project = self.backend.project();
@@ -337,6 +338,81 @@ impl<B: Backend> Server<B> {
             return Err(format!("rien à coller : le clip {from} n'a pas d'animation qui aille sur ces clips"));
         }
         self.run(commands)
+    }
+
+    /// Suit un point d'un clip, puis pose le résultat (voir l'outil `track_point`).
+    fn track_point(&mut self, args: &Value) -> Result<Value, String> {
+        use kino_analysis::{Target, TrackRequest, TrackerOptions};
+        let clip_id = args.get("clip_id").and_then(Value::as_u64).ok_or("`clip_id` requis")?;
+        let point: kino_core::Point = serde_json::from_value(args.get("point").cloned().unwrap_or(Value::Null))
+            .map_err(|_| "`point` requis : {\"x\": …, \"y\": …} en pixels de la séquence")?;
+        let project = self.backend.project();
+        let clip = project.clip(clip_id).ok_or_else(|| format!("clip {clip_id} introuvable"))?;
+        let secs = |name: &str, default: Time| -> Result<Time, String> {
+            match args.get(name) {
+                None | Some(Value::Null) => Ok(default),
+                Some(v) => v
+                    .as_f64()
+                    .filter(|s| s.is_finite())
+                    .map(Time::from_secs)
+                    .ok_or_else(|| format!("`{name}` : un nombre de secondes")),
+            }
+        };
+        let size = |name: &str, default: usize, max: usize| -> Result<usize, String> {
+            match args.get(name) {
+                None | Some(Value::Null) => Ok(default),
+                Some(v) => v
+                    .as_u64()
+                    .map(|n| n as usize)
+                    .filter(|n| (1..=max).contains(n))
+                    .ok_or_else(|| format!("`{name}` : un entier de 1 à {max}")),
+            }
+        };
+        let options =
+            TrackerOptions { patch: size("patch", 15, 100)?, search: size("search", 32, 200)?, min_score: 0.5 };
+        let req =
+            TrackRequest { clip_id, at: secs("time", clip.start)?, point, until: secs("until", clip.end())?, options };
+        let target = match args.get("apply").and_then(Value::as_str).unwrap_or("none") {
+            "none" => None,
+            "stabilize" => Some(Target::Stabilize),
+            "clip" => Some(Target::Clip(
+                args.get("target_clip_id").and_then(Value::as_u64).ok_or("apply clip : `target_clip_id` requis")?,
+            )),
+            "mask" => Some(Target::Mask {
+                clip_id: args.get("target_clip_id").and_then(Value::as_u64).unwrap_or(clip_id),
+                mask_id: args.get("mask_id").and_then(Value::as_u64).ok_or("apply mask : `mask_id` requis")?,
+            }),
+            other => return Err(format!("`apply` : « {other} » inconnu (none, clip, stabilize, mask)")),
+        };
+        let cancel = std::sync::atomic::AtomicBool::new(false);
+        let track = kino_analysis::track_clip(&project, &req, &cancel, &mut |_| {})?;
+        let every = if args.get("all_samples").and_then(Value::as_bool) == Some(true) { 1 } else { 10 };
+        let last = track.samples.len().saturating_sub(1);
+        let samples: Vec<Value> = track
+            .samples
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| i % every == 0 || *i == last)
+            .map(|(_, s)| {
+                json!({
+                    "time": s.time.as_secs(),
+                    "x": (s.sequence.x * 100.0).round() / 100.0,
+                    "y": (s.sequence.y * 100.0).round() / 100.0,
+                    "score": (s.score * 1000.0).round() / 1000.0,
+                })
+            })
+            .collect();
+        let mut reply = json!({
+            "frames": track.samples.len(),
+            "lost_at": track.lost_at.map(|t| t.as_secs()),
+            "samples": samples,
+        });
+        if let Some(target) = target {
+            let commands = kino_analysis::apply(&project, &track, target)?;
+            self.backend.apply(commands, &self.author)?;
+            reply["applied"] = json!(true);
+        }
+        Ok(reply)
     }
 
     fn run(&mut self, commands: Vec<Command>) -> Result<Value, String> {

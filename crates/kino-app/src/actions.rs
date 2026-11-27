@@ -45,6 +45,7 @@ actions! {
     History = "history", ["Ctrl+H"], false;
     Curves = "curves", ["Ctrl+G"], false;
     Scopes = "scopes", ["Ctrl+Shift+G"], false;
+    TrackPoint = "track_point", [], false;
     Skills = "skills", [], false;
     Terminal = "terminal", ["Ctrl+T"], true;
     ConnectAgent = "connect_agent", [], false;
@@ -98,6 +99,7 @@ impl Action {
             Action::History => "action.history",
             Action::Curves => "action.curves",
             Action::Scopes => "action.scopes",
+            Action::TrackPoint => "action.track_point",
             Action::Skills => "action.skills",
             Action::Terminal => "action.terminal",
             Action::ConnectAgent => "action.connect_agent",

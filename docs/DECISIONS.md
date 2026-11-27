@@ -1131,3 +1131,28 @@ Les plus récentes en bas.
   Noté dans `IDEES.md`.
 - **Retour arrière** : retirer `audio_fx`, la branche `processed` du mixage, `EffectKind::Audio` et la vérification
   des pistes audio ; les projets gardent leurs effets, ignorés et signalés.
+
+## 2026-11-27 : suivi d'un point et stabilisation (étape 6.9)
+- **Nouvelle crate `kino-analysis`** (dépend de `kino-core` et `kino-media`, pas de la carte) : l'analyse des images
+  du jalon 7 (changements de plan, recadrage) viendra au même endroit. Alternative écartée : un module de
+  `kino-render`, qui aurait tiré wgpu pour un calcul sur le processeur.
+- **Corrélation croisée normalisée** sur la luminance, motif carré (31 pixels par défaut), recherche autour de la
+  position prévue (dernière vitesse), affinage sous le pixel par une parabole sur les scores voisins. Insensible à
+  un changement de luminosité ou de contraste. Le motif est repris dans l'image courante quand le score passe sous
+  0,85 (l'aspect a changé) ; sous 0,5, le point est perdu et le suivi s'arrête là (`lost_at`). Mesuré : moins de
+  0,15 pixel d'écart sur un objet synthétique, moins de 0,25 pixel du média sur une vraie vidéo (FFV1). Alternative
+  écartée : flot optique (Lucas-Kanade) ; plus fin sur de petits mouvements, moins robuste aux grands sauts.
+- **Suivi sur les images du média, à chaque image de la séquence** : le point est désigné en pixels de la séquence
+  (ce que `render_frame` montre), ramené dans le calque par la transformation inverse du clip (`geometry.rs`, la
+  même que `compose::to_uv`), suivi, puis reporté dans la séquence avec la transformation de chaque instant. Vitesse
+  et rampe comprises (instant source par `Clip::source_time`). À rebours, le décodeur est rouvert à chaque image
+  (lent, mais rare).
+- **Le résultat devient des commandes existantes** (`SetClipAnimation` sur `position`, `SetMaskAnimation` sur
+  `center` ou `path`), une clé par image, en un seul lot : pas de nouvelle commande, pas de changement de format,
+  un Ctrl+Z. Un clip qui suit garde son écart du départ ; la stabilisation ajoute à la position l'inverse du
+  mouvement du point dans la séquence ; un masque à tracé est déplacé en entier.
+- **Optimisation des tests en mode debug** : `[profile.dev.package.kino-analysis] opt-level = 3` (la recherche
+  compare des milliers de motifs par image).
+- **Fenêtre « Suivre un point »** (`track_ui.rs`) : le point se règle en nombres (par défaut le centre du clip à
+  l'écran), pas encore d'un clic dans la visionneuse (noté dans `IDEES.md`).
+- **Retour arrière** : retirer la crate, l'outil `track_point`, la fenêtre et l'action ; rien dans le format.

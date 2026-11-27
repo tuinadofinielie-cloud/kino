@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/kino-core", "crates/kino-media", "crates/kino-render", "crates/kino-export", "crates/kino-agent", "crates/kino-mcp", "crates/kino-session", "crates/kino-app"]
+members = ["crates/kino-core", "crates/kino-media", "crates/kino-analysis", "crates/kino-render", "crates/kino-export", "crates/kino-agent", "crates/kino-mcp", "crates/kino-session", "crates/kino-app"]
 
 [workspace.package]
 version = "0.1.0"
@@ -9,3 +9,8 @@ edition = "2021"
 [workspace.dependencies]
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+
+# Le suivi compare des milliers de motifs par image : sans optimisation, ses tests et l'application de
+# développement seraient trente fois plus lents.
+[profile.dev.package.kino-analysis]
+opt-level = 3

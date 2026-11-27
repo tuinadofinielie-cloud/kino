@@ -1,0 +1,10 @@
+[package]
+name = "kino-analysis"
+version.workspace = true
+edition.workspace = true
+
+# Analyse des images (suivi d'un point ; plus tard : changements de plan, silences). Sur le processeur, sans
+# carte graphique ; le résultat devient des commandes ordinaires.
+[dependencies]
+kino-core = { path = "../kino-core" }
+kino-media = { path = "../kino-media" }

@@ -58,3 +58,6 @@
   gauche et `fade_in` à 0 sur la droite demanderait au cœur de connaître cet effet ; à reprendre avec des fondus en
   propriétés du clip si c'est gênant. Autres pistes : réverbération, limiteur, profil de bruit appris sur un
   passage choisi, égaliseur paramétrique à N bandes.
+
+- Suivi : désigner le point d'un clic dans la visionneuse et dessiner la trajectoire par-dessus l'image ; suivre
+  deux points pour la rotation et l'échelle ; lisser le résultat ; reprendre un suivi perdu à la main.

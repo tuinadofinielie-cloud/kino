@@ -805,6 +805,29 @@ pub fn list() -> Vec<Value> {
             &["from_clip_id", "to_clip_ids"],
         ),
         tool(
+            "track_point",
+            "Suit un point d'un clip vidéo image par image (corrélation sur les images du média, précise sous le \
+             pixel), puis pose le résultat en images clés, en un seul Ctrl+Z : `apply: \"clip\"` fait suivre le point \
+             à un autre clip (titre, image… : sa position garde l'écart du départ), `\"stabilize\"` stabilise le clip \
+             suivi (le point reste immobile à l'écran), `\"mask\"` fait suivre un masque (son centre, ou tout son \
+             tracé), `\"none\"` (défaut) ne fait que mesurer. Choisir un point contrasté (un coin, une tache), pas une \
+             zone unie ; regarder l'image avec render_frame d'abord. Le suivi s'arrête où le point est perdu (`lost_at`). \
+             Renvoie le nombre d'images suivies et quelques positions (toutes avec `all_samples`).",
+            json!({
+                "clip_id": id("Clip vidéo à suivre"),
+                "point": { "type": "object", "properties": { "x": { "type": "number" }, "y": { "type": "number" } }, "required": ["x", "y"], "description": "Le point, en pixels de la séquence, tel que render_frame le montre à `time`" },
+                "time": secs("Instant de la timeline où le point est désigné ; par défaut le début du clip"),
+                "until": secs("Jusqu'où suivre ; par défaut la fin du clip. Avant `time` : à rebours"),
+                "apply": { "type": "string", "enum": ["none", "clip", "stabilize", "mask"], "description": "Où poser le suivi (défaut none)" },
+                "target_clip_id": id("Pour apply clip : le clip qui suit ; pour apply mask : le clip qui porte le masque (défaut : le clip suivi)"),
+                "mask_id": id("Pour apply mask : le masque qui suit"),
+                "patch": { "type": "integer", "minimum": 2, "maximum": 100, "description": "Demi-côté du motif reconnu, en pixels du média (défaut 15 : un carré de 31)" },
+                "search": { "type": "integer", "minimum": 1, "maximum": 200, "description": "Déplacement maximal d'une image à l'autre, en pixels du média, au-delà du mouvement prévu (défaut 32)" },
+                "all_samples": { "type": "boolean", "description": "Rendre la position de chaque image (défaut : une sur dix)" },
+            }),
+            &["clip_id", "point"],
+        ),
+        tool(
             "render_frame",
             "Compose l'image d'une séquence à un instant (pistes, effets, transitions) et l'écrit en PNG ; \
              renvoie son chemin, sa taille et les avertissements (média illisible, effet inconnu…). Sert à \
