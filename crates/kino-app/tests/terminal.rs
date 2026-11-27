@@ -117,13 +117,19 @@ fn colors_and_cursor_are_drawn() {
     parser.process(b"PS C:\\films> \x1b[32mclaude\x1b[0m --version\r\n");
     parser.process(b"\x1b[1;31merreur\x1b[0m \x1b[44m fond bleu \x1b[0m \x1b[38;2;255;160;0morange\x1b[0m\r\n");
     parser.process(b"\x1b[7m inverse \x1b[0m > ");
-    let mut harness = Harness::builder().with_size([360.0, 110.0]).build_ui(move |ui| {
-        let font = egui::FontId::monospace(13.0);
-        let cell = ui.fonts_mut(|f| egui::vec2(f.glyph_width(&font, 'M'), f.row_height(&font)));
-        let rect = ui.max_rect();
-        ui.painter().rect_filled(rect, 0.0, egui::Color32::from_rgb(18, 18, 20));
-        paint_screen(ui.painter(), rect.min + egui::vec2(4.0, 4.0), cell, &font, parser.screen(), true);
-    });
+    // La carte partagée du processus : une deuxième carte qui rend en même temps qu'un autre test fait planter
+    // les pilotes logiciels (SIGSEGV avec lavapipe, `STATUS_ACCESS_VIOLATION` avec WARP).
+    let (instance, adapter, device, queue) = gpu().handles();
+    let mut harness = Harness::builder()
+        .with_size([360.0, 110.0])
+        .wgpu_setup(egui_wgpu::WgpuSetup::Existing(egui_wgpu::WgpuSetupExisting { instance, adapter, device, queue }))
+        .build_ui(move |ui| {
+            let font = egui::FontId::monospace(13.0);
+            let cell = ui.fonts_mut(|f| egui::vec2(f.glyph_width(&font, 'M'), f.row_height(&font)));
+            let rect = ui.max_rect();
+            ui.painter().rect_filled(rect, 0.0, egui::Color32::from_rgb(18, 18, 20));
+            paint_screen(ui.painter(), rect.min + egui::vec2(4.0, 4.0), cell, &font, parser.screen(), true);
+        });
     harness.run();
     harness.snapshot_options("terminal", &common::snapshot_options().threshold(1.0).max_failed_pixels(200));
 }

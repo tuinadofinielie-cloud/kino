@@ -40,7 +40,8 @@ pub fn check(path: &Path, image: &Frame) {
     });
     assert_eq!((image.width, image.height), (want.width, want.height));
     let (mut worst, mut far) = (0u8, 0usize);
-    for (a, b) in image.pixels.chunks_exact(4).zip(want.pixels.chunks_exact(4)) {
+    let (got, wanted) = (image.pixels.as_chunks::<4>().0, want.pixels.as_chunks::<4>().0);
+    for (a, b) in got.iter().zip(wanted) {
         let d = premultiplied(a).iter().zip(premultiplied(b)).map(|(x, y)| x.abs_diff(y)).max().unwrap();
         worst = worst.max(d);
         far += usize::from(d > CLOSE);
@@ -53,7 +54,7 @@ pub fn check(path: &Path, image: &Frame) {
     );
 }
 
-fn premultiplied(p: &[u8]) -> [u8; 4] {
+fn premultiplied(p: &[u8; 4]) -> [u8; 4] {
     let a = p[3] as u32;
     let m = |c: u8| ((c as u32 * a + 127) / 255) as u8;
     [m(p[0]), m(p[1]), m(p[2]), p[3]]
