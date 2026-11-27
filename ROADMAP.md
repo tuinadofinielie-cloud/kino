@@ -113,6 +113,8 @@ Jalon 3 (application) : fait, étiquette `jalon-3` (le montage de trois clips pa
 `docs/A_VERIFIER.md`). Jalon 4 (lecture et export) : fait, étiquette `jalon-4` (la fluidité et le son restent à
 confirmer à l'œil et à l'oreille dans `docs/A_VERIFIER.md`). Jalon 5 (agents dans l'application) : fait, étiquette
 `jalon-5` (une vraie demande à un agent dans le terminal intégré reste à essayer dans `docs/A_VERIFIER.md`).
+Jalon 6 (animation et VFX) : fait, étiquette `jalon-6` (le rendu, le son et le suivi restent à juger à l'œil et à
+l'oreille, et les budgets à mesurer sur la machine d'Elix, dans `docs/A_VERIFIER.md`).
 
 ### Jalon 2 : fondations du modèle et rendu GPU (fait)
 
@@ -205,7 +207,7 @@ sur la machine d'Elix (à faire confirmer dans `A_VERIFIER.md`).
 Critères : une demande tapée dans le terminal intégré modifie la timeline sous les yeux d'Elix et
 Ctrl+Z l'annule ; test de bout en bout avec un faux client MCP ; un effet créé par un agent se charge.
 
-### Jalon 6 : animation et VFX
+### Jalon 6 : animation et VFX (fait)
 
 - Éditeur de courbes d'images clés, copier/coller d'animations, préréglages d'accélération.
 - Masques (rectangle, ellipse, tracé de Bézier) animables, avec contour progressif ; caches par
