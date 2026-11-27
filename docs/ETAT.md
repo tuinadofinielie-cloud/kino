@@ -31,7 +31,9 @@ _Mis à jour après chaque commit._
   stabilisation, masque) ; outil `track_point` ; fenêtre « Suivre un point » (`track_ui.rs`, fil `kino-suivi`,
   progression, arrêt) ; en un seul lot de commandes existantes) ; 6.10 (sous-titres : `kino-core/src/subtitles.rs`
   (lecture tolérante, écriture), commande `AddSubtitles`, outils `add_subtitles`, `import_srt`, `export_srt`, actions
-  Fichier → Importer / Exporter des sous-titres).
+  Fichier → Importer / Exporter des sous-titres) ; 6.11 (préréglages d'effets : `kino_agent::effect_presets`, outils
+  `list_effect_presets`, `save_effect_preset`, `apply_effect_preset`, boutons de l'inspecteur ; fenêtre « Effets et
+  transitions » `effects_ui.rs`).
 - **Jalon 5** (agents dans l'application), étiquette `jalon-5`, plan dans `docs/plans/jalon-5.md`.
   Fait : 5.1 (crate `kino-agent` : le serveur MCP en bibliothèque derrière le trait `Backend`, `FileBackend` ;
   `kino-mcp` réduit à la boucle stdio ; premiers tests du protocole et du binaire) ; 5.2 (auteur et commandes de
@@ -85,8 +87,8 @@ _Mis à jour après chaque commit._
   transitions, repères, montage en décalage, copier-coller, chemins relatifs) ; 2b.1 à 2b.7 (espace de couleur,
   `kino-render`, composition, registre d'effets, quatorze effets, `list_effects` et `render_frame`, relecture,
   format 2 figé). Détails et mesures dans `DECISIONS.md`.
-- **Prochaine action** : étape 6.11 : préréglages d'effets enregistrables (la pile d'effets d'un clip enregistrée
-  sous un nom, réappliquée ailleurs), bibliothèque des transitions dans l'interface.
+- **Prochaine action** : étape 6.12 : mesures (texte, flou de mouvement, masques, effets audio, suivi), relecture du
+  diff du jalon, `A_VERIFIER.md`, README, ROADMAP (jalon 6 coché), étiquette `jalon-6` ; puis plan du jalon 7.
 - **Points ouverts** :
   - Session cloud : une compilation complète remplit environ 20 Go dans `target` ; après une mise à jour de Rust
     (la CI prend la dernière stable, la session aussi depuis le 2026-11-27 : 1.100), faire `cargo clean` avant de

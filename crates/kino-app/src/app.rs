@@ -67,6 +67,7 @@ pub struct KinoApp {
     curves: crate::curves::CurvesWindow,
     scopes: crate::scopes_ui::ScopesWindow,
     track: crate::track_ui::TrackWindow,
+    effects_window: crate::effects_ui::EffectsWindow,
     skills: crate::skills_ui::SkillsWindow,
     /// Le dossier global des skills (aucun dans les tests qui n'en veulent pas).
     skills_global: Option<PathBuf>,
@@ -114,6 +115,7 @@ impl KinoApp {
             tracing::error!("effet intégré refusé : {problem}");
         }
         let effects = Effects::new(effects);
+        let effects_window = crate::effects_ui::EffectsWindow::new(Arc::clone(&effects));
         let proxy_repaint: Arc<std::sync::Mutex<Option<egui::Context>>> = Arc::default();
         let proxies = {
             let repaint = Arc::clone(&proxy_repaint);
@@ -149,6 +151,7 @@ impl KinoApp {
             curves: Default::default(),
             scopes: Default::default(),
             track: Default::default(),
+            effects_window,
             skills: Default::default(),
             skills_global: None,
             terminal: Default::default(),
@@ -325,6 +328,14 @@ impl KinoApp {
     /// Le message de la barre d'état (tests).
     pub fn status_message(&self) -> Option<&str> {
         self.message.as_deref()
+    }
+
+    pub fn effects_window_mut(&mut self) -> &mut crate::effects_ui::EffectsWindow {
+        &mut self.effects_window
+    }
+
+    pub fn inspector_mut(&mut self) -> &mut crate::inspector::InspectorPanel {
+        &mut self.inspector
     }
 
     /// Le dernier message de la fenêtre de suivi (tests).
@@ -567,6 +578,9 @@ impl KinoApp {
             for commands in out.batches {
                 self.session.apply(commands);
             }
+            if let Some(message) = out.message {
+                self.message = Some(message);
+            }
         });
         egui::CentralPanel::default()
             .frame(egui::Frame::new().fill(theme::VIEWER_BACKGROUND))
@@ -597,6 +611,13 @@ impl KinoApp {
         let selection = self.timeline.selection().clone();
         if let Some(batch) = self.curves.show(&ctx, self.lang, &self.snapshot, &selection, self.viewer.playhead) {
             self.session.apply(batch);
+        }
+        match self.effects_window.show(&ctx, self.lang, &self.snapshot, &selection) {
+            Some(crate::effects_ui::Asked::Commands(batch)) => {
+                self.session.apply(batch);
+            }
+            Some(crate::effects_ui::Asked::Message(m)) => self.message = Some(m),
+            None => {}
         }
         if let Some(batch) = self.track.show(&ctx, self.lang, &self.snapshot, &selection, self.viewer.playhead) {
             self.session.apply(batch);
@@ -705,6 +726,7 @@ impl KinoApp {
             Action::Curves => self.curves.open = true,
             Action::Scopes => self.scopes.open = true,
             Action::TrackPoint => self.track.open = true,
+            Action::EffectsLibrary => self.effects_window.open = true,
             Action::Skills => self.open_skills(),
             Action::ConnectAgent => self.open_connect(),
             Action::Terminal => {
@@ -837,6 +859,7 @@ impl KinoApp {
                     Action::Curves,
                     Action::Scopes,
                     Action::TrackPoint,
+                    Action::EffectsLibrary,
                     Action::Skills,
                     Action::Terminal,
                     Action::ConnectAgent,

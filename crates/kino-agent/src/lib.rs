@@ -16,6 +16,7 @@ use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+pub mod effect_presets;
 pub mod effects;
 mod file;
 pub mod local;
@@ -95,16 +96,30 @@ pub struct Server<B: Backend> {
     frames: MediaFrames,
     /// Les préréglages d'animation de l'utilisateur (en plus des intégrés).
     presets_dir: Option<PathBuf>,
+    /// Les préréglages d'effets (`%APPDATA%\Kino\effect_presets`).
+    effect_presets_dir: Option<PathBuf>,
 }
 
 impl<B: Backend> Server<B> {
     pub fn new(backend: B) -> Server<B> {
-        Server { backend, author: "agent".into(), frames: MediaFrames::new(512 << 20), presets_dir: None }
+        Server {
+            backend,
+            author: "agent".into(),
+            frames: MediaFrames::new(512 << 20),
+            presets_dir: None,
+            effect_presets_dir: None,
+        }
     }
 
     /// Lit aussi les préréglages d'animation de `dir` (`%APPDATA%\Kino\presets`).
     pub fn with_presets_dir(mut self, dir: PathBuf) -> Server<B> {
         self.presets_dir = Some(dir);
+        self
+    }
+
+    /// Lit et écrit les préréglages d'effets dans `dir`.
+    pub fn with_effect_presets_dir(mut self, dir: PathBuf) -> Server<B> {
+        self.effect_presets_dir = Some(dir);
         self
     }
 
@@ -234,6 +249,38 @@ impl<B: Backend> Server<B> {
             "paste_animation" => self.paste_animation(&args),
             "track_point" => self.track_point(&args),
             "import_srt" => self.import_srt(&args),
+            "list_effect_presets" => {
+                let (list, problems) = effect_presets::load(self.effect_presets_dir.as_deref());
+                Ok(effect_presets::describe(&list, &problems))
+            }
+            "save_effect_preset" => {
+                let dir = self.effect_presets_dir.clone().ok_or("pas de dossier pour les préréglages d'effets ici")?;
+                let clip = args.get("clip_id").and_then(Value::as_u64).ok_or("`clip_id` requis")?;
+                let name = args.get("name").and_then(Value::as_str).ok_or("`name` requis")?;
+                let label = args.get("label").and_then(Value::as_str);
+                let description = args.get("description").and_then(Value::as_str).unwrap_or("");
+                let project = self.backend.project();
+                let (path, preset) = effect_presets::save(&dir, &project, clip, name, label, description)?;
+                Ok(json!({ "name": name, "path": path.display().to_string(), "effects": preset.effects.len() }))
+            }
+            "apply_effect_preset" => {
+                let name = args.get("name").and_then(Value::as_str).ok_or("`name` requis")?;
+                let clips = clip_ids(&args, "clip_ids")?;
+                let replace = args.get("replace").and_then(Value::as_bool).unwrap_or(false);
+                let (list, _) = effect_presets::load(self.effect_presets_dir.as_deref());
+                let preset = list.iter().find(|p| p.name == name).ok_or_else(|| {
+                    let names: Vec<_> = list.iter().map(|p| p.name.as_str()).collect();
+                    format!("préréglage « {name} » inconnu ; disponibles : {}", names.join(", "))
+                })?;
+                let project = self.backend.project();
+                let commands = effect_presets::commands(&project, preset, &clips, replace)?;
+                let (registry, _) = self.backend.effects();
+                for cmd in &commands {
+                    effects::check(cmd, &project, &registry)?;
+                }
+                let commands = effect_presets::resolve(&project, commands)?;
+                self.run(commands)
+            }
             "export_srt" => {
                 let track = args.get("track_id").and_then(Value::as_u64).ok_or("`track_id` requis")?;
                 let path = args.get("path").and_then(Value::as_str).ok_or("`path` requis")?;

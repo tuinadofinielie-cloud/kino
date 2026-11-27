@@ -1171,3 +1171,16 @@ Les plus récentes en bas.
   en SRT). Dans l'application : la piste du clip de texte choisi, sinon la plus haute piste vidéo qui a des textes.
 - **Retour arrière** : retirer la commande, le module et les deux actions ; rien dans le format (les sous-titres
   posés sont des clips de texte ordinaires).
+
+## 2026-11-27 : préréglages d'effets et bibliothèque (étape 6.11)
+- **Un préréglage = un fichier JSON** (`kino_agent::effect_presets`, comme les préréglages d'animation) dans
+  `%APPDATA%\Kino\effect_presets\<nom>.json` : libellé, description, type de piste, et la pile d'effets telle que
+  dans le projet (paramètres fixes ou animés). Lisible, copiable, partageable ; rien dans le format du projet.
+- **Appliquer = commandes ordinaires en un lot** : `RemoveEffect` si l'on remplace, `AddEffect` avec les valeurs
+  fixes, puis `SetKeyframe` pour les clés. L'identifiant d'un effet créé dans le lot n'est connu qu'après coup : le
+  lot est d'abord joué sur une copie du projet (`resolve`) pour relier chaque clé à son effet. Alternative écartée :
+  une commande `ApplyEffectPreset` dans le cœur, qui aurait dû connaître le format des fichiers.
+- **Clés après la fin d'un clip plus court : laissées de côté** (un `SetKeyframe` hors du clip serait refusé).
+- **Bibliothèque en fenêtre** (Affichage → Effets et transitions…) plutôt qu'un onglet du panneau de gauche :
+  la mise en page des panneaux ne change pas. Une transition posée depuis la bibliothèque dure une seconde, comme
+  dans l'inspecteur.

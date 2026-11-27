@@ -15,6 +15,7 @@ use crate::timeline_edit as edit;
 use crate::timeline_ui::clip_name;
 use crate::viewer::timecode;
 use eframe::egui::{self, Ui};
+use kino_agent::effect_presets;
 use kino_agent::presets::{self, Preset};
 use kino_core::{
     Clip, Color, Command, CutAlign, Fps, Id, Interp, Keyframe, Mask, MaskMode, MaskShape, Param, Point, PropSpec,
@@ -42,6 +43,8 @@ pub enum Field {
 pub struct InspectorOutput {
     /// Lots de commandes à envoyer à la session, chacun en un seul undo.
     pub batches: Vec<Vec<Command>>,
+    /// Pour la barre d'état (préréglage enregistré, erreur).
+    pub message: Option<String>,
 }
 
 pub struct InspectorPanel {
@@ -59,6 +62,13 @@ pub struct InspectorPanel {
     presets: Vec<Preset>,
     /// L'animation copiée (le clip tel qu'il était), à coller sur d'autres.
     copied: Option<Clip>,
+    /// Dossier des préréglages d'effets, et ceux qu'il contient (lus à l'ouverture du menu).
+    effect_presets_dir: std::path::PathBuf,
+    effect_presets: Option<Vec<effect_presets::Named>>,
+    /// Le nom tapé pour enregistrer la pile d'effets du clip, tant que le champ est ouvert.
+    saving: Option<String>,
+    /// Le projet de l'image en cours (pour préparer les lots de préréglages).
+    project: Option<Arc<kino_core::Project>>,
 }
 
 impl InspectorPanel {
@@ -72,7 +82,17 @@ impl InspectorPanel {
             revision: 0,
             presets: presets::load(Some(&presets::user_dir())).0,
             copied: None,
+            effect_presets_dir: effect_presets::user_dir(),
+            effect_presets: None,
+            saving: None,
+            project: None,
         }
+    }
+
+    /// Où lire et écrire les préréglages d'effets (tests).
+    pub fn set_effect_presets_dir(&mut self, dir: std::path::PathBuf) {
+        self.effect_presets_dir = dir;
+        self.effect_presets = None;
     }
 
     /// L'animation copiée, s'il y en a une.
@@ -105,6 +125,7 @@ impl InspectorPanel {
             self.last_selection = selection.clone();
         }
         self.revision = snapshot.revision;
+        self.project = Some(Arc::clone(&snapshot.project));
         self.sent.retain(|_, (_, rev, at)| *rev == snapshot.revision && at.elapsed() < Duration::from_secs(1));
         self.seen.clear();
         ui.heading(t("panel.inspector"));
@@ -431,6 +452,8 @@ impl InspectorPanel {
             }
         });
 
+        self.effect_presets(ui, lang, clip, kind, out);
+
         if kind != TrackKind::Video {
             return;
         }
@@ -439,6 +462,72 @@ impl InspectorPanel {
         ui.add_space(8.0);
         ui.label(egui::RichText::new(t("inspector.transition")).strong());
         self.transition(ui, lang, sequence, ti, clip, out);
+    }
+
+    /// Préréglages d'effets : en poser un de ce type de piste, ou enregistrer la
+    /// pile d'effets du clip sous un nom.
+    fn effect_presets(&mut self, ui: &mut Ui, lang: Lang, clip: &Clip, kind: TrackKind, out: &mut InspectorOutput) {
+        let t = |key| i18n::text(lang, key);
+        ui.horizontal_wrapped(|ui| {
+            let response = ui.menu_button(t("inspector.effect_presets"), |ui| {
+                let dir = self.effect_presets_dir.clone();
+                let list = self.effect_presets.get_or_insert_with(|| effect_presets::load(Some(&dir)).0);
+                let mine: Vec<_> = list.iter().filter(|p| p.preset.track == kind).collect();
+                if mine.is_empty() {
+                    ui.label(egui::RichText::new(t("effects.no_presets")).weak());
+                }
+                for preset in mine {
+                    if ui.button(&preset.preset.label).on_hover_text(&preset.preset.description).clicked() {
+                        let project = self.project.as_deref().expect("posé au début de show");
+                        let result = effect_presets::commands(project, preset, &[clip.id], false)
+                            .and_then(|c| effect_presets::resolve(project, c));
+                        match result {
+                            Ok(commands) => out.batches.push(commands),
+                            Err(e) => out.message = Some(e),
+                        }
+                    }
+                }
+            });
+            if response.response.clicked() {
+                // Relu à chaque ouverture : un préréglage écrit par un agent apparaît.
+                self.effect_presets = None;
+            }
+            if !clip.effects.is_empty() && self.saving.is_none() && ui.button(t("inspector.save_effects")).clicked() {
+                self.saving = Some(String::new());
+            }
+        });
+        let Some(name) = &mut self.saving else { return };
+        let mut done = false;
+        ui.horizontal(|ui| {
+            let label = ui.label(t("inspector.preset_name")).id;
+            let field = ui.text_edit_singleline(name).labelled_by(label);
+            let enter = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+            if ui.button(t("inspector.save")).clicked() || enter {
+                let project = self.project.as_deref().expect("posé au début de show");
+                let slug: String = name
+                    .trim()
+                    .to_lowercase()
+                    .chars()
+                    .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
+                    .collect();
+                let slug = if slug.starts_with(|c: char| c.is_ascii_lowercase()) { slug } else { format!("p_{slug}") };
+                let label = name.trim();
+                out.message = Some(
+                    match effect_presets::save(&self.effect_presets_dir, project, clip.id, &slug, Some(label), "") {
+                        Ok((path, _)) => format!("{} {}", t("inspector.preset_saved"), path.display()),
+                        Err(e) => e,
+                    },
+                );
+                self.effect_presets = None;
+                done = true;
+            }
+            if ui.button(t("inspector.cancel")).clicked() {
+                done = true;
+            }
+        });
+        if done {
+            self.saving = None;
+        }
     }
 
     /// Les masques du clip : forme, mode, inversion, réglages ; en ajouter, en retirer.

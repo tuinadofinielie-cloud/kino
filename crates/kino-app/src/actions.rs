@@ -46,6 +46,7 @@ actions! {
     Curves = "curves", ["Ctrl+G"], false;
     Scopes = "scopes", ["Ctrl+Shift+G"], false;
     TrackPoint = "track_point", [], false;
+    EffectsLibrary = "effects_library", [], false;
     Skills = "skills", [], false;
     Terminal = "terminal", ["Ctrl+T"], true;
     ConnectAgent = "connect_agent", [], false;
@@ -104,6 +105,7 @@ impl Action {
             Action::ExportSubtitles => "action.export_subtitles",
             Action::Scopes => "action.scopes",
             Action::TrackPoint => "action.track_point",
+            Action::EffectsLibrary => "action.effects_library",
             Action::Skills => "action.skills",
             Action::Terminal => "action.terminal",
             Action::ConnectAgent => "action.connect_agent",

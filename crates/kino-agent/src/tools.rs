@@ -837,6 +837,38 @@ pub fn list() -> Vec<Value> {
             &["from_clip_id", "to_clip_ids"],
         ),
         tool(
+            "list_effect_presets",
+            "Liste les préréglages d'effets enregistrés (save_effect_preset) : nom, libellé, type de piste (video ou \
+             audio) et effets qu'ils posent.",
+            none.clone(),
+            &[],
+        ),
+        tool(
+            "save_effect_preset",
+            "Enregistre la pile d'effets d'un clip (effets, réglages, images clés) sous un nom, pour la réappliquer \
+             ailleurs avec apply_effect_preset. Un préréglage du même nom est remplacé. Dans \
+             %APPDATA%\\Kino\\effect_presets\\<name>.json.",
+            json!({
+                "clip_id": id("Clip dont on enregistre les effets"),
+                "name": { "type": "string", "description": "Identifiant : minuscules, chiffres et _, ex. \"look_chaud\"" },
+                "label": { "type": "string", "description": "Nom affiché (par défaut le nom)" },
+                "description": { "type": "string", "description": "Une phrase sur ce que fait le préréglage" },
+            }),
+            &["clip_id", "name"],
+        ),
+        tool(
+            "apply_effect_preset",
+            "Pose un préréglage d'effets sur des clips du même type de piste, à la suite de leurs effets (ou à leur \
+             place avec `replace`), en un seul Ctrl+Z. Les images clés après la fin d'un clip plus court sont \
+             laissées de côté.",
+            json!({
+                "name": { "type": "string", "description": "Nom donné par list_effect_presets" },
+                "clip_ids": { "type": "array", "items": { "type": "integer" }, "description": "Clips qui le reçoivent" },
+                "replace": { "type": "boolean", "description": "Retirer d'abord les effets de ces clips (défaut : non)" },
+            }),
+            &["name", "clip_ids"],
+        ),
+        tool(
             "import_srt",
             "Importe un fichier de sous-titres .srt : chaque réplique devient un clip de texte, comme \
              add_subtitles (mêmes options `track_id`, `sequence_id`, `style`). `offset` décale toutes les \

@@ -226,3 +226,11 @@ c'est un vrai agent avec une vraie demande :
 2. En lecture, les sous-titres tombent-ils au bon moment, lisibles sur une image claire comme sombre ?
 3. Modifier un texte et un timing dans la timeline, puis Fichier → Exporter les sous-titres (.srt)… et ouvrir le
    fichier dans VLC avec la vidéo exportée : le résultat est-il celui de Kino ?
+
+## Préréglages d'effets et bibliothèque (jalon 6, étape 6.11)
+1. Sur un clip, poser deux ou trois effets (un étalonnage, une vignette), animer un réglage, puis « Enregistrer
+   les effets… » dans l'inspecteur avec un nom.
+2. Choisir d'autres clips et Affichage → Effets et transitions… : le préréglage apparaît-il en bas, et « Poser »
+   donne-t-il le même rendu ? Un seul Ctrl+Z l'enlève-t-il ?
+3. La bibliothèque est-elle pratique pour trouver un effet (recherche « flou », « noir ») ? Préférerais-tu un
+   onglet fixe à côté de la bibliothèque de médias, ou le glisser-déposer d'un effet sur un clip ?
