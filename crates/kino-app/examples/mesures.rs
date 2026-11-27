@@ -178,6 +178,126 @@ fn render_project() -> Project {
     ed.project().clone()
 }
 
+/// Les fonctions du jalon 6 sur une image 1080p : un titre animé (`reveal`,
+/// rastérisé à chaque image), un calque qui traverse l'image avec le flou de
+/// mouvement (180°), un calque sous un masque ellipse au contour progressif.
+fn jalon6_projects() -> Vec<(&'static str, Project)> {
+    let base = |ed: &mut Editor, generator| {
+        let track = ed.apply(Command::AddTrack { sequence_id: None, kind: TrackKind::Video, name: None }).unwrap()[0];
+        ed.apply(Command::AddClip {
+            track_id: track,
+            media_id: None,
+            source_sequence_id: None,
+            generator: Some(generator),
+            start: Time::ZERO,
+            source_in: None,
+            duration: Some(secs(4.0)),
+            audio_track_id: None,
+        })
+        .unwrap()[0]
+    };
+    let set = |ed: &mut Editor, clip, name: &str, value| {
+        ed.apply(Command::SetClipProp { clip_id: clip, name: name.into(), value }).unwrap();
+    };
+    let animate = |ed: &mut Editor, clip, prop: &str, keys: [(f64, Value); 2]| {
+        let keys =
+            keys.into_iter().map(|(t, value)| Keyframe { time: secs(t), value, interp: Interp::Linear }).collect();
+        ed.apply(Command::SetClipAnimation { clip_id: clip, prop: prop.into(), keys }).unwrap();
+    };
+    let mut out = Vec::new();
+
+    let mut ed = Editor::new(Project::new("Titre"));
+    base(&mut ed, Generator::Solid);
+    let title = base(&mut ed, Generator::Text);
+    set(&mut ed, title, "text", Value::Text("Un titre qui s'écrit\nlettre après lettre".into()));
+    set(&mut ed, title, "font_size", Value::Number(120.0));
+    set(&mut ed, title, "outline_width", Value::Number(6.0));
+    animate(&mut ed, title, "reveal", [(0.0, Value::Number(0.0)), (4.0, Value::Number(1.0))]);
+    out.push(("Image 1080p : titre animé (reveal, contour), refait à chaque image", ed.project().clone()));
+
+    let mut ed = Editor::new(Project::new("Flou de mouvement"));
+    base(&mut ed, Generator::Solid);
+    let square = base(&mut ed, Generator::Solid);
+    set(&mut ed, square, "color", Value::Color(Color { r: 0.9, g: 0.5, b: 0.1, a: 1.0 }));
+    set(&mut ed, square, "scale", Value::Point(Point { x: 0.2, y: 0.2 }));
+    set(&mut ed, square, "motion_blur", Value::Number(180.0));
+    let p = |x| Value::Point(Point { x, y: 0.0 });
+    animate(&mut ed, square, "position", [(0.0, p(-900.0)), (1.0, p(900.0))]);
+    out.push(("Image 1080p : calque rapide, flou de mouvement 180°", ed.project().clone()));
+
+    let mut ed = Editor::new(Project::new("Masque"));
+    base(&mut ed, Generator::Solid);
+    let layer = base(&mut ed, Generator::Solid);
+    set(&mut ed, layer, "color", Value::Color(Color { r: 0.2, g: 0.8, b: 0.4, a: 1.0 }));
+    let props = [
+        ("size".to_string(), Value::Point(Point { x: 900.0, y: 600.0 })),
+        ("feather".to_string(), Value::Number(60.0)),
+    ];
+    ed.apply(Command::AddMask {
+        clip_id: layer,
+        shape: MaskShape::Ellipse,
+        mode: MaskMode::Add,
+        inverted: false,
+        props: props.into_iter().collect(),
+    })
+    .unwrap();
+    out.push(("Image 1080p : masque ellipse, contour progressif 60 px", ed.project().clone()));
+    out
+}
+
+/// Une source de son fabriquée : un la avec un souffle, partout.
+struct Tone;
+
+impl kino_render::SoundSource for Tone {
+    fn sound(&mut self, _: &Media, first: i64, frames: usize, rate: u32) -> Result<Vec<f32>, String> {
+        Ok((first..first + frames as i64)
+            .flat_map(|n| {
+                let v = 0.5 * (n as f32 * 440.0 * std::f32::consts::TAU / rate as f32).sin()
+                    + 0.01 * ((n.wrapping_mul(2_654_435_761) % 1000) as f32 / 500.0 - 1.0);
+                [v, v]
+            })
+            .collect())
+    }
+}
+
+/// Une piste audio de 10 s avec toute la chaîne d'effets audio.
+fn audio_project() -> Project {
+    let mut ed = Editor::new(Project::new("Son"));
+    let media = ed
+        .apply(Command::ImportMedia {
+            path: "son.wav".into(),
+            kind: MediaKind::Audio,
+            duration: Some(secs(10.0)),
+            width: None,
+            height: None,
+            fps: None,
+            has_audio: Some(true),
+        })
+        .unwrap()[0];
+    let track = ed.apply(Command::AddTrack { sequence_id: None, kind: TrackKind::Audio, name: None }).unwrap()[0];
+    let clip = ed
+        .apply(Command::AddClip {
+            track_id: track,
+            media_id: Some(media),
+            source_sequence_id: None,
+            generator: None,
+            start: Time::ZERO,
+            source_in: None,
+            duration: Some(secs(10.0)),
+            audio_track_id: None,
+        })
+        .unwrap()[0];
+    for kind in ["equalizer", "compressor", "denoise", "fade"] {
+        let mut params = std::collections::BTreeMap::new();
+        if kind == "equalizer" {
+            params.insert("low_gain".to_string(), Value::Number(-6.0));
+            params.insert("mid_gain".to_string(), Value::Number(3.0));
+        }
+        ed.apply(Command::AddEffect { clip_id: clip, kind: kind.into(), params }).unwrap();
+    }
+    ed.project().clone()
+}
+
 struct Line {
     what: &'static str,
     value: String,
@@ -335,9 +455,72 @@ fn main() {
                     ok: ms(time) < budget,
                 });
             }
+            for (what, project) in jalon6_projects() {
+                let seq = project.main().id;
+                let mut t = 0.0;
+                let time = median(31, || {
+                    t += 1.0 / 30.0;
+                    kino_render::render_sequence(&gpu, &project, &effects, seq, secs(t % 4.0), 1.0, &mut frames)
+                        .unwrap();
+                    gpu.finish().unwrap();
+                });
+                lines.push(Line {
+                    what,
+                    value: format!("{:.2} ms ({})", ms(time), gpu.adapter()),
+                    budget: "< 16 ms".into(),
+                    ok: ms(time) < 16.0,
+                });
+            }
         }
         Err(e) => eprintln!("Pas de carte graphique, rendu non mesuré : {e}"),
     }
+
+    // --- Son : la chaîne d'effets audio ---------------------------------------------
+    // Une seconde de son traitée d'un coup (ce que fait la lecture une fois par seconde, la mémoire des morceaux
+    // servant entre deux) : le contexte du compresseur (cinq constantes de temps) et de la réduction de bruit compris.
+    let project = audio_project();
+    let seq = project.main().id;
+    let mut k = 0;
+    let audio = median(9, || {
+        k += 1;
+        kino_render::mix_sequence(&project, seq, (k % 8) * 48_000, 48_000, 48_000, &mut Tone).unwrap();
+    });
+    lines.push(Line {
+        what: "Son : 1 s traitée (égaliseur, compresseur, réduction de bruit, fondus)",
+        value: format!("{:.1} ms", ms(audio)),
+        budget: "< 250 ms (un quart du temps réel)".into(),
+        ok: ms(audio) < 250.0,
+    });
+
+    // --- Suivi d'un point ------------------------------------------------------------
+    let (w, h) = (1920usize, 1080usize);
+    let scene = |dx: f64| {
+        let data = (0..w * h)
+            .map(|i| {
+                let (x, y) = ((i % w) as f64 - dx, (i / w) as f64);
+                (0.5 + 0.2 * (0.05 * x).sin() * (0.07 * y).cos() + 0.1 * (0.31 * x + 0.17 * y).sin()) as f32
+            })
+            .collect();
+        kino_analysis::Gray::new(w, h, data)
+    };
+    let frames: Vec<_> = (0..8).map(|i| scene(i as f64 * 3.0)).collect();
+    let options = kino_analysis::TrackerOptions::default();
+    let mut i = 0;
+    let mut tracker = kino_analysis::Tracker::new(&frames[0], 960.0, 540.0, options).unwrap();
+    let track = median(7, || {
+        i = (i + 1) % frames.len();
+        if i == 0 {
+            tracker = kino_analysis::Tracker::new(&frames[0], 960.0, 540.0, options).unwrap();
+        } else {
+            tracker.step(&frames[i]);
+        }
+    });
+    lines.push(Line {
+        what: "Suivi : une image 1080p (motif 31 px, recherche ±32 px)",
+        value: format!("{:.2} ms", ms(track)),
+        budget: "< 33 ms (temps réel à 30 i/s)".into(),
+        ok: ms(track) < 33.0,
+    });
 
     // --- Tableau -----------------------------------------------------------------
     println!("| Mesure | Résultat | Budget | |");
