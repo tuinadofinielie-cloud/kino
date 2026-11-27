@@ -205,7 +205,7 @@ fn effects_come_with_controls_from_their_manifest() {
     // L'image de la visionneuse, avec l'effet, arrive de son fil (lent en rendu logiciel).
     until(&mut harness, "image avec l'effet", |app| app.viewer().shown().is_some_and(|s| s.job.revision == 1));
     harness.run();
-    harness.snapshot_options("inspecteur", &egui_kittest::SnapshotOptions::new().threshold(1.0).max_failed_pixels(600));
+    harness.snapshot_options("inspecteur", &common::snapshot_options().threshold(1.0).max_failed_pixels(600));
     click_label(&mut harness, "Retirer");
     until(&mut harness, "effet retiré", |app| app.snapshot().revision == 2);
     assert!(clip(&harness, a).effects.is_empty());

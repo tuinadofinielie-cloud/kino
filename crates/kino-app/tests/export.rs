@@ -5,7 +5,7 @@
 mod common;
 
 use common::{gpu, scratch};
-use egui_kittest::{Harness, SnapshotOptions};
+use egui_kittest::Harness;
 use kino_app::actions::Action;
 use kino_app::export_ui::Finished;
 use kino_app::i18n::Lang;
@@ -143,5 +143,5 @@ fn the_export_window() {
     for _ in 0..6 {
         harness.step();
     }
-    harness.snapshot_options("export", &SnapshotOptions::new().threshold(1.0).max_failed_pixels(400));
+    harness.snapshot_options("export", &common::snapshot_options().threshold(1.0).max_failed_pixels(400));
 }

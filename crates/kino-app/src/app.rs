@@ -620,6 +620,7 @@ impl KinoApp {
             Action::Undo => s.can_undo,
             Action::Redo => s.can_redo,
             Action::Split => !self.timeline.split_commands(sequence, self.viewer.playhead).is_empty(),
+            Action::FreezeFrame => self.timeline.freeze_command(sequence, self.viewer.playhead).is_some(),
             Action::Delete | Action::RippleDelete | Action::Deselect => !self.timeline.selection().is_empty(),
             Action::SelectAll => sequence.tracks.iter().any(|t| !t.clips.is_empty()),
             Action::ZoomIn | Action::ZoomOut | Action::ZoomFit => !sequence.tracks.is_empty(),
@@ -659,6 +660,7 @@ impl KinoApp {
             Action::Import => self.library.open_import(&self.snapshot, self.lang),
             Action::ImportFolder => self.library.open_import_folder(&self.snapshot, self.lang),
             Action::Split => batch = self.timeline.split_commands(sequence, playhead),
+            Action::FreezeFrame => batch = self.timeline.freeze_command(sequence, playhead).into_iter().collect(),
             Action::Delete => batch = self.timeline.delete_commands(sequence, false),
             Action::RippleDelete => batch = self.timeline.delete_commands(sequence, true),
             Action::SelectAll => self.timeline.select_all(sequence),
@@ -731,7 +733,15 @@ impl KinoApp {
         let menus: [(&str, &[Action]); 2] = [
             (
                 "menu.edit",
-                &[Action::Undo, Action::Redo, Action::Split, Action::Delete, Action::RippleDelete, Action::SelectAll],
+                &[
+                    Action::Undo,
+                    Action::Redo,
+                    Action::Split,
+                    Action::FreezeFrame,
+                    Action::Delete,
+                    Action::RippleDelete,
+                    Action::SelectAll,
+                ],
             ),
             (
                 "menu.view",

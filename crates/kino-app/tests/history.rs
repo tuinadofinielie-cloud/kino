@@ -6,7 +6,7 @@ mod common;
 use common::gpu;
 use eframe::egui;
 use egui_kittest::kittest::Queryable;
-use egui_kittest::{Harness, SnapshotOptions};
+use egui_kittest::Harness;
 use kino_app::actions::Action;
 use kino_app::i18n::Lang;
 use kino_app::{theme, KinoApp};
@@ -56,7 +56,7 @@ fn the_history_shows_who_did_what_and_brings_the_project_back() {
     for _ in 0..4 {
         harness.step();
     }
-    harness.snapshot_options("historique", &SnapshotOptions::new().threshold(1.0).max_failed_pixels(400));
+    harness.snapshot_options("historique", &common::snapshot_options().threshold(1.0).max_failed_pixels(400));
 
     // Ctrl+Z annule l'étape de l'agent comme une autre.
     harness.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Z);

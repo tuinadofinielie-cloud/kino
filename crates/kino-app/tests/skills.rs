@@ -7,7 +7,7 @@ mod common;
 use common::{gpu, scratch};
 use eframe::egui;
 use egui_kittest::kittest::Queryable;
-use egui_kittest::{Harness, SnapshotOptions};
+use egui_kittest::Harness;
 use kino_app::actions::Action;
 use kino_app::agent_server::Info;
 use kino_app::i18n::Lang;
@@ -85,7 +85,7 @@ fn the_window_lists_reads_saves_and_creates_skills() {
     // Un clic ouvre le skill ; le texte se modifie et s'enregistre dans son fichier.
     harness.get_by_label_contains("interview").click();
     steps(&mut harness, 3);
-    harness.snapshot_options("skills", &SnapshotOptions::new().threshold(1.0).max_failed_pixels(400));
+    harness.snapshot_options("skills", &common::snapshot_options().threshold(1.0).max_failed_pixels(400));
     let editing = harness.state().skills_window().editing.as_ref().expect("skill ouvert");
     assert_eq!(editing.path, places.local.join("interview.md"));
     harness.state_mut().skills_window_mut().editing.as_mut().unwrap().text.push_str("- Garder les silences.\n");

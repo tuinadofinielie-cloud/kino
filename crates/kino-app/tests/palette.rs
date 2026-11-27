@@ -217,7 +217,7 @@ fn ctrl_k_opens_the_palette_and_enter_runs_the_action() {
     settle(&mut harness);
     assert_eq!(harness.state().palette().query(), "coup tete");
     harness.get_by_label_contains("Couper à la tête de lecture");
-    harness.snapshot_options("palette", &egui_kittest::SnapshotOptions::new().threshold(1.0).max_failed_pixels(600));
+    harness.snapshot_options("palette", &common::snapshot_options().threshold(1.0).max_failed_pixels(600));
 
     harness.key_press(Key::Enter);
     until(&mut harness, "coupe", |app| app.snapshot().revision == 1);
@@ -281,7 +281,7 @@ fn a_shortcut_changed_in_the_window_is_saved() {
     harness.state_mut().shortcuts_window_mut().capture(Action::Split);
     settle(&mut harness);
     harness.get_by_label("Raccourcis clavier");
-    harness.snapshot_options("raccourcis", &egui_kittest::SnapshotOptions::new().threshold(1.0).max_failed_pixels(600));
+    harness.snapshot_options("raccourcis", &common::snapshot_options().threshold(1.0).max_failed_pixels(600));
     // Ctrl+Z appartenait à « Annuler » : il passe à « Couper », et la fenêtre le dit.
     harness.key_press_modifiers(Modifiers::COMMAND, Key::Z);
     settle(&mut harness);

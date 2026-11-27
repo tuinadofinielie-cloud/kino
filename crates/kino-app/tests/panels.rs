@@ -1,9 +1,11 @@
 //! La fenêtre principale, sans fenêtre : panneaux, textes, raccourcis, et une
 //! image de référence (`tests/snapshots/`, régénérée par `UPDATE_SNAPSHOTS=1`).
 
+mod common;
+
 use eframe::egui;
 use egui_kittest::kittest::Queryable;
-use egui_kittest::{Harness, SnapshotOptions};
+use egui_kittest::Harness;
 use kino_app::i18n::{self, Lang, TEXTS};
 use kino_app::library_ui::FileStatus;
 use kino_app::{theme, KinoApp};
@@ -160,7 +162,7 @@ fn the_panels_show_the_project() {
     }
     harness.get_by_label("00:00:00:00");
     harness.get_by_label("/ 00:00:08:00");
-    harness.snapshot_options("fenetre", &SnapshotOptions::new().threshold(1.0).max_failed_pixels(400));
+    harness.snapshot_options("fenetre", &common::snapshot_options().threshold(1.0).max_failed_pixels(400));
 }
 
 #[test]

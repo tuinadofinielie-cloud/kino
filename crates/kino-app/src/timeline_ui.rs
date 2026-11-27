@@ -536,6 +536,11 @@ impl TimelinePanel {
         edit::split_commands(sequence, &self.selection, playhead)
     }
 
+    /// L'arrêt sur image à la tête de lecture (voir `edit::freeze_command`).
+    pub fn freeze_command(&self, sequence: &Sequence, playhead: Time) -> Option<Command> {
+        edit::freeze_command(sequence, &self.selection, playhead)
+    }
+
     /// Supprimer les clips choisis, en refermant le trou ou non.
     pub fn delete_commands(&self, sequence: &Sequence, ripple: bool) -> Vec<Command> {
         if self.selection.is_empty() {

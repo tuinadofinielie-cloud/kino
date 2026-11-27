@@ -281,3 +281,23 @@ travail ne peut plus avancer :
 - Quelle version de FFmpeg distribuer, et sous quelle licence.
 - Quels fournisseurs d'IA externes brancher en premier, et qui paie les appels.
 - Dépôt distant : où, public ou privé.
+## 7. Travail en session cloud
+
+Depuis le 2026-11-27, le travail se fait dans une session cloud (Linux, sans carte graphique ni écran) sur le dépôt
+GitHub privé, pour ne plus charger le PC d'Elix.
+
+1. **Préparer la machine** au début de chaque session :
+   `sudo apt-get install -y ffmpeg mesa-vulkan-drivers libasound2-dev libudev-dev pkg-config`, puis
+   `KINO_RENDER_SOFTWARE=1` et `CARGO_INCREMENTAL=0` pour toutes les commandes cargo.
+2. **Pousser après chaque commit**, pour ne rien perdre si la session s'arrête. Une seule branche de travail ;
+   Elix fusionne lui-même dans `main` (ou laisse la session pousser sur `main` s'il l'a demandé).
+3. **Windows est vérifié par l'intégration continue** (`.github/workflows/ci.yml`). Après chaque envoi, regarder
+   son résultat ; un échec sous Windows se corrige avant d'avancer.
+4. **Rendu** : lavapipe pour les tests et les PNG de vérification, regardés avant d'être gardés.
+5. **Captures de l'interface** : une par système (`tests/snapshots` pour Windows, `tests/snapshots/linux`). Une
+   capture Windows qui doit changer ne peut pas être refaite ici : la noter dans `A_VERIFIER.md` avec la commande
+   (`UPDATE_SNAPSHOTS=1 cargo test -p kino-app --test <fichier>`) pour qu'Elix la refasse et la regarde.
+6. **Ce qui ne se vérifie que sous Windows ou sur une vraie carte** (ConPTY, encodeurs matériels, fluidité,
+   budgets de performance) va dans `A_VERIFIER.md` avec les étapes exactes, et on continue.
+7. **Les mesures de performance prises ici sont indicatives** (2 processeurs, rendu logiciel) : les noter comme
+   telles ; les budgets se jugent sur la machine d'Elix.

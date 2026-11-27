@@ -30,7 +30,10 @@ impl Agent {
 
     /// L'agent qui correspond à un programme du terminal (par sa commande).
     pub fn for_command(command: &str) -> Option<Agent> {
-        let stem = Path::new(command).file_stem()?.to_str()?.to_lowercase();
+        // Le nom du programme seul, quel que soit le séparateur : un chemin
+        // Windows (`C:\outils\codex.exe`) doit être reconnu partout.
+        let name = command.rsplit(['/', '\\']).next()?;
+        let stem = Path::new(name).file_stem()?.to_str()?.to_lowercase();
         match stem.as_str() {
             "claude" => Some(Agent::ClaudeCode),
             "codex" => Some(Agent::Codex),

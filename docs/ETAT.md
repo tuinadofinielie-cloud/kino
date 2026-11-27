@@ -21,7 +21,8 @@ _Mis à jour après chaque commit._
   `shaders/accumulate.wgsl` ; N = pixels parcourus, de 2 à 32 ; une seule pose s'il ne bouge pas) ; 6.6
   (étalonnage : effets `color_wheels` et `lut` ; type de paramètre `lut` (fichier `.cube` → texture 3D, `lut.rs`,
   cache par chemin et date, `lut_lookup` trilinéaire dans le préambule) ; oscilloscopes `scopes.rs` +
-  `scope_count.wgsl` / `scope_draw.wgsl`, fenêtre `scopes_ui.rs`, Ctrl+Maj+G).
+  `scope_count.wgsl` / `scope_draw.wgsl`, fenêtre `scopes_ui.rs`, Ctrl+Maj+G) ; 6.7 (vitesse : propriété `speed_ramp`, intégrale exacte en ticks (Simpson sur les morceaux
+  courbes), son calé sur la même intégrale ; commande `FreezeFrame` et outil `freeze_frame`, action Maj+F).
 - **Jalon 5** (agents dans l'application), étiquette `jalon-5`, plan dans `docs/plans/jalon-5.md`.
   Fait : 5.1 (crate `kino-agent` : le serveur MCP en bibliothèque derrière le trait `Backend`, `FileBackend` ;
   `kino-mcp` réduit à la boucle stdio ; premiers tests du protocole et du binaire) ; 5.2 (auteur et commandes de
@@ -75,15 +76,13 @@ _Mis à jour après chaque commit._
   transitions, repères, montage en décalage, copier-coller, chemins relatifs) ; 2b.1 à 2b.7 (espace de couleur,
   `kino-render`, composition, registre d'effets, quatorze effets, `list_effects` et `render_frame`, relecture,
   format 2 figé). Détails et mesures dans `DECISIONS.md`.
-- **Prochaine action** : étape 6.7 : vitesse variable avec courbe (rampe de vitesse animée, l'instant source
-  intégré sur la courbe, en ticks entiers) et arrêt sur image (commande `freeze_frame`).
+- **Prochaine action** : étape 6.8 : effets audio (gain, fondus, égaliseur, compresseur, réduction de bruit simple).
 - **Points ouverts** :
   - Disque C: : 174 Go libres le 2026-11-18 (presque plein le 2026-11-16). Les compilations gardent
     `CARGO_INCREMENTAL=0` ; demander avant un `cargo clean`.
-  - Le workflow `.github/workflows/ci.yml` n'a jamais tourné (pas de dépôt distant).
-  - Le code du jalon 1 n'a pas été lancé sous Linux.
-  - Les tests de `kino-render` n'ont tourné que sous Windows (Quadro en Vulkan, et WARP) ; le workflow prévoit
-    lavapipe sous Linux.
+  - Travail en session cloud depuis le 2026-11-27 (voir `ROADMAP.md`, section 7) : la barrière complète passe
+    sous Linux avec lavapipe. Le dépôt est sur GitHub ; regarder le résultat du workflow après chaque envoi,
+    c'est lui qui vérifie Windows.
   - Échecs GPU intermittents vus le 2026-11-14 pendant des `cargo test` complets (lecture `[0,0,0,0]` dans
     `transparency_survives_premultiplication` et `adjustment_layers_change_what_is_below`), à un moment où
     d'autres essais GPU tournaient en parallèle. Non reproduits ensuite : 14 suites complètes, 6 suites

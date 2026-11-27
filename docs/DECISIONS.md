@@ -1054,3 +1054,40 @@ Les plus récentes en bas.
   par `render_frame`. Une mesure chiffrée (niveaux, dominante) pour les agents est notée dans `IDEES.md`.
 - **Retour arrière** : retirer les deux dossiers d'effets, `ParamKind::Lut` et le `binding 6`, `scopes.rs` et ses
   shaders, `scopes_ui.rs` ; rien dans le format des projets.
+
+## 2026-11-27 : la rampe de vitesse et l'arrêt sur image (6.7)
+- **Une propriété de clip, `speed_ramp`**, qui multiplie la vitesse du clip (`set_clip_speed`) à chaque instant,
+  plutôt qu'une vitesse elle-même animée : la vitesse fixe garde son sens (durée du clip, sens inverse), la rampe
+  s'anime avec les outils existants (`set_clip_animation`, l'éditeur de courbes, les préréglages). De 0 à 100 ; 1
+  partout vaut « pas de rampe ». Pas de changement de format : une propriété inconnue est ignorée par un ancien Kino.
+- **L'instant source est l'intégrale de la rampe, en ticks entiers** (`ramp_integral`) : exacte par morceaux
+  fixes et linéaires, méthode de Simpson sur 32 pas pour les morceaux courbes (écart mesuré sous 1 000 ticks, soit
+  1,4 µs). Jamais de somme image par image : la position reste exacte sur un long clip, et couper ou rogner ne fait
+  pas sauter d'image (tests `speed_ramp.rs`).
+- **Le son** suit la même intégrale, calculée exactement tous les 256 échantillons et en droite entre deux : la
+  calculer pour chaque échantillon coûte trop, et l'écart entre deux points est inaudible.
+- **Refus** : une rampe qui sortirait du média (message « rampe »), une rampe sur une image fixe ou un générateur
+  (« ne défile pas »).
+- **L'arrêt sur image est une commande** (`FreezeFrame`) qui coupe le clip et insère une copie à `speed_ramp` 0 :
+  le segment arrêté est un clip ordinaire, qui se rogne, se coupe, reçoit des effets. La suite recule sur les pistes
+  du clip et de ses liés (toutes avec `all_tracks`) ; le son lié laisse un silence. Dans l'application, Maj+F fige
+  le clip vu à la tête de lecture : le clip choisi, sinon celui de la piste vidéo la plus haute ; un seul, pour ne
+  pas faire reculer la suite deux fois.
+- **Retour arrière** : retirer la propriété, `ramp_integral`, la commande et l'action ; rien dans le format.
+
+## 2026-11-27 : passage en session cloud, premier passage sous Linux
+- **Le travail continue dans une session cloud** (Linux, sans carte graphique ni écran), pour ne plus charger le
+  PC d'Elix. Le dépôt est sur GitHub (privé) ; l'intégration continue vérifie Windows à chaque envoi.
+- **Rendu logiciel lavapipe** pour les tests (`KINO_RENDER_SOFTWARE=1`), comme dans l'intégration continue.
+- **Comparaison aux images de référence du rendu** (`kino-render/tests/common`) : en alpha prémultiplié (la
+  couleur d'un pixel transparent ne compte pas : le fond vert s'écartait de 224 niveaux sur des pixels invisibles),
+  écart de 8 niveaux au plus, et au plus 1 % des pixels au-delà de 2. Près du noir, l'encodage sRGB grossit un
+  écart infime en lumière linéaire en 3 à 5 niveaux entre lavapipe et la Quadro. Les mêmes images servent partout.
+- **Captures de l'interface rangées par système** (`tests/snapshots` pour Windows, `tests/snapshots/linux`) : les
+  vignettes viennent de ffmpeg, qui ne décode pas au pixel près d'une version à l'autre (9.0 sous Windows, 6.1
+  sous Ubuntu 24.04 comme l'intégration continue). Les captures Linux ont été regardées : identiques à celles de
+  Windows en dehors des vignettes et de la position de la souris simulée.
+- **Corrigés au passage, vus seulement sous Linux** : un chemin Windows (`C:\outils\codex.exe`) n'était pas
+  reconnu ailleurs (`Agent::for_command`) ; la barre d'export reculait d'un cheveu entre la fin des images
+  (0,95000005 en f32) et la finition (0,95) ; les tests du terminal lancent `sh` hors de Windows.
+- **Intégration continue** : ajout des en-têtes ALSA et udev sous Linux (cpal, egui).

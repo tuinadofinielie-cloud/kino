@@ -354,7 +354,7 @@ impl Param {
                     });
                     if let Some(n) = other {
                         return Err(format!(
-                            "le tracé `{name}` est animé avec {n} sommets : une clé de {} sommets est refusée                              (même nombre de sommets à chaque clé)",
+                            "le tracé `{name}` est animé avec {n} sommets : une clé de {} sommets est refusée (même nombre de sommets à chaque clé)",
                             points.len()
                         ));
                     }

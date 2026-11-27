@@ -5,7 +5,7 @@ mod common;
 
 use common::{fixtures, gpu, scratch, shown};
 use eframe::egui;
-use egui_kittest::{Harness, SnapshotOptions};
+use egui_kittest::Harness;
 use kino_app::i18n::Lang;
 use kino_app::library::{Found, Library};
 use kino_app::timeline::{rows, ruler_steps, ticks, TimeView, AUDIO_HEIGHT, TRACK_GAP, VIDEO_HEIGHT};
@@ -240,7 +240,7 @@ fn the_timeline_shows_clips_transitions_markers_and_waveforms() {
     assert_eq!(timeline.view.left, Time::ZERO);
     let end = timeline.view.x(secs(6.0));
     assert!((end - timeline.width() * 0.95).abs() < 1.0, "{end} / {}", timeline.width());
-    harness.snapshot_options("timeline", &SnapshotOptions::new().threshold(1.0).max_failed_pixels(600));
+    harness.snapshot_options("timeline", &common::snapshot_options().threshold(1.0).max_failed_pixels(600));
 }
 
 #[test]

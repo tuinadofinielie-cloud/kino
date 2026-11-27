@@ -8,7 +8,7 @@ mod common;
 use common::gpu;
 use eframe::egui::{self, Key, Modifiers};
 use egui_kittest::kittest::Queryable;
-use egui_kittest::{Harness, SnapshotOptions};
+use egui_kittest::Harness;
 use kino_app::actions::Action;
 use kino_app::app::Bottom;
 use kino_app::i18n::Lang;
@@ -28,10 +28,38 @@ fn wait(what: &str, done: impl Fn() -> bool) {
     }
 }
 
-fn cmd(args: &[&str]) -> Program {
-    let mut all = vec!["/d", "/q"];
-    all.extend_from_slice(args);
-    Program::new("cmd", "cmd.exe", &all)
+// L'interpréteur de commandes du système : cmd sous Windows, sh ailleurs.
+
+/// L'interpréteur, en mode interactif.
+#[cfg(windows)]
+fn shell() -> Program {
+    Program::new("cmd", "cmd.exe", &["/d", "/q"])
+}
+#[cfg(not(windows))]
+fn shell() -> Program {
+    Program::new("sh", "sh", &["-i"])
+}
+
+/// L'interpréteur qui lance `line` puis s'arrête.
+#[cfg(windows)]
+fn run(line: &str) -> Program {
+    Program::new("cmd", "cmd.exe", &["/d", "/q", "/c", line])
+}
+#[cfg(not(windows))]
+fn run(line: &str) -> Program {
+    Program::new("sh", "sh", &["-c", line])
+}
+
+/// La ligne qui affiche `agent=` suivi de `KINO_AGENT`. Sous sh, `printf` et
+/// pas `echo` : certains `echo` interprètent les `\` d'un chemin Windows.
+#[cfg(windows)]
+const SHOW_AGENT: &[u8] = b"echo agent=%KINO_AGENT%\r";
+#[cfg(not(windows))]
+const SHOW_AGENT: &[u8] = b"printf 'agent=%s\\n' \"$KINO_AGENT\"\r";
+
+/// Vrai quand l'invite de l'interpréteur est affichée.
+fn prompt_shown(text: &str) -> bool {
+    text.contains(['>', '$', '#'])
 }
 
 fn quiet() -> Arc<dyn Fn() + Send + Sync> {
@@ -58,7 +86,7 @@ fn keys_become_the_bytes_a_terminal_sends() {
 
 #[test]
 fn a_program_prints_into_the_grid_and_its_end_is_seen() {
-    let term = Terminal::spawn(&cmd(&["/c", "echo bonjour-kino"]), None, &[], (10, 60), quiet()).unwrap();
+    let term = Terminal::spawn(&run("echo bonjour-kino"), None, &[], (10, 60), quiet()).unwrap();
     wait("sortie du programme", || term.text().contains("bonjour-kino"));
     wait("fin du programme", || term.exited());
 }
@@ -66,14 +94,14 @@ fn a_program_prints_into_the_grid_and_its_end_is_seen() {
 #[test]
 fn typed_input_reaches_the_program_with_kino_agent_set() {
     let env = vec![("KINO_AGENT".to_string(), "C:\\essai\\agent.json".to_string())];
-    let term = Terminal::spawn(&cmd(&[]), None, &env, (12, 70), quiet()).unwrap();
-    term.write(b"echo agent=%KINO_AGENT%\r");
-    wait("réponse de cmd", || term.text().contains("agent=C:\\essai\\agent.json"));
+    let term = Terminal::spawn(&shell(), None, &env, (12, 70), quiet()).unwrap();
+    term.write(SHOW_AGENT);
+    wait("réponse de l'interpréteur", || term.text().contains("agent=C:\\essai\\agent.json"));
     term.resize(20, 100);
     let (rows, cols) = term.parser().screen().size();
     assert_eq!((rows.get(), cols.get()), (20, 100));
     term.write(b"exit\r");
-    wait("fin de cmd", || term.exited());
+    wait("fin de l'interpréteur", || term.exited());
 }
 
 #[test]
@@ -97,7 +125,7 @@ fn colors_and_cursor_are_drawn() {
         paint_screen(ui.painter(), rect.min + egui::vec2(4.0, 4.0), cell, &font, parser.screen(), true);
     });
     harness.run();
-    harness.snapshot_options("terminal", &SnapshotOptions::new().threshold(1.0).max_failed_pixels(200));
+    harness.snapshot_options("terminal", &common::snapshot_options().threshold(1.0).max_failed_pixels(200));
 }
 
 fn harness() -> Harness<'static, KinoApp> {
@@ -122,7 +150,7 @@ fn in_the_application_the_keyboard_goes_to_the_program_not_to_kino() {
     }
     harness.state_mut().run(Action::Terminal, &egui::Context::default());
     assert_eq!(harness.state().bottom(), Bottom::Terminal);
-    harness.state_mut().terminal_panel_mut().programs = vec![cmd(&[])];
+    harness.state_mut().terminal_panel_mut().programs = vec![shell()];
     // Le panneau du bas s'agrandit pour le terminal : on laisse la mise en page se poser avant de cliquer.
     for _ in 0..4 {
         harness.step();
@@ -135,8 +163,8 @@ fn in_the_application_the_keyboard_goes_to_the_program_not_to_kino() {
     assert!(harness.state().terminal_panel().focused, "le terminal a la main après un clic");
     // Comme quelqu'un qui tape : après l'invite (cmd vide ce qui arrive avant).
     let deadline = Instant::now() + Duration::from_secs(20);
-    while !harness.state().terminal_panel().terminal.as_ref().unwrap().text().contains('>') {
-        assert!(Instant::now() < deadline, "pas d'invite de cmd");
+    while !prompt_shown(&harness.state().terminal_panel().terminal.as_ref().unwrap().text()) {
+        assert!(Instant::now() < deadline, "pas d'invite de l'interpréteur");
         std::thread::sleep(Duration::from_millis(20));
         harness.step();
     }
@@ -145,8 +173,11 @@ fn in_the_application_the_keyboard_goes_to_the_program_not_to_kino() {
     harness.key_press_modifiers(Modifiers::COMMAND, Key::Z);
     harness.step();
     // Pour cmd, Ctrl+Z marque la fin de la saisie et ferait jeter la ligne : Échap l'efface d'abord.
-    harness.key_press(Key::Escape);
-    harness.step();
+    // (sh, lui, prendrait Échap comme un caractère de la commande.)
+    if cfg!(windows) {
+        harness.key_press(Key::Escape);
+        harness.step();
+    }
     for c in "echo tape-dans-kino".chars() {
         harness.event(egui::Event::Text(c.to_string()));
     }

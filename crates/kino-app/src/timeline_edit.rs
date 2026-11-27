@@ -224,6 +224,18 @@ pub fn split_commands(sequence: &Sequence, selection: &BTreeSet<Id>, playhead: T
         .collect()
 }
 
+/// L'arrêt sur image à la tête de lecture : sur le clip vidéo choisi sous la
+/// tête, ou à défaut celui de la piste vidéo la plus haute (celui qu'on voit).
+/// Un seul : deux arrêts feraient reculer la suite deux fois. Le cœur refuse
+/// une image fixe ou un générateur, avec un message.
+pub fn freeze_command(sequence: &Sequence, selection: &BTreeSet<Id>, playhead: Time) -> Option<Command> {
+    clips(sequence)
+        .filter(|(t, c)| t.kind == TrackKind::Video && !t.locked && c.start <= playhead && playhead < c.end())
+        .filter(|(_, c)| selection.is_empty() || selection.contains(&c.id))
+        .last()
+        .map(|(_, c)| Command::FreezeFrame { clip_id: c.id, at: playhead, duration: None, all_tracks: false })
+}
+
 /// Refermer le trou laissé par `id` (et son groupe) sur ses seules pistes
 /// désynchroniserait-il un clip qui glisse de son lié sur une autre piste ?
 /// Alors il faut refermer sur toutes les pistes non verrouillées.

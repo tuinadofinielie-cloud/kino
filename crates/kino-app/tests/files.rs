@@ -177,8 +177,7 @@ fn a_newer_recovery_copy_is_offered_when_opening() {
         app.viewer().shown().is_some_and(|s| Arc::ptr_eq(&s.job.project, &app.snapshot().project))
     });
     harness.run();
-    harness
-        .snapshot_options("recuperation", &egui_kittest::SnapshotOptions::new().threshold(1.0).max_failed_pixels(600));
+    harness.snapshot_options("recuperation", &common::snapshot_options().threshold(1.0).max_failed_pixels(600));
     harness.get_by_label("Reprendre la copie").click();
     settle(&mut harness);
     let snap = harness.state().snapshot();

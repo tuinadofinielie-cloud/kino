@@ -70,7 +70,7 @@ fn the_scopes_window_shows_the_viewer_image() {
     assert!(harness.state().scopes_window().open);
     harness.get_by_label("Forme d'onde (luma)");
     harness.get_by_label("Vecteurscope");
-    harness.snapshot("oscilloscopes");
+    harness.snapshot_options("oscilloscopes", &common::snapshot_options());
 }
 
 #[test]

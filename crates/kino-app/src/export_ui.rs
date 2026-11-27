@@ -161,8 +161,10 @@ impl ExportWindow {
             // Sans images, tout est dans le son.
             (false, _) => part,
             (true, Stage::Sound) => 0.1 * part,
-            (true, Stage::Pictures) => 0.1 + 0.85 * part,
-            (true, Stage::Finishing) => 0.95,
+            // `min` : en f32, 0.1 + 0.85 vaut 0.95000005, un cheveu au-dessus
+            // de la finition, et la barre reculerait.
+            (true, Stage::Pictures) => (0.1 + 0.85 * part).min(0.95),
+            (true, Stage::Finishing) => 0.95 + 0.05 * part,
         })
     }
 

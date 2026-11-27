@@ -294,6 +294,5 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
     }
     use egui_kittest::kittest::Queryable;
     harness.get_by_label("Peinture rouge");
-    harness
-        .snapshot_options("effet_agent", &egui_kittest::SnapshotOptions::new().threshold(1.0).max_failed_pixels(400));
+    harness.snapshot_options("effet_agent", &common::snapshot_options().threshold(1.0).max_failed_pixels(400));
 }

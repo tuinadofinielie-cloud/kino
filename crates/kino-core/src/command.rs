@@ -942,9 +942,7 @@ impl Project {
         let clip = &self.track(pos).clips[ci];
         let info = self.source_info(clip.source)?;
         if !info.timed {
-            return err(format!(
-                "le clip {clip_id} est une image fixe : il ne défile pas, pas de rampe de vitesse"
-            ));
+            return err(format!("le clip {clip_id} est une image fixe : il ne défile pas, pas de rampe de vitesse"));
         }
         // Rampe à 0 : rien de parcouru, mais le point d'entrée doit rester dans le média.
         self.check_range(pos, info.limit, clip.start, clip.source_in, clip.span().max(Time(1)))
@@ -965,11 +963,8 @@ impl Project {
             // Même contenu, autre durée.
             let span = clip.span();
             clip.speed = speed;
-            clip.duration = if clip.has_ramp() {
-                duration_covering(&clip, span, fps)?
-            } else {
-                fps.snap(speed.duration_for(span))
-            };
+            clip.duration =
+                if clip.has_ramp() { duration_covering(&clip, span, fps)? } else { fps.snap(speed.duration_for(span)) };
             if clip.duration <= Time::ZERO {
                 return err("le clip deviendrait plus court qu'une image");
             }

@@ -396,7 +396,13 @@ fn area_to(keys: &[Keyframe], x: i128) -> i128 {
                 };
                 let mut sum = 0i128;
                 for j in 0..=RAMP_STEPS {
-                    let w = if j == 0 || j == RAMP_STEPS { 1 } else if j % 2 == 1 { 4 } else { 2 };
+                    let w = if j == 0 || j == RAMP_STEPS {
+                        1
+                    } else if j % 2 == 1 {
+                        4
+                    } else {
+                        2
+                    };
                     sum += w * at(ta + dt * j / RAMP_STEPS);
                 }
                 dt * sum / (3 * RAMP_STEPS * UNIT)

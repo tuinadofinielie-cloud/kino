@@ -14,9 +14,10 @@ jobs:
         with:
           components: rustfmt, clippy
       # Les tests de kino-media génèrent leurs médias avec ffmpeg.
-      - name: FFmpeg (Linux)
+      # cpal (son) demande les en-têtes ALSA ; la détection des manettes de egui, udev.
+      - name: FFmpeg et bibliothèques (Linux)
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y ffmpeg mesa-vulkan-drivers
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg mesa-vulkan-drivers libasound2-dev libudev-dev pkg-config
       # Les tests de kino-render demandent une carte : sur le serveur, le rendu logiciel
       # (lavapipe sous Linux, WARP sous Windows).
       - name: Rendu logiciel

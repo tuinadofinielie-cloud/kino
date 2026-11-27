@@ -42,6 +42,11 @@ Ce que le modèle sait déjà faire :
   police absente est remplacée par celle du système, avec un avertissement.
 - **Vitesse** (`set_clip_speed`) : ralenti, accéléré ou à l'envers (`0.5`, `2`, `-1`) ; le rognage et la coupe
   en tiennent compte.
+- **Rampe de vitesse** (propriété `speed_ramp`, animée avec `set_clip_animation` ou l'éditeur de courbes) : elle
+  multiplie la vitesse du clip à chaque instant, par exemple 1 → 0.2 → 1 en `smooth` pour un ralenti qui arrive et
+  repart en douceur. L'image et le son suivent la courbe ; couper ou rogner ne fait jamais sauter une image.
+- **Arrêt sur image** (`freeze_frame`, ou Maj+F à la tête de lecture) : l'image est tenue 2 s par défaut et la
+  suite recule d'autant ; le son lié laisse un silence. Le segment arrêté se rogne et se coupe comme un clip.
 - **Clips liés** (`link_clips`, `unlink_clips`, `audio_track_id` sur `add_clip`) : l'image et le son d'une prise
   se déplacent, se rognent, se coupent, changent de vitesse et se suppriment ensemble.
 - **Transitions** (`add_transition`, `remove_transition`) sur la coupe entre deux clips bord à bord, à cheval

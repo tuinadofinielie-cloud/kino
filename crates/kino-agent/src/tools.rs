@@ -453,7 +453,7 @@ pub fn list() -> Vec<Value> {
         ),
         tool(
             "freeze_frame",
-            "Arrêt sur image : à l'instant `at` (temps de la séquence, dans le clip), l'image du clip vidéo est tenue              pendant `duration` secondes (défaut 2). Le clip est coupé à `at`, un segment arrêté (copie du clip avec              speed_ramp à 0, mêmes effets et propriétés) est inséré, et ce qui suit sur les pistes du clip et de ses              clips liés recule d'autant (le son lié laisse un silence) ; avec all_tracks, toutes les pistes reculent.              Renvoie l'identifiant du segment arrêté. Refusé sur une image fixe, un générateur ou une piste audio.",
+            "Arrêt sur image : à l'instant `at` (temps de la séquence, dans le clip), l'image du clip vidéo est tenue pendant `duration` secondes (défaut 2). Le clip est coupé à `at`, un segment arrêté (copie du clip avec speed_ramp à 0, mêmes effets et propriétés) est inséré, et ce qui suit sur les pistes du clip et de ses clips liés recule d'autant (le son lié laisse un silence) ; avec all_tracks, toutes les pistes reculent. Renvoie l'identifiant du segment arrêté. Refusé sur une image fixe, un générateur ou une piste audio.",
             json!({
                 "clip_id": id("Clip vidéo"),
                 "at": secs("Instant à arrêter, temps de la séquence"),

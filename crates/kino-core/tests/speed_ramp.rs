@@ -108,19 +108,15 @@ fn eased_ramps_are_smooth_and_close_to_the_true_area() {
 fn a_ramp_must_stay_inside_the_media() {
     let mut s = setup();
     // ×3 pendant 4 s : 12 s de source, le média en fait 10.
-    let e = s
-        .ed
-        .apply(Command::SetClipProp { clip_id: s.clip, name: "speed_ramp".into(), value: num(3.0) })
-        .unwrap_err();
+    let e =
+        s.ed.apply(Command::SetClipProp { clip_id: s.clip, name: "speed_ramp".into(), value: num(3.0) }).unwrap_err();
     assert!(e.to_string().contains("rampe"), "{e}");
-    let e = animate(&mut s.ed, s.clip, vec![key(0.0, 1.0, Interp::Linear), key(4.0, 5.0, Interp::Linear)])
-        .unwrap_err();
+    let e = animate(&mut s.ed, s.clip, vec![key(0.0, 1.0, Interp::Linear), key(4.0, 5.0, Interp::Linear)]).unwrap_err();
     assert!(e.to_string().contains("rampe"), "{e}");
     assert!(!clip(&s.ed, s.clip).has_ramp(), "rien n'a changé");
     // Une image fixe ne défile pas.
-    let still = s
-        .ed
-        .apply(Command::ImportMedia {
+    let still =
+        s.ed.apply(Command::ImportMedia {
             path: "photo.png".into(),
             kind: MediaKind::Image,
             duration: None,
@@ -130,9 +126,8 @@ fn a_ramp_must_stay_inside_the_media() {
             has_audio: Some(false),
         })
         .unwrap()[0];
-    let photo = s
-        .ed
-        .apply(Command::AddClip {
+    let photo =
+        s.ed.apply(Command::AddClip {
             track_id: s.video,
             media_id: Some(still),
             source_sequence_id: None,
@@ -143,10 +138,8 @@ fn a_ramp_must_stay_inside_the_media() {
             audio_track_id: None,
         })
         .unwrap()[0];
-    let e = s
-        .ed
-        .apply(Command::SetClipProp { clip_id: photo, name: "speed_ramp".into(), value: num(0.5) })
-        .unwrap_err();
+    let e =
+        s.ed.apply(Command::SetClipProp { clip_id: photo, name: "speed_ramp".into(), value: num(0.5) }).unwrap_err();
     assert!(e.to_string().contains("ne défile pas"), "{e}");
 }
 
@@ -192,9 +185,8 @@ fn changing_the_speed_of_a_ramped_clip_keeps_its_content() {
 fn a_freeze_frame_holds_the_image_and_pushes_what_follows() {
     let mut s = setup();
     // Un autre clip juste après, sur la piste vidéo.
-    let next = s
-        .ed
-        .apply(Command::AddClip {
+    let next =
+        s.ed.apply(Command::AddClip {
             track_id: s.video,
             media_id: None,
             source_sequence_id: None,
@@ -211,8 +203,7 @@ fn a_freeze_frame_holds_the_image_and_pushes_what_follows() {
         .unwrap()[0];
     let project = s.ed.project();
     let track = |id: Id| project.main().tracks.iter().find(|t| t.id == id).unwrap();
-    let spans: Vec<(f64, f64)> =
-        track(s.video).clips.iter().map(|c| (c.start.as_secs(), c.end().as_secs())).collect();
+    let spans: Vec<(f64, f64)> = track(s.video).clips.iter().map(|c| (c.start.as_secs(), c.end().as_secs())).collect();
     assert_eq!(spans, vec![(0.0, 1.0), (1.0, 3.0), (3.0, 6.0), (6.0, 7.0)]);
     // L'arrêt montre l'image de 1 s du début à la fin ; la suite reprend à 1 s.
     let f = clip(&s.ed, frozen);
@@ -222,8 +213,7 @@ fn a_freeze_frame_holds_the_image_and_pushes_what_follows() {
     assert_eq!(rest.source_time(Time::ZERO), secs(1.0));
     assert_eq!(clip(&s.ed, next).start, secs(6.0));
     // Le son lié laisse un silence et reste calé sur l'image.
-    let sounds: Vec<(f64, f64)> =
-        track(s.audio).clips.iter().map(|c| (c.start.as_secs(), c.end().as_secs())).collect();
+    let sounds: Vec<(f64, f64)> = track(s.audio).clips.iter().map(|c| (c.start.as_secs(), c.end().as_secs())).collect();
     assert_eq!(sounds, vec![(0.0, 1.0), (3.0, 6.0)]);
     assert_eq!(track(s.audio).clips[1].link, rest.link);
     // Un seul Ctrl+Z.
@@ -234,7 +224,8 @@ fn a_freeze_frame_holds_the_image_and_pushes_what_follows() {
 #[test]
 fn a_freeze_frame_is_refused_where_it_makes_no_sense() {
     let mut s = setup();
-    let freeze = |clip_id: Id, at: f64| Command::FreezeFrame { clip_id, at: secs(at), duration: None, all_tracks: false };
+    let freeze =
+        |clip_id: Id, at: f64| Command::FreezeFrame { clip_id, at: secs(at), duration: None, all_tracks: false };
     let e = s.ed.apply(freeze(s.clip, 4.0)).unwrap_err();
     assert!(e.to_string().contains("dans le clip"), "{e}");
     let e = s.ed.apply(freeze(s.sound, 1.0)).unwrap_err();
@@ -253,10 +244,9 @@ fn a_freeze_frame_is_refused_where_it_makes_no_sense() {
 #[test]
 fn a_frozen_segment_can_be_trimmed_and_cut_like_any_clip() {
     let mut s = setup();
-    let frozen = s
-        .ed
-        .apply(Command::FreezeFrame { clip_id: s.clip, at: secs(1.0), duration: None, all_tracks: false })
-        .unwrap()[0];
+    let frozen =
+        s.ed.apply(Command::FreezeFrame { clip_id: s.clip, at: secs(1.0), duration: None, all_tracks: false }).unwrap()
+            [0];
     s.ed.apply(Command::TrimClip { clip_id: frozen, start: None, end: Some(secs(2.5)) }).unwrap();
     let half = s.ed.apply(Command::SplitClip { clip_id: frozen, at: secs(2.0) }).unwrap()[0];
     for id in [frozen, half] {

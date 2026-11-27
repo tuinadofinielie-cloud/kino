@@ -166,7 +166,7 @@ fn every_gesture_on_the_curves_is_one_undo() {
     let first = center(&harness, "Clé 1");
     click(&mut harness, first);
     assert!(harness.query_by_label("Poignée 1").is_some(), "les poignées de la clé choisie");
-    harness.snapshot("courbes");
+    harness.snapshot_options("courbes", &common::snapshot_options());
     one_undo(&mut harness, a, "poignée tirée", |h| {
         let from = center(h, "Poignée 1");
         drag(h, from, from + egui::vec2(15.0, -40.0));

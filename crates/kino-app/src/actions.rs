@@ -59,6 +59,7 @@ actions! {
     ImportFolder = "import_folder", [], false;
     Export = "export", ["Ctrl+M"], true;
     Split = "split", ["Ctrl+B"], false;
+    FreezeFrame = "freeze_frame", ["Shift+F"], false;
     Delete = "delete", ["Delete", "Backspace"], false;
     RippleDelete = "ripple_delete", ["Shift+Delete", "Shift+Backspace"], false;
     SelectAll = "select_all", ["Ctrl+A"], false;
@@ -111,6 +112,7 @@ impl Action {
             Action::Export => "action.export",
             Action::ImportFolder => "action.import_folder",
             Action::Split => "action.split",
+            Action::FreezeFrame => "action.freeze_frame",
             Action::Delete => "action.delete",
             Action::RippleDelete => "action.ripple_delete",
             Action::SelectAll => "action.select_all",

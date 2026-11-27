@@ -4,11 +4,12 @@
 //! image de référence (`tests/reference/masques.png`, régénérée par
 //! `KINO_UPDATE_REFERENCES=1` après l'avoir regardée).
 
+mod common;
+
 use kino_core::*;
 use kino_media::Frame;
-use kino_render::{read_png, render_sequence, write_png, EffectRegistry, FrameSource, Gpu};
+use kino_render::{render_sequence, EffectRegistry, FrameSource, Gpu};
 use std::collections::BTreeMap;
-use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
 
 fn gpu() -> &'static Gpu {
@@ -357,15 +358,5 @@ fn reference_image() {
         &[("center", pt(110.0, -60.0)), ("size", pt(70.0, 40.0)), ("roundness", Value::Number(12.0))],
     );
     let frame = s.frame();
-    let path: PathBuf = [env!("CARGO_MANIFEST_DIR"), "tests", "reference", "masques.png"].iter().collect();
-    if std::env::var_os("KINO_UPDATE_REFERENCES").is_some_and(|v| v == "1") {
-        write_png(&path, &frame).unwrap();
-        return;
-    }
-    let want = read_png(&path).unwrap_or_else(|e| {
-        panic!("{e} : lancer une fois avec KINO_UPDATE_REFERENCES=1, puis regarder l'image avant de la garder")
-    });
-    assert_eq!((frame.width, frame.height), (want.width, want.height));
-    let worst = frame.pixels.iter().zip(&want.pixels).map(|(a, b)| a.abs_diff(*b)).max().unwrap();
-    assert!(worst <= 3, "écart de {worst} niveaux avec {}", path.display());
+    common::reference("masques", &frame);
 }

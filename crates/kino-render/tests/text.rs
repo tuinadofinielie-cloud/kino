@@ -4,10 +4,11 @@
 //! régénérée par `KINO_UPDATE_REFERENCES=1` après l'avoir regardée).
 //! La police vient du test (Hack) : le résultat ne dépend pas de la machine.
 
+mod common;
+
 use kino_core::*;
 use kino_media::Frame;
-use kino_render::{read_png, render_sequence, write_png, EffectRegistry, FrameSource, Gpu, Rendered};
-use std::path::PathBuf;
+use kino_render::{render_sequence, EffectRegistry, FrameSource, Gpu, Rendered};
 use std::sync::{Arc, Once, OnceLock};
 
 const W: u32 = 320;
@@ -264,15 +265,5 @@ fn reference_image() {
     t.set("line_height", Value::Number(1.1));
     t.set("rotation", Value::Number(-5.0));
     let frame = t.frame();
-    let path: PathBuf = [env!("CARGO_MANIFEST_DIR"), "tests", "reference", "texte.png"].iter().collect();
-    if std::env::var_os("KINO_UPDATE_REFERENCES").is_some_and(|v| v == "1") {
-        write_png(&path, &frame).unwrap();
-        return;
-    }
-    let want = read_png(&path).unwrap_or_else(|e| {
-        panic!("{e} : lancer une fois avec KINO_UPDATE_REFERENCES=1, puis regarder l'image avant de la garder")
-    });
-    assert_eq!((frame.width, frame.height), (want.width, want.height));
-    let worst = frame.pixels.iter().zip(&want.pixels).map(|(a, b)| a.abs_diff(*b)).max().unwrap();
-    assert!(worst <= 3, "écart de {worst} niveaux avec {}", path.display());
+    common::reference("texte", &frame);
 }

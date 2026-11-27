@@ -3,10 +3,12 @@
 //! `KINO_UPDATE_REFERENCES=1 cargo test -p kino-render` les régénère : à
 //! faire seulement après avoir regardé les nouvelles images.
 
+mod common;
+
+use common::reference;
 use kino_core::*;
 use kino_media::Frame;
-use kino_render::{read_png, render_sequence, write_png, EffectRegistry, FrameSource, Gpu};
-use std::path::PathBuf;
+use kino_render::{render_sequence, EffectRegistry, FrameSource, Gpu};
 use std::sync::{Arc, OnceLock};
 
 const W: u32 = 128;
@@ -135,22 +137,6 @@ fn assert_map(got: &[[f32; 4]], f: impl Fn([f32; 4]) -> [f32; 4]) {
 
 fn luma(c: [f32; 4]) -> f32 {
     0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
-}
-
-/// Compare à l'image de référence, ou la (ré)écrit si on le demande.
-fn reference(name: &str, image: &Frame) {
-    let path: PathBuf = [env!("CARGO_MANIFEST_DIR"), "tests", "reference", &format!("{name}.png")].iter().collect();
-    if std::env::var_os("KINO_UPDATE_REFERENCES").is_some_and(|v| v == "1") {
-        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        write_png(&path, image).unwrap();
-        return;
-    }
-    let want = read_png(&path).unwrap_or_else(|e| {
-        panic!("{e} : lancer une fois avec KINO_UPDATE_REFERENCES=1, puis regarder l'image avant de la garder")
-    });
-    assert_eq!((image.width, image.height), (want.width, want.height));
-    let worst = image.pixels.iter().zip(&want.pixels).map(|(a, b)| a.abs_diff(*b)).max().unwrap();
-    assert!(worst <= 2, "{name} : écart de {worst} niveaux avec {}", path.display());
 }
 
 #[test]

@@ -7,7 +7,7 @@ mod common;
 use common::{fixtures, gpu, scratch, shown};
 use eframe::egui;
 use egui_kittest::kittest::Queryable;
-use egui_kittest::{Harness, SnapshotOptions};
+use egui_kittest::Harness;
 use kino_app::i18n::Lang;
 use kino_app::library::{thumb_size, Found, Library, Lost, Problem};
 use kino_app::library_ui::{duration_text, FileStatus};
@@ -266,7 +266,7 @@ fn dropped_files_are_imported_with_their_thumbnails() {
     {
         harness.get_by_label(label);
     }
-    harness.snapshot_options("bibliotheque", &SnapshotOptions::new().threshold(1.0).max_failed_pixels(400));
+    harness.snapshot_options("bibliotheque", &common::snapshot_options().threshold(1.0).max_failed_pixels(400));
 
     harness.get_by_label("Effacer").click();
     harness.run();

@@ -221,6 +221,21 @@ fn split_cuts_the_chosen_clips_or_everything_under_the_playhead() {
 }
 
 #[test]
+fn freeze_frame_targets_the_clip_that_is_seen() {
+    let (ed, ids) = editor();
+    let seq = ed.project().main();
+    let freeze =
+        |clip_id: Id, at: f64| Command::FreezeFrame { clip_id, at: secs(at), duration: None, all_tracks: false };
+    // Sans choix : le clip de la piste vidéo la plus haute (c sur V2, au-dessus de a).
+    assert_eq!(edit::freeze_command(seq, &BTreeSet::new(), secs(1.5)), Some(freeze(ids.c, 1.5)));
+    // Avec un choix : lui, même s'il est dessous.
+    assert_eq!(edit::freeze_command(seq, &BTreeSet::from([ids.a]), secs(1.5)), Some(freeze(ids.a, 1.5)));
+    // Un clip de son choisi ne se fige pas ; rien sous la tête, rien à figer.
+    assert_eq!(edit::freeze_command(seq, &BTreeSet::from([ids.voice_clip]), secs(3.5)), None);
+    assert_eq!(edit::freeze_command(seq, &BTreeSet::new(), secs(9.0)), None);
+}
+
+#[test]
 fn delete_with_or_without_closing_the_gap() {
     let (mut ed, ids) = editor();
     let selection = edit::with_groups(ed.project().main(), [ids.a, ids.b]);
@@ -502,7 +517,7 @@ fn the_drag_preview_shows_where_clips_go() {
     }
     assert!(harness.state().timeline().busy());
     assert_eq!(*harness.state().timeline().selection(), set(&[ids.c]));
-    harness.snapshot_options("montage", &egui_kittest::SnapshotOptions::new().threshold(1.0).max_failed_pixels(600));
+    harness.snapshot_options("montage", &common::snapshot_options().threshold(1.0).max_failed_pixels(600));
     // Échap : le geste est abandonné, rien n'est envoyé.
     harness.key_press(egui::Key::Escape);
     settle(&mut harness);

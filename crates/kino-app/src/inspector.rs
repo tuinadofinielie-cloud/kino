@@ -927,6 +927,7 @@ pub fn prop_key(name: &str) -> &'static str {
         "outline_color" => "prop.outline_color",
         "matte" => "prop.matte",
         "motion_blur" => "prop.motion_blur",
+        "speed_ramp" => "prop.speed_ramp",
         _ => "prop.unknown",
     }
 }
