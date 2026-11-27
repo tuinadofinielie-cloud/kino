@@ -27,5 +27,17 @@ jobs:
         if: runner.os == 'Windows'
         run: choco install ffmpeg -y
       - run: cargo fmt --all -- --check
-      - run: cargo test
+      # --no-fail-fast : voir tous les échecs d'un coup, pas seulement le premier fichier de tests.
+      - run: cargo test --no-fail-fast
       - run: cargo clippy --all-targets -- -D warnings
+      # Les captures de l'interface qui ne correspondent pas, pour les regarder (et les garder si elles sont justes).
+      - name: Captures en échec
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: captures-${{ matrix.os }}
+          path: |
+            crates/kino-app/tests/snapshots/**/*.new.png
+            crates/kino-app/tests/snapshots/**/*.diff.png
+            crates/kino-render/tests/reference/*.png
+          if-no-files-found: ignore
