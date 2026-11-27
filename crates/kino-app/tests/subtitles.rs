@@ -60,8 +60,12 @@ fn an_srt_file_becomes_a_subtitle_track_and_comes_back_out() {
     let track = project.main().tracks.iter().find(|t| t.name == "Sous-titres").expect("piste des sous-titres");
     assert_eq!(track.clips.len(), 2);
 
-    // À l'écran : en bas, cerné de noir.
-    until(&mut harness, "image avec les sous-titres", |app| app.viewer().shown().is_some_and(|s| s.job.revision == 1));
+    // La capture : la piste et ses clips. Prise entre deux répliques (2,2 s) : le texte d'un sous-titre est dessiné
+    // avec la police du système, qui n'est pas la même sous Windows et sous Linux.
+    harness.state_mut().viewer_mut().playhead = Time::from_secs(2.2);
+    until(&mut harness, "image entre deux répliques", |app| {
+        app.viewer().shown().is_some_and(|s| s.job.revision == 1 && s.job.at == Time::from_secs(2.2))
+    });
     harness.run();
     harness.snapshot_options("sous-titres", &common::snapshot_options());
 
