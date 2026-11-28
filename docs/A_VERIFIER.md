@@ -239,3 +239,36 @@ c'est un vrai agent avec une vraie demande :
 1. `cargo run --release -p kino-app --example mesures` dans le dossier du projet.
 2. Les lignes « titre animé », « flou de mouvement » et « masque » doivent rester sous 16 ms sur la Quadro
    (estimées à 1,5, 4,4 et 3,4 ms depuis la session cloud). Copier le tableau dans `docs/MESURES.md` ou me le donner.
+
+## La fenêtre Intelligence artificielle et le trousseau (jalon 7, étape 7.1)
+1. Affichage → Intelligence artificielle… : chaque fonction dit-elle clairement ce qui manque ?
+2. Ajouter à la main une API dans `%APPDATA%\Kino\ai.json` (section `http`, par exemple
+   `{"name": "essai", "capabilities": ["generate_image"], "url": "https://exemple.invalid/v1"}`), rouvrir Kino,
+   saisir une clé factice dans la fenêtre, « Enregistrer la clé ».
+3. Ouvrir le Gestionnaire d'identification de Windows (Informations d'identification Windows) : une entrée
+   `ai.essai` du service Kino y est-elle ? `ai.json` ne contient-il aucune clé ? « Retirer la clé » l'efface-t-elle ?
+
+## La suppression des silences (jalon 7, étape 7.2)
+1. Une vraie prise de parole (un vlog, une interview) avec des blancs. Édition → Supprimer les silences…,
+   « Repérer » avec les réglages par défaut.
+2. Les plages trouvées sont-elles de vrais blancs ? « Retirer » : la parole reste-t-elle naturelle (pas de mot
+   mangé, pas de souffle coupé net) ? Essayer une marge de 0,05 s et 0,2 s : laquelle préfères-tu par défaut ?
+3. Dans une pièce bruyante, faut-il monter le seuil (−30 dB) ? Le dire si −40 dB par défaut ne convient pas.
+
+## Le repérage des plans (jalon 7, étape 7.3)
+1. Une vidéo déjà montée (une bande-annonce, un clip musical) posée en un seul clip. Édition → Repérer les plans…,
+   « Repérer ».
+2. Les coupes franches sont-elles toutes trouvées, à la bonne image ? Y a-t-il de fausses coupes (flash,
+   mouvement rapide, explosion) ? Les fondus enchaînés sont probablement manqués : est-ce gênant ?
+3. « Couper aux plans » puis « Poser des repères » (après Ctrl+Z) : lequel sert le plus ?
+
+## La transcription avec whisper.cpp (jalon 7, étape 7.4)
+La session cloud n'a pas pu télécharger de modèle (huggingface.co bloqué) : seul un faux whisper-cli y a tourné.
+1. Télécharger whisper.cpp pour Windows (https://github.com/ggml-org/whisper.cpp/releases, archive `whisper-bin-x64`)
+   et un modèle (`ggml-base.bin` ou `ggml-small.bin`, https://huggingface.co/ggerganov/whisper.cpp).
+2. Affichage → Intelligence artificielle… : chemin de `whisper-cli.exe`, du modèle, langue `fr` ; « Enregistrer ».
+   La transcription doit passer à « Prête ».
+3. Demander à un agent : « Transcris la vidéo, puis ajoute des sous-titres automatiques » (outils
+   `transcribe_media`, `subtitles_from_transcript`). Le texte est-il juste, les sous-titres au bon moment, et
+   combien de temps a pris la transcription pour une minute de vidéo ?
+4. Si whisper-cli échoue, me copier le message d'erreur de Kino (il reprend les dernières lignes de whisper-cli).

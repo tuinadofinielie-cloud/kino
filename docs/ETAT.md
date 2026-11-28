@@ -9,7 +9,10 @@ _Mis à jour après chaque commit._
   `remove_silences`, `remove_ranges`, fenêtre Édition → Supprimer les silences…, capture `silences.png`).
   7.3 (changements de plan : `kino_analysis::scene`, histogrammes Y/Cb/Cr sur des images 64×36, seuil adaptatif,
   plan minimal ; outils `detect_scene_cuts`, `split_at_scene_cuts` ; fenêtre Édition → Repérer les plans…).
-  Étape en cours : 7.4.
+  7.4 (transcription : `Media.transcript`, format v4 (`v3-jalon6.kino` figé), `SetTranscript` ; trait
+  `Transcriber`, `whisper-cli -ojf` lu et ses morceaux de mots réunis, faux transcripteur ; outils
+  `transcribe_media`, `get_transcript`, `set_transcript`, `subtitles_from_transcript` ; pas d'interface : elle
+  vient avec le panneau de 7.5 ; vrai whisper non essayé ici, voir `A_VERIFIER.md`). Étape en cours : 7.5.
 - **Jalon 6** (animation et VFX), étiquette `jalon-6`, plan dans `docs/plans/jalon-6.md`.
   Fait : 6.1 (texte : `kino_render::text` avec `cosmic-text`, rastérisé à l'échelle du rendu et posé comme une
   image, cache ; propriétés `font`, `weight`, `style`, `align`, `line_height`, `letter_spacing`, `reveal`,
@@ -98,16 +101,17 @@ _Mis à jour après chaque commit._
   transitions, repères, montage en décalage, copier-coller, chemins relatifs) ; 2b.1 à 2b.7 (espace de couleur,
   `kino-render`, composition, registre d'effets, quatorze effets, `list_effects` et `render_frame`, relecture,
   format 2 figé). Détails et mesures dans `DECISIONS.md`.
-- **Prochaine action** : 7.4, transcription : `Media.transcript` (segments, mots horodatés en ticks, langue),
-  format v4 et migration testée, commande `SetTranscript` ; trait `Transcriber` dans `kino-ai` (faux fournisseur,
-  `whisper-cli` avec sortie JSON, son extrait à 16 kHz par FFmpeg) ; outils `transcribe_media`, `get_transcript` ;
-  sous-titres automatiques depuis la transcription.
+- **Prochaine action** : 7.5, montage par le texte : fenêtre Affichage → Transcription… (clip choisi : bouton
+  Transcrire dans un fil, texte en mots cliquables qui placent la tête de lecture, sélection de mots, « Supprimer »
+  = `RemoveRanges` des mots choisis avec une petite marge, « Sous-titres automatiques ») ; outil
+  `delete_transcript_words` (clip, mots ou texte) ; tests.
 - **Points ouverts** :
   - **Étiquette `jalon-6` à créer par Elix** : la session cloud peut pousser des branches mais pas d'étiquette
     (403 sur `git push origin jalon-6`, le 2026-11-28). La poser sur `ae3e7d5` depuis le PC
     (`git tag -a jalon-6 -m "Jalon 6 : animation et VFX" ae3e7d5 && git push origin jalon-6`) ou depuis GitHub
     (Releases → nouvelle étiquette sur ce commit). Les étiquettes des jalons suivants : pareil.
-  - Session cloud : une compilation complète remplit environ 20 Go dans `target` ; après une mise à jour de Rust
+  - Session cloud : une compilation complète remplit environ 20 Go dans `target`, mais `target` grossit à chaque
+    barrière (60 Go le 2026-11-28, disque plein) : `cargo clean` quand `df` passe sous 15 Go ; après une mise à jour de Rust
     (la CI prend la dernière stable, la session aussi depuis le 2026-11-27 : 1.100), faire `cargo clean` avant de
     recompiler, sinon le disque de la session se remplit.
   - Disque C: : 174 Go libres le 2026-11-18 (presque plein le 2026-11-16). Les compilations gardent

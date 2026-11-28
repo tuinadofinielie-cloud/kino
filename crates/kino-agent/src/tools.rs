@@ -18,6 +18,7 @@ const COMMANDS: &[&str] = &[
     "remove_clip",
     "ripple_delete",
     "remove_ranges",
+    "set_transcript",
     "duplicate_clip",
     "paste_clip",
     "move_clip",
@@ -734,6 +735,23 @@ pub fn list() -> Vec<Value> {
             json!({ "marker_id": id("Repère") }),
             &["marker_id"],
         ),
+        tool(
+            "set_transcript",
+            "Pose (ou retire avec null) la transcription d'un média, écrite à la main ou corrigée : segments \
+             {start, end, text, words: [{start, end, text}]} en secondes du média, dans l'ordre et sans chevauchement. \
+             Pour en produire une, transcribe_media.",
+            json!({
+                "media_id": id("Média"),
+                "transcript": {
+                    "type": ["object", "null"],
+                    "properties": {
+                        "language": { "type": "string" },
+                        "segments": { "type": "array", "items": { "type": "object" } },
+                    },
+                },
+            }),
+            &["media_id", "transcript"],
+        ),
     ];
     debug_assert!(command_tools.iter().all(|t| is_command(t["name"].as_str().unwrap())));
     debug_assert_eq!(command_tools.len(), COMMANDS.len());
@@ -892,6 +910,43 @@ pub fn list() -> Vec<Value> {
                 "padding": secs("Silence gardé de chaque côté (0,1 par défaut), pour ne pas couper le souffle des mots"),
             }),
             &[],
+        ),
+        tool(
+            "transcribe_media",
+            "Transcrit ce qui est dit dans un média (vidéo avec son, ou son) avec le transcripteur des réglages \
+             (whisper.cpp sur la machine, hors ligne ; voir list_ai_providers), et range la transcription dans le \
+             projet : segments et mots horodatés, en temps du média. Peut prendre du temps (environ le dixième de la \
+             durée du média avec un petit modèle). Un seul Ctrl+Z. Renvoie la langue, le nombre de segments et le \
+             début du texte.",
+            json!({
+                "media_id": id("Média à transcrire"),
+                "language": { "type": "string", "description": "Langue parlée (fr, en…) ; par défaut celle des réglages, sinon détectée" },
+            }),
+            &["media_id"],
+        ),
+        tool(
+            "get_transcript",
+            "La transcription d'un média (transcribe_media) : segments avec leur texte, et leurs mots avec `words`. \
+             Avec `media_id` : temps du média. Avec `clip_id` : seulement ce que montre le clip, en temps de la \
+             séquence (null pour un clip à l'envers ou à rampe de vitesse), prêt pour remove_ranges ou add_marker.",
+            json!({
+                "media_id": id("Média"),
+                "clip_id": id("Clip (à la place du média) : temps de la séquence"),
+                "words": { "type": "boolean", "description": "Inclure chaque mot et son temps (défaut : non)" },
+            }),
+            &[],
+        ),
+        tool(
+            "subtitles_from_transcript",
+            "Sous-titres automatiques : les répliques de ce que montre le clip, tirées de la transcription de son média, \
+             posées comme add_subtitles (deux lignes de 42 caractères au plus, une longue phrase coupée aux mots ; \
+             nouvelle piste « Sous-titres » ou `track_id` ; `style`). Un seul Ctrl+Z.",
+            json!({
+                "clip_id": id("Clip dont on sous-titre la parole"),
+                "track_id": id("Piste vidéo où les poser ; par défaut une nouvelle piste"),
+                "style": { "type": "object", "additionalProperties": value("Valeur"), "description": "Propriétés de texte, comme add_subtitles" },
+            }),
+            &["clip_id"],
         ),
         tool(
             "detect_scene_cuts",

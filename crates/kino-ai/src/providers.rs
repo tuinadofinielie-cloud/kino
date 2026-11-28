@@ -45,6 +45,10 @@ pub trait Provider: Send + Sync {
     fn kind(&self) -> ProviderKind;
     fn capabilities(&self) -> &[Capability];
     fn availability(&self) -> Availability;
+    /// Ce fournisseur sait transcrire.
+    fn transcriber(&self) -> Option<&dyn crate::Transcriber> {
+        None
+    }
 }
 
 /// Cherche un programme : un chemin (doit exister), ou un nom cherché dans le PATH (avec `.exe` sous Windows).
@@ -97,6 +101,10 @@ impl Provider for WhisperCli {
 
     fn capabilities(&self) -> &[Capability] {
         &[Capability::Transcribe]
+    }
+
+    fn transcriber(&self) -> Option<&dyn crate::Transcriber> {
+        Some(self)
     }
 
     fn availability(&self) -> Availability {

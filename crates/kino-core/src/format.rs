@@ -16,7 +16,8 @@ use std::fmt;
 ///   générateur) au lieu de `media_id`.
 /// - 3 : masques des clips (`masks`), tracés (`Value::Path`), propriété `matte`.
 ///   Rien ne change dans ce qui existait : la migration ne fait que monter le numéro.
-pub const FORMAT_VERSION: u32 = 3;
+/// - 4 : transcription d'un média (`transcript`). Même chose : seul le numéro monte.
+pub const FORMAT_VERSION: u32 = 4;
 
 #[derive(Debug)]
 pub struct LoadError(pub String);
@@ -46,8 +47,8 @@ impl Project {
         if version < 2 {
             doc = v1_to_v2(doc)?;
         }
-        if version < 3 {
-            doc["format_version"] = json!(3);
+        if version < 4 {
+            doc["format_version"] = json!(4);
         }
         clip_sources(&mut doc);
         let project: Project = serde_json::from_value(doc).map_err(|e| LoadError(format!("projet illisible : {e}")))?;

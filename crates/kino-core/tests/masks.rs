@@ -209,7 +209,7 @@ fn masks_and_paths_are_saved_in_format_3() {
     ed.apply(Command::SetClipProp { clip_id: clip, name: "matte".into(), value: Value::Text("luma".into()) }).unwrap();
 
     let text = ed.project().to_json();
-    assert!(text.contains("\"format_version\": 3"));
+    assert!(text.contains(&format!("\"format_version\": {FORMAT_VERSION}")));
     assert!(text.contains("\"in\""), "les poignées s'écrivent `in` et `out`");
     let back = Project::from_json(&text).unwrap();
     assert_eq!(back, *ed.project());

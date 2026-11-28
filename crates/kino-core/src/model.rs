@@ -108,6 +108,9 @@ pub struct Media {
     /// alors rien, faute de savoir.
     #[serde(default)]
     pub has_audio: Option<bool>,
+    /// Ce qui est dit dans le média (commande `SetTranscript`), en temps du média.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transcript: Option<crate::transcript::Transcript>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

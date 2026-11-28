@@ -5,8 +5,9 @@ edition.workspace = true
 
 # L'IA intégrée : fournisseurs (programmes sur la machine, lignes de commande, API HTTP), leur état, les réglages
 # (`%APPDATA%\Kino\ai.json`, sans clé) et les clés (trousseau du système). Les fonctions produisent des commandes
-# ordinaires du cœur (`kino-core`, ajouté avec la première fonction).
+# ordinaires du cœur.
 [dependencies]
+kino-core = { path = "../kino-core" }
 serde.workspace = true
 serde_json.workspace = true
 

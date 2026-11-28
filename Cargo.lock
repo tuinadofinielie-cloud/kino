@@ -1809,6 +1809,7 @@ name = "kino-ai"
 version = "0.1.0"
 dependencies = [
  "keyring-core",
+ "kino-core",
  "serde",
  "serde_json",
  "windows-native-keyring-store",

@@ -14,10 +14,12 @@ pub mod config;
 pub mod fake;
 pub mod providers;
 pub mod secrets;
+pub mod transcribe;
 
 pub use config::{AiConfig, CommandSpec, HttpProvider, WhisperConfig};
 pub use providers::{find_program, Availability, Provider, ProviderKind};
 pub use secrets::{MemoryStore, SecretStore, SystemStore};
+pub use transcribe::{parse_whisper_json, Transcriber};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -176,6 +178,15 @@ impl Ai {
             Err("aucun fournisseur configuré (fenêtre Intelligence artificielle, menu Affichage)".into())
         } else {
             Err(reasons.join(" ; "))
+        }
+    }
+
+    /// Le transcripteur à utiliser (voir [`Ai::pick`]).
+    pub fn transcriber(&self) -> Result<Arc<dyn Provider>, String> {
+        let p = self.pick(Capability::Transcribe)?;
+        match p.transcriber() {
+            Some(_) => Ok(p),
+            None => Err(format!("{} ne sait pas encore transcrire", p.label())),
         }
     }
 

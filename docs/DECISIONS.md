@@ -1247,3 +1247,20 @@ Les plus récentes en bas.
   de la séquence, prête pour `SplitClip`.
 - **Coupes posées de la dernière à la première** : la moitié gauche garde l'identifiant du clip, donc chaque
   `SplitClip` vise encore le bon clip, dans un seul lot.
+
+## 2026-11-28 : transcription (étape 7.4)
+- **Format 4** : `Media.transcript` (langue, fournisseur, segments, mots), en temps du média ; absent des fichiers
+  qui n'en ont pas, donc un projet sans transcription se réécrit comme avant (au numéro près). `v3-jalon6.kino`
+  figé pour le vérifier.
+- **whisper-cli lancé avec `-ojf`** (JSON complet) : seule sortie qui donne le temps de chaque morceau de mot ; les
+  morceaux sont réunis (une espace en tête ouvre un mot), les jetons spéciaux `[_…]` écartés, les segments qui se
+  chevauchent de quelques millisecondes remis bout à bout pour que la transcription reste cohérente.
+- **Son extrait par FFmpeg en WAV mono 16 kHz** dans un fichier temporaire : ce que whisper.cpp attend ; le reste
+  du code ne dépend pas du fournisseur.
+- **Temps du média → séquence par règle de trois** seulement pour un clip à vitesse fixe et à l'endroit
+  (`source_to_sequence`) ; pour un clip à l'envers ou à rampe, l'outil le dit plutôt que de placer faux. Assez
+  pour la parole, qu'on ralentit rarement.
+- **Sous-titres** : deux lignes de 42 caractères au plus (usage courant), coupure équilibrée ; une phrase plus
+  longue est découpée aux mots, avec leurs temps s'ils sont connus, sinon au prorata des caractères.
+- **Pas d'interface à cette étape** : elle arrive avec le panneau de transcription de 7.5, qui en a besoin de
+  toute façon.

@@ -136,6 +136,11 @@ Ce que le modèle sait déjà faire :
   à l'intérieur des vidéos de la séquence (les couleurs de l'image changent d'un coup, seuil adaptatif qui ignore un
   plan qui bouge) ; on coupe les clips à chacune (le son lié avec) ou on y pose un repère, en un seul Ctrl+Z. La
   vitesse et les rampes des clips sont prises en compte. Hors ligne, sans modèle.
+- **Transcription** (`transcribe_media`, `get_transcript`, `set_transcript`, `subtitles_from_transcript`) : ce
+  qui est dit dans un média, transcrit hors ligne par whisper.cpp (`whisper-cli` et un modèle, à indiquer dans la
+  fenêtre Intelligence artificielle), rangé dans le projet avec le temps de chaque mot ; un agent le lit en temps
+  du média ou de la séquence, le corrige, et en tire des sous-titres automatiques (deux lignes de 42 caractères au
+  plus) en un seul Ctrl+Z.
 - **Intelligence artificielle** (Affichage → Intelligence artificielle…, `list_ai_providers`) : l'état de chaque
   fonction d'IA (transcription, détourage, génération), prête ou grisée avec ce qu'il faut faire (installer
   whisper.cpp, enregistrer une clé). Les chemins et les API vont dans `%APPDATA%\Kino\ai.json` ; les clés, dans

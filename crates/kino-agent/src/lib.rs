@@ -24,6 +24,7 @@ pub mod presets;
 pub mod silences;
 pub mod skills;
 pub mod tools;
+pub mod transcription;
 pub mod view;
 
 pub use file::FileBackend;
@@ -293,6 +294,9 @@ impl<B: Backend> Server<B> {
             "import_srt" => self.import_srt(&args),
             "list_ai_providers" => Ok(self.ai().describe()),
             "detect_silences" | "remove_silences" => self.silences(name == "remove_silences", &args),
+            "transcribe_media" => self.transcribe_media(&args),
+            "get_transcript" => self.get_transcript(&args),
+            "subtitles_from_transcript" => self.subtitles_from_transcript(&args),
             "detect_scene_cuts" | "split_at_scene_cuts" => self.scene_cuts(name == "split_at_scene_cuts", &args),
             "list_effect_presets" => {
                 let (list, problems) = effect_presets::load(self.effect_presets_dir.as_deref());
@@ -574,6 +578,122 @@ impl<B: Backend> Server<B> {
             reply["duration_after"] = json!(self.backend.project().sequence(seq.id).map(|s| s.duration()));
         }
         Ok(reply)
+    }
+
+    /// Transcrit un média avec le transcripteur des réglages, et pose la transcription (un seul Ctrl+Z).
+    fn transcribe_media(&mut self, args: &Value) -> Result<Value, String> {
+        let media_id = args.get("media_id").and_then(Value::as_u64).ok_or("`media_id` requis")?;
+        let language = args.get("language").and_then(Value::as_str);
+        let project = self.backend.project();
+        let ai = self.ai();
+        let cmd =
+            transcription::transcribe(&ai, &project, media_id, language, &std::sync::atomic::AtomicBool::new(false))?;
+        let Command::SetTranscript { transcript: Some(t), .. } = &cmd else {
+            unreachable!("toujours une transcription")
+        };
+        let text = t.text();
+        let preview: String = text.chars().take(600).collect();
+        let reply = json!({
+            "media_id": media_id,
+            "language": t.language,
+            "provider": t.provider,
+            "segments": t.segments.len(),
+            "words": t.segments.iter().map(|s| s.words.len()).sum::<usize>(),
+            "text": if preview.len() < text.len() { format!("{preview}…") } else { preview },
+        });
+        self.backend.apply(vec![cmd], &self.author)?;
+        Ok(reply)
+    }
+
+    /// La transcription d'un média, en temps du média ; avec `clip_id`, en temps de la séquence pour ce clip.
+    fn get_transcript(&self, args: &Value) -> Result<Value, String> {
+        let project = self.backend.project();
+        let clip = match args.get("clip_id").and_then(Value::as_u64) {
+            Some(id) => Some(project.clip(id).ok_or(format!("clip {id} introuvable"))?.clone()),
+            None => None,
+        };
+        let media_id = match (&clip, args.get("media_id").and_then(Value::as_u64)) {
+            (_, Some(m)) => m,
+            (Some(c), None) => match c.source {
+                kino_core::Source::Media(m) => m,
+                _ => return Err(format!("le clip {} ne vient pas d'un média", c.id)),
+            },
+            (None, None) => return Err("`media_id` ou `clip_id` requis".into()),
+        };
+        let media = project.media(media_id).ok_or(format!("média {media_id} introuvable"))?;
+        let t = media
+            .transcript
+            .as_ref()
+            .ok_or(format!("le média {media_id} n'a pas de transcription : appelle d'abord transcribe_media"))?;
+        let with_words = args.get("words").and_then(Value::as_bool).unwrap_or(false);
+        let at = |time: kino_core::Time| -> Value {
+            match &clip {
+                None => json!(time),
+                Some(c) => json!(kino_core::transcript::source_to_sequence(c, time)),
+            }
+        };
+        let segments: Vec<Value> = t
+            .segments
+            .iter()
+            .filter(|s| clip.as_ref().is_none_or(|c| s.end > c.source_in && s.start < c.source_in + c.span()))
+            .map(|s| {
+                let mut v = json!({ "start": at(s.start), "end": at(s.end), "text": s.text });
+                if with_words {
+                    v["words"] = s
+                        .words
+                        .iter()
+                        .map(|w| json!({ "start": at(w.start), "end": at(w.end), "text": w.text }))
+                        .collect();
+                }
+                v
+            })
+            .collect();
+        Ok(json!({
+            "media_id": media_id,
+            "language": t.language,
+            "provider": t.provider,
+            "time": if clip.is_some() { "sequence" } else { "media" },
+            "segments": segments,
+        }))
+    }
+
+    /// Les répliques d'un clip tirées de la transcription de son média, posées en sous-titres (un seul Ctrl+Z).
+    fn subtitles_from_transcript(&mut self, args: &Value) -> Result<Value, String> {
+        let clip_id = args.get("clip_id").and_then(Value::as_u64).ok_or("`clip_id` requis")?;
+        let project = self.backend.project();
+        let clip = project.clip(clip_id).ok_or(format!("clip {clip_id} introuvable"))?;
+        let kino_core::Source::Media(media_id) = clip.source else {
+            return Err(format!("le clip {clip_id} ne vient pas d'un média"));
+        };
+        let media = project.media(media_id).ok_or(format!("média {media_id} introuvable"))?;
+        let t = media
+            .transcript
+            .as_ref()
+            .ok_or(format!("le média {media_id} n'a pas de transcription : appelle d'abord transcribe_media"))?;
+        if !kino_core::transcript::exact_mapping(clip) {
+            return Err(format!(
+                "le clip {clip_id} est à l'envers ou a une rampe de vitesse : ses répliques ne se placent pas \
+                 simplement ; utilise get_transcript et add_subtitles"
+            ));
+        }
+        let cues = kino_core::transcript::clip_cues(clip, t);
+        if cues.is_empty() {
+            return Err(format!("rien n'est dit dans la partie du média que montre le clip {clip_id}"));
+        }
+        let style = match args.get("style") {
+            None | Some(Value::Null) => Default::default(),
+            Some(v) => serde_json::from_value(v.clone()).map_err(|e| format!("`style` : {e}"))?,
+        };
+        let sequence_id = project
+            .sequences
+            .iter()
+            .find(|s| s.tracks.iter().any(|t| t.clips.iter().any(|c| c.id == clip_id)))
+            .map(|s| s.id);
+        let track_id = args.get("track_id").and_then(Value::as_u64);
+        let n = cues.len();
+        let created =
+            self.backend.apply(vec![Command::AddSubtitles { sequence_id, track_id, cues, style }], &self.author)?;
+        Ok(json!({ "cues": n, "created_ids": created }))
     }
 
     /// Repère les changements de plan des vidéos de la séquence ; avec `apply`, coupe les clips (ou pose des

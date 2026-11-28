@@ -1,0 +1,298 @@
+{
+  "format_version": 3,
+  "name": "jalon 2",
+  "media": [
+    {
+      "id": 7,
+      "path": "media/prise.mp4",
+      "kind": "video",
+      "duration": 20.0,
+      "width": 1920,
+      "height": 1080,
+      "fps": {
+        "num": 30,
+        "den": 1
+      },
+      "has_audio": true
+    },
+    {
+      "id": 8,
+      "path": "D:\\photos\\fond.jpg",
+      "kind": "image",
+      "duration": null,
+      "width": 4000,
+      "height": 3000,
+      "fps": null,
+      "has_audio": false
+    }
+  ],
+  "sequences": [
+    {
+      "id": 1,
+      "name": "Séquence 1",
+      "settings": {
+        "width": 1920,
+        "height": 1080,
+        "fps": {
+          "num": 30,
+          "den": 1
+        },
+        "sample_rate": 48000
+      },
+      "tracks": [
+        {
+          "id": 3,
+          "name": "V1",
+          "kind": "video",
+          "muted": false,
+          "locked": false,
+          "clips": [
+            {
+              "id": 9,
+              "source": {
+                "media": 7
+              },
+              "start": 0.0,
+              "duration": 6.0,
+              "source_in": 2.0,
+              "effects": [
+                {
+                  "id": 17,
+                  "kind": "chroma_key",
+                  "params": {
+                    "key": {
+                      "r": 0.0,
+                      "g": 0.8,
+                      "b": 0.2,
+                      "a": 1.0
+                    }
+                  }
+                }
+              ],
+              "props": {},
+              "speed": 1.0,
+              "link": 11,
+              "markers": [
+                {
+                  "id": 20,
+                  "time": 1.0,
+                  "duration": 0.5,
+                  "name": "rire",
+                  "note": "",
+                  "color": "orange"
+                }
+              ]
+            },
+            {
+              "id": 12,
+              "source": {
+                "media": 7
+              },
+              "start": 6.0,
+              "duration": 4.0,
+              "source_in": 10.0,
+              "effects": [],
+              "props": {},
+              "speed": -0.5,
+              "link": null,
+              "markers": []
+            },
+            {
+              "id": 21,
+              "source": {
+                "generator": "solid"
+              },
+              "start": 30.0,
+              "duration": 1.0,
+              "source_in": 0.0,
+              "effects": [],
+              "props": {},
+              "speed": 1.0,
+              "link": null,
+              "markers": []
+            }
+          ],
+          "transitions": [
+            {
+              "id": 18,
+              "kind": "dip_to_white",
+              "left": 9,
+              "right": 12,
+              "duration": 1.0,
+              "align": "end_at_cut",
+              "params": {}
+            }
+          ]
+        },
+        {
+          "id": 4,
+          "name": "V2",
+          "kind": "video",
+          "muted": false,
+          "locked": false,
+          "clips": [
+            {
+              "id": 14,
+              "source": {
+                "sequence": 2
+              },
+              "start": 1.0,
+              "duration": 3.0,
+              "source_in": 0.0,
+              "effects": [],
+              "props": {
+                "blend_mode": "screen",
+                "position": [
+                  {
+                    "time": 0.0,
+                    "value": {
+                      "x": 0.0,
+                      "y": 300.0
+                    },
+                    "interp": {
+                      "bezier": [
+                        0.25,
+                        0.1,
+                        0.25,
+                        1.0
+                      ]
+                    }
+                  },
+                  {
+                    "time": 1.0,
+                    "value": {
+                      "x": 0.0,
+                      "y": 0.0
+                    },
+                    "interp": "linear"
+                  }
+                ]
+              },
+              "speed": 1.0,
+              "link": null,
+              "markers": []
+            },
+            {
+              "id": 15,
+              "source": {
+                "generator": "adjustment"
+              },
+              "start": 6.0,
+              "duration": 4.0,
+              "source_in": 0.0,
+              "effects": [
+                {
+                  "id": 16,
+                  "kind": "curves",
+                  "params": {
+                    "channel": "rgb",
+                    "midtones": 0.6,
+                    "shadows": [
+                      {
+                        "time": 0.0,
+                        "value": 0.25,
+                        "interp": "smooth"
+                      },
+                      {
+                        "time": 2.0,
+                        "value": 0.15,
+                        "interp": "hold"
+                      }
+                    ]
+                  }
+                }
+              ],
+              "props": {},
+              "speed": 1.0,
+              "link": null,
+              "markers": []
+            }
+          ],
+          "transitions": []
+        },
+        {
+          "id": 5,
+          "name": "A1",
+          "kind": "audio",
+          "muted": true,
+          "locked": true,
+          "clips": [
+            {
+              "id": 10,
+              "source": {
+                "media": 7
+              },
+              "start": 0.0,
+              "duration": 6.0,
+              "source_in": 2.0,
+              "effects": [],
+              "props": {},
+              "speed": 1.0,
+              "link": 11,
+              "markers": []
+            }
+          ],
+          "transitions": []
+        }
+      ],
+      "markers": [
+        {
+          "id": 19,
+          "time": 6.0,
+          "duration": 0.0,
+          "name": "Chapitre 2",
+          "note": "changement de lieu",
+          "color": "green"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "Titre",
+      "settings": {
+        "width": 1280,
+        "height": 720,
+        "fps": {
+          "num": 25,
+          "den": 1
+        },
+        "sample_rate": 48000
+      },
+      "tracks": [
+        {
+          "id": 6,
+          "name": "V1",
+          "kind": "video",
+          "muted": false,
+          "locked": false,
+          "clips": [
+            {
+              "id": 13,
+              "source": {
+                "generator": "solid"
+              },
+              "start": 0.0,
+              "duration": 5.0,
+              "source_in": 0.0,
+              "effects": [],
+              "props": {
+                "color": {
+                  "r": 0.1,
+                  "g": 0.2,
+                  "b": 0.6,
+                  "a": 1.0
+                }
+              },
+              "speed": 1.0,
+              "link": null,
+              "markers": []
+            }
+          ],
+          "transitions": []
+        }
+      ],
+      "markers": []
+    }
+  ],
+  "next_id": 22
+}

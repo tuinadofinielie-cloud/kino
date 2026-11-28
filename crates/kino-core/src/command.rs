@@ -177,6 +177,11 @@ pub enum Command {
         #[serde(default)]
         all_tracks: bool,
     },
+    /// Pose (ou retire, avec `None`) la transcription d'un média : ce qui est dit, en temps du média.
+    SetTranscript {
+        media_id: Id,
+        transcript: Option<crate::transcript::Transcript>,
+    },
     /// Retire des plages de temps de la séquence, sur toutes ses pistes non verrouillées, et referme les trous :
     /// ce qui suit recule. Les clips à cheval sont coupés aux bords des plages. Sert à supprimer les silences et
     /// à monter par le texte. Les plages sont alignées sur les images ; celles qui se touchent sont réunies.
@@ -394,6 +399,7 @@ impl Command {
             Command::RemoveClip { .. } => "remove_clip",
             Command::RippleDelete { .. } => "ripple_delete",
             Command::RemoveRanges { .. } => "remove_ranges",
+            Command::SetTranscript { .. } => "set_transcript",
             Command::MoveClip { .. } => "move_clip",
             Command::TrimClip { .. } => "trim_clip",
             Command::SplitClip { .. } => "split_clip",
@@ -1112,6 +1118,7 @@ impl Project {
                     height: *height,
                     fps: *fps,
                     has_audio: *has_audio,
+                    transcript: None,
                 };
                 self.media.push(checked_media(media)?);
                 Ok(vec![id])
@@ -1133,6 +1140,8 @@ impl Project {
                     height,
                     fps: fps.or(old.fps),
                     has_audio: has_audio.or(old.has_audio),
+                    // Le même enregistrement, ailleurs : ce qui y est dit ne change pas.
+                    transcript: old.transcript.clone(),
                 };
                 self.media[mi] = checked_media(media)?;
                 // Chaque clip qui s'en sert doit encore tenir dans le fichier, et
@@ -1384,6 +1393,22 @@ impl Project {
                 }
                 let tracks = self.ripple_tracks(pos.0, tracks, *all_tracks);
                 self.shift_after(pos.0, &tracks, end, Time::ZERO - duration, *all_tracks)?;
+                Ok(vec![])
+            }
+
+            Command::SetTranscript { media_id, transcript } => {
+                if let Some(t) = transcript {
+                    t.check().map_err(EditError)?;
+                }
+                let media = self
+                    .media
+                    .iter_mut()
+                    .find(|m| m.id == *media_id)
+                    .ok_or_else(|| EditError(format!("média {media_id} introuvable")))?;
+                if transcript.is_some() && media.has_audio == Some(false) {
+                    return err(format!("le média {media_id} n'a pas de son : rien à transcrire"));
+                }
+                media.transcript = transcript.clone();
                 Ok(vec![])
             }
 
