@@ -138,6 +138,10 @@ impl Backend for FileBackend {
         shared_gpu()
     }
 
+    fn generated_dir(&self) -> PathBuf {
+        self.path.parent().unwrap_or(std::path::Path::new(".")).join("genere")
+    }
+
     fn describe(&self) -> String {
         format!(
             "Mode autonome : le projet est le fichier {}, enregistré après chaque modification.",

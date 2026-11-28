@@ -12,12 +12,14 @@
 
 pub mod config;
 pub mod fake;
+pub mod generate;
 pub mod providers;
 pub mod secrets;
 pub mod segment;
 pub mod transcribe;
 
 pub use config::{AiConfig, CommandSpec, HttpProvider, WhisperConfig};
+pub use generate::Generator;
 pub use providers::{find_program, Availability, Provider, ProviderKind};
 pub use secrets::{MemoryStore, SecretStore, SystemStore};
 pub use segment::Segmenter;
@@ -198,6 +200,15 @@ impl Ai {
         match p.segmenter() {
             Some(_) => Ok(p),
             None => Err(format!("{} ne sait pas encore détourer", p.label())),
+        }
+    }
+
+    /// Le générateur à utiliser pour `capability` (une des fonctions `generate_*`).
+    pub fn generator(&self, capability: Capability) -> Result<Arc<dyn Provider>, String> {
+        let p = self.pick(capability)?;
+        match p.generator() {
+            Some(_) => Ok(p),
+            None => Err(format!("{} ne sait pas encore générer", p.label())),
         }
     }
 

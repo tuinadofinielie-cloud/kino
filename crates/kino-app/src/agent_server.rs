@@ -171,6 +171,13 @@ impl Backend for SessionBackend {
         Ok(())
     }
 
+    fn generated_dir(&self) -> PathBuf {
+        match self.snapshot().and_then(|s| s.path) {
+            Some(path) => path.parent().map(|d| d.join("genere")).unwrap_or_else(|| PathBuf::from("genere")),
+            None => std::env::temp_dir().join("kino-genere"),
+        }
+    }
+
     fn describe(&self) -> String {
         let place = match self.snapshot().and_then(|s| s.path) {
             Some(path) => format!("le projet {}", path.display()),

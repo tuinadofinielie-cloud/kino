@@ -1008,6 +1008,18 @@ pub fn list() -> Vec<Value> {
             &["clip_id"],
         ),
         tool(
+            "generate_media",
+            "Génère une image, une voix, une musique ou une vidéo d'après une demande en texte, par l'API externe \
+             décrite dans les réglages de l'IA (voir list_ai_providers : souvent payante, à n'utiliser que si \
+             l'utilisateur l'a demandé), puis l'importe comme un média ordinaire (fichier rangé dans le dossier \
+             « genere » à côté du projet). Ne pose pas de clip : utiliser ensuite add_clip. Un seul Ctrl+Z.",
+            json!({
+                "kind": { "type": "string", "enum": ["image", "voice", "music", "video"], "description": "Ce qu'il faut générer" },
+                "prompt": { "type": "string", "description": "La demande : description de l'image, texte à dire, style de musique…" },
+            }),
+            &["kind", "prompt"],
+        ),
+        tool(
             "detect_scene_cuts",
             "Repère les changements de plan dans les clips vidéo de la séquence (les couleurs de l'image changent d'un \
              coup ; seuil adaptatif, qui ne se laisse pas tromper par un plan qui bouge), sans rien changer : instant \

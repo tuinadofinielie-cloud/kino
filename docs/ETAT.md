@@ -21,7 +21,10 @@ _Mis à jour après chaque commit._
   Édition → Recadrer en vertical…). 7.7 (détourage : trait `Segmenter`,
   ligne de commande `{input}`/`{output}` (masque gris ou transparence), faux détoureur ; images PNG par image de la
   séquence, masques lissés par `tmix` et écrits en FFV1 gris à côté du média ; commande `MoveTrack` ; outils
-  `remove_background`, `move_track` ; fenêtre Édition → Supprimer l'arrière-plan…). Étape en cours : 7.8.
+  `remove_background`, `move_track` ; fenêtre Édition → Supprimer l'arrière-plan…). 7.8 (génération par API : `ureq` 3.5,
+  trait `Generator`, API décrite dans `ai.json` (`request` avec `{prompt}`, `response` base64/url/brut, `headers`,
+  `extension`), clé lue au moment de l'appel ; outil `generate_media` ; tests contre un serveur local). Étape en
+  cours : 7.9.
 - **Jalon 6** (animation et VFX), étiquette `jalon-6`, plan dans `docs/plans/jalon-6.md`.
   Fait : 6.1 (texte : `kino_render::text` avec `cosmic-text`, rastérisé à l'échelle du rendu et posé comme une
   image, cache ; propriétés `font`, `weight`, `style`, `align`, `line_height`, `letter_spacing`, `reveal`,
@@ -110,10 +113,10 @@ _Mis à jour après chaque commit._
   transitions, repères, montage en décalage, copier-coller, chemins relatifs) ; 2b.1 à 2b.7 (espace de couleur,
   `kino-render`, composition, registre d'effets, quatorze effets, `list_effects` et `render_frame`, relecture,
   format 2 figé). Détails et mesures dans `DECISIONS.md`.
-- **Prochaine action** : 7.8, génération par API : `ureq` 3.5 (rustls) dans `kino-ai` ; trait `Generator` ;
-  fournisseur HTTP générique décrit dans `ai.json` (requête JSON avec `{prompt}`, réponse : URL ou base64 à un
-  chemin JSON, ou fichier brut) ; fichier écrit à côté du projet puis `ImportMedia` ; outil `generate_media` ; tests
-  contre un petit serveur HTTP local (aucun appel payant).
+- **Prochaine action** : 7.9, interface : menu « IA » qui regroupe Transcription, silences, plans, recadrage,
+  détourage, génération et la fenêtre Intelligence artificielle (fonctions grisées avec l'explication en bulle) ;
+  formulaire de génération (sorte, demande, Générer dans un fil, média importé) ; vérifier que chaque résultat est
+  visible dans l'historique ; captures.
 - **Points ouverts** :
   - **Étiquette `jalon-6` à créer par Elix** : la session cloud peut pousser des branches mais pas d'étiquette
     (403 sur `git push origin jalon-6`, le 2026-11-28). La poser sur `ae3e7d5` depuis le PC

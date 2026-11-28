@@ -92,6 +92,11 @@ pub trait Backend {
     /// Une phrase pour l'agent : où il travaille (fichier, application).
     fn describe(&self) -> String;
 
+    /// Où ranger les fichiers générés (images, voix…) : à côté du projet s'il est enregistré.
+    fn generated_dir(&self) -> PathBuf {
+        std::env::temp_dir().join("kino-genere")
+    }
+
     // L'état de l'interface : seulement dans l'application. Le serveur vérifie
     // les valeurs (instant aligné et dans la séquence principale, clips qui
     // existent) avant de les passer.
@@ -300,6 +305,7 @@ impl<B: Backend> Server<B> {
             "subtitles_from_transcript" => self.subtitles_from_transcript(&args),
             "delete_transcript_words" => self.delete_transcript_words(&args),
             "reframe_sequence" => self.reframe_sequence(&args),
+            "generate_media" => self.generate_media(&args),
             "remove_background" => {
                 let clip_id = args.get("clip_id").and_then(Value::as_u64).ok_or("`clip_id` requis")?;
                 let project = self.backend.project();
@@ -750,6 +756,38 @@ impl<B: Backend> Server<B> {
             .collect();
         self.backend.apply(vec![Command::RemoveRanges { sequence_id, ranges: ranges.clone() }], &self.author)?;
         Ok(json!({ "removed": removed.join(" "), "ranges": ranges }))
+    }
+
+    /// Génère un média par une API (réglages de l'IA) et l'importe dans le projet (un seul Ctrl+Z).
+    fn generate_media(&mut self, args: &Value) -> Result<Value, String> {
+        use kino_ai::Capability;
+        let kind = args.get("kind").and_then(Value::as_str).ok_or("`kind` requis : image, voice, music ou video")?;
+        let (capability, media_kind) = match kind {
+            "image" => (Capability::GenerateImage, MediaKind::Image),
+            "voice" => (Capability::GenerateVoice, MediaKind::Audio),
+            "music" => (Capability::GenerateMusic, MediaKind::Audio),
+            "video" => (Capability::GenerateVideo, MediaKind::Video),
+            other => return Err(format!("`kind` : image, voice, music ou video (reçu « {other} »)")),
+        };
+        let prompt =
+            args.get("prompt").and_then(Value::as_str).filter(|p| !p.trim().is_empty()).ok_or("`prompt` requis")?;
+        let ai = self.ai();
+        let provider = ai.generator(capability)?;
+        let generator = provider.generator().ok_or("ce fournisseur ne génère pas")?;
+        let file = generator.generate(capability, prompt, &self.backend.generated_dir())?;
+        let project = self.backend.project();
+        let cmd = Command::ImportMedia {
+            path: file.display().to_string(),
+            kind: media_kind,
+            duration: None,
+            width: None,
+            height: None,
+            fps: None,
+            has_audio: None,
+        };
+        let cmd = analyse(cmd, &project)?;
+        let created = self.backend.apply(vec![cmd], &self.author)?;
+        Ok(json!({ "media_id": created.first(), "path": file.display().to_string(), "provider": provider.label() }))
     }
 
     /// Une séquence au format vertical (ou carré) qui suit le sujet de la séquence d'origine.

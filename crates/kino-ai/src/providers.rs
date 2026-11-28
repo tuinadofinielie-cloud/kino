@@ -53,6 +53,10 @@ pub trait Provider: Send + Sync {
     fn segmenter(&self) -> Option<&dyn crate::Segmenter> {
         None
     }
+    /// Ce fournisseur sait générer.
+    fn generator(&self) -> Option<&dyn crate::Generator> {
+        None
+    }
 }
 
 /// Cherche un programme : un chemin (doit exister), ou un nom cherché dans le PATH (avec `.exe` sous Windows).
@@ -195,6 +199,8 @@ pub struct Http {
     capabilities: Vec<Capability>,
     unknown: Vec<String>,
     has_key: bool,
+    /// Pour lire la clé au moment de l'appel seulement.
+    secrets: Arc<dyn SecretStore>,
 }
 
 impl Http {
@@ -208,7 +214,12 @@ impl Http {
             }
         }
         let has_key = matches!(secrets.get(&key_name(&spec.name)), Ok(Some(_)));
-        Http { spec, capabilities, unknown, has_key }
+        Http { spec, capabilities, unknown, has_key, secrets: Arc::clone(secrets) }
+    }
+
+    /// La clé, lue dans le trousseau à l'instant.
+    pub(crate) fn key(&self) -> Option<String> {
+        self.secrets.get(&key_name(&self.spec.name)).ok().flatten()
     }
 
     pub fn spec(&self) -> &HttpProvider {
@@ -231,6 +242,10 @@ impl Provider for Http {
 
     fn capabilities(&self) -> &[Capability] {
         &self.capabilities
+    }
+
+    fn generator(&self) -> Option<&dyn crate::Generator> {
+        Some(self)
     }
 
     fn availability(&self) -> Availability {

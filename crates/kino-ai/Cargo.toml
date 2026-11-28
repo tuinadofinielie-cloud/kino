@@ -10,6 +10,8 @@ edition.workspace = true
 kino-core = { path = "../kino-core" }
 serde.workspace = true
 serde_json.workspace = true
+# Les API de génération : client HTTP bloquant (dans un fil), TLS en Rust (rustls).
+ureq = "3.5"
 
 # Les clés dans le Gestionnaire d'identification de Windows.
 [target.'cfg(windows)'.dependencies]

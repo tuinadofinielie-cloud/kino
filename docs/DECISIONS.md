@@ -1302,3 +1302,17 @@ Les plus récentes en bas.
   le projet reste portable avec ses médias.
 - **Une exécution du programme par image** : simple et universel (rembg, BiRefNet en script…), mais lent ; un mode
   « dossier entier » (une seule exécution) pourra s'ajouter au fournisseur si un programme le permet.
+
+## 2026-11-28 : génération par API (étape 7.8)
+- **Aucune API en dur** : une API se décrit dans `ai.json` (adresse, en-têtes, modèle de requête JSON où `{prompt}`
+  est remplacé, chemin du résultat dans la réponse). Les fournisseurs changent souvent leurs formats ; Elix choisit
+  et paie (`A_DECIDER.md`). Retour arrière : un fournisseur écrit en Rust pour une API précise, à côté.
+- **`ureq` 3.5 avec rustls** : licences MIT/Apache-2.0 ; il tire `ring` (Apache-2.0 et ISC) et `webpki-roots`
+  (CDLA-Permissive-2.0), deux licences permissives à ajouter à la liste de `A_DECIDER.md` (MIT, Apache-2.0, BSD,
+  Zlib, MPL-2.0). Le proxy de l'environnement (`HTTPS_PROXY`, `NO_PROXY`) est suivi.
+- **La clé est lue dans le trousseau au moment de l'appel**, jamais gardée ni écrite ; l'en-tête et le préfixe
+  viennent de la description.
+- **Base64 décodé à la main** (vingt lignes) plutôt qu'une crate de plus.
+- **Fichiers générés dans `genere/` à côté du projet** (dossier temporaire si le projet n'est pas enregistré) puis
+  `ImportMedia` ordinaire, analysé par ffprobe : un média comme un autre, et le Ctrl+Z retire l'import (le fichier
+  reste sur le disque).
