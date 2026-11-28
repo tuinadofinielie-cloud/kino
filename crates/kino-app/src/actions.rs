@@ -53,6 +53,7 @@ actions! {
     ConnectAgent = "connect_agent", [], false;
     Ai = "ai", [], false;
     New = "new", ["Ctrl+N"], false;
+    NewPhoto = "new_photo", [], false;
     Open = "open", ["Ctrl+O"], false;
     Save = "save", ["Ctrl+S"], true;
     SaveAs = "save_as", ["Ctrl+Shift+S"], true;
@@ -120,6 +121,7 @@ impl Action {
             Action::ConnectAgent => "action.connect_agent",
             Action::Ai => "action.ai",
             Action::New => "action.new",
+            Action::NewPhoto => "action.new_photo",
             Action::Open => "action.open",
             Action::Save => "action.save",
             Action::SaveAs => "action.save_as",

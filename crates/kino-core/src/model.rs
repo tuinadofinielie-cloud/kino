@@ -30,6 +30,9 @@ pub struct Sequence {
     /// Repères sur la timeline (chapitres, passages à revoir…).
     #[serde(default)]
     pub markers: Vec<Marker>,
+    /// Une image fixe (document photo) : ses pistes sont des calques, chaque clip dure une image et commence à 0.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub still: bool,
 }
 
 /// Un repère nommé, sur une séquence ou sur un clip.
@@ -488,7 +491,14 @@ pub struct Effect {
 impl Project {
     pub fn new(name: impl Into<String>) -> Project {
         let settings = Settings { width: 1920, height: 1080, fps: Fps::new(30, 1), sample_rate: 48_000 };
-        let main = Sequence { id: 1, name: "Séquence 1".into(), settings, tracks: Vec::new(), markers: Vec::new() };
+        let main = Sequence {
+            id: 1,
+            name: "Séquence 1".into(),
+            settings,
+            tracks: Vec::new(),
+            markers: Vec::new(),
+            still: false,
+        };
         Project {
             format_version: crate::format::FORMAT_VERSION,
             name: name.into(),
@@ -496,6 +506,17 @@ impl Project {
             sequences: vec![main],
             next_id: 2,
         }
+    }
+
+    /// Un projet photo : la séquence principale est une image fixe de `width` × `height`, avec un calque « Fond »
+    /// de couleur unie blanche.
+    pub fn new_photo(name: impl Into<String>, width: u32, height: u32) -> Result<Project, crate::EditError> {
+        let mut editor = crate::Editor::new(Project::new(name));
+        editor.apply(crate::Command::AddPhotoDocument { name: None, width, height, background: None, main: true })?;
+        let mut p = editor.project().clone();
+        // La séquence vidéo vide d'origine n'a plus lieu d'être.
+        p.sequences.retain(|s| s.still);
+        Ok(p)
     }
 
     /// La séquence principale (la première).

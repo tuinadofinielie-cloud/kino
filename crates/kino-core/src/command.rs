@@ -183,6 +183,19 @@ pub enum Command {
         #[serde(default)]
         all_tracks: bool,
     },
+    /// Un document photo : une séquence d'image fixe de `width` × `height`, avec un calque « Fond » de couleur unie
+    /// (blanc par défaut). Renvoie [séquence, piste du fond, clip du fond]. Avec `main`, elle devient la séquence
+    /// principale (la première).
+    AddPhotoDocument {
+        #[serde(default)]
+        name: Option<String>,
+        width: u32,
+        height: u32,
+        #[serde(default)]
+        background: Option<crate::value::Color>,
+        #[serde(default)]
+        main: bool,
+    },
     /// Pose (ou retire, avec `None`) la transcription d'un média : ce qui est dit, en temps du média.
     SetTranscript {
         media_id: Id,
@@ -407,6 +420,7 @@ impl Command {
             Command::RemoveRanges { .. } => "remove_ranges",
             Command::MoveTrack { .. } => "move_track",
             Command::SetTranscript { .. } => "set_transcript",
+            Command::AddPhotoDocument { .. } => "add_photo_document",
             Command::MoveClip { .. } => "move_clip",
             Command::TrimClip { .. } => "trim_clip",
             Command::SplitClip { .. } => "split_clip",
@@ -1182,7 +1196,14 @@ impl Project {
                 }
                 let id = self.alloc();
                 let name = name.clone().unwrap_or_else(|| format!("Séquence {}", self.sequences.len() + 1));
-                self.sequences.push(Sequence { id, name, settings, tracks: Vec::new(), markers: Vec::new() });
+                self.sequences.push(Sequence {
+                    id,
+                    name,
+                    settings,
+                    tracks: Vec::new(),
+                    markers: Vec::new(),
+                    still: false,
+                });
                 Ok(vec![id])
             }
 
@@ -1285,6 +1306,12 @@ impl Project {
                 audio_track_id,
             } => {
                 let pos = self.unlocked_track(*track_id)?;
+                // Dans une image fixe, un calque commence à 0 et dure une image.
+                let (start, duration) = if self.sequences[pos.0].still {
+                    (&Time::ZERO, &Some(self.sequences[pos.0].settings.fps.frames_to_time(1)))
+                } else {
+                    (start, duration)
+                };
                 let (source, start, source_in, duration) = self.resolve_new_clip(
                     pos,
                     (*media_id, *source_sequence_id, *generator),
@@ -1412,6 +1439,45 @@ impl Project {
                 let tracks = self.ripple_tracks(pos.0, tracks, *all_tracks);
                 self.shift_after(pos.0, &tracks, end, Time::ZERO - duration, *all_tracks)?;
                 Ok(vec![])
+            }
+
+            Command::AddPhotoDocument { name, width, height, background, main } => {
+                if !(1..=16_384).contains(width) || !(1..=16_384).contains(height) {
+                    return err(format!("taille {width} × {height} impossible : de 1 à 16 384 pixels de côté"));
+                }
+                let id = self.alloc();
+                let fps = self.sequences[0].settings.fps;
+                let settings = Settings { width: *width, height: *height, fps, sample_rate: 48_000 };
+                let n = self.sequences.iter().filter(|s| s.still).count() + 1;
+                let name = name.clone().unwrap_or_else(|| format!("Image {n}"));
+                let seq = Sequence { id, name, settings, tracks: Vec::new(), markers: Vec::new(), still: true };
+                if *main {
+                    self.sequences.insert(0, seq);
+                } else {
+                    self.sequences.push(seq);
+                }
+                let track = self.apply_one(&Command::AddTrack {
+                    sequence_id: Some(id),
+                    kind: TrackKind::Video,
+                    name: Some("Fond".into()),
+                })?[0];
+                let clip = self.apply_one(&Command::AddClip {
+                    track_id: track,
+                    media_id: None,
+                    source_sequence_id: None,
+                    generator: Some(Generator::Solid),
+                    start: Time::ZERO,
+                    source_in: None,
+                    duration: None,
+                    audio_track_id: None,
+                })?[0];
+                let color = background.unwrap_or(crate::value::Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 });
+                self.apply_one(&Command::SetClipProp {
+                    clip_id: clip,
+                    name: "color".into(),
+                    value: Value::Color(color),
+                })?;
+                Ok(vec![id, track, clip])
             }
 
             Command::SetTranscript { media_id, transcript } => {

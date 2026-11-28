@@ -21,6 +21,7 @@ pub mod library;
 pub mod library_ui;
 pub mod log;
 pub mod palette;
+pub mod photo_ui;
 pub mod playback;
 pub mod proxies;
 pub mod reframe_ui;

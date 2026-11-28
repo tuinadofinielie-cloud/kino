@@ -2,7 +2,10 @@
 
 _Mis à jour après chaque commit._
 
-- **Jalon en cours** : 8 (mode photo), plan dans `docs/plans/jalon-8.md` (10 étapes). Étape en cours : 8.1.
+- **Jalon en cours** : 8 (mode photo), plan dans `docs/plans/jalon-8.md` (10 étapes).
+  Fait : 8.1 (document photo : `Sequence.still`, format 5, `Project::new_photo`, commande `AddPhotoDocument` et outil
+  `add_photo_document`, calques forcés à 0 et une image, Fichier → Nouvelle image… ; capture des raccourcis
+  refaite). Étape en cours : 8.2.
 - **Jalon 7** (IA intégrée), fait, étiquette `jalon-7` à poser par Elix, plan dans `docs/plans/jalon-7.md`. Fait : 7.1 (crate `kino-ai` : fournisseurs local, ligne de commande et HTTP avec leur état expliqué, faux
   fournisseurs, `ai.json` sans clé (clé écrite à la main signalée et retirée), clés dans le trousseau de Windows ;
   outil `list_ai_providers` ; fenêtre Intelligence artificielle, capture `ia.png`). 7.2 (silences :
@@ -117,8 +120,9 @@ _Mis à jour après chaque commit._
   transitions, repères, montage en décalage, copier-coller, chemins relatifs) ; 2b.1 à 2b.7 (espace de couleur,
   `kino-render`, composition, registre d'effets, quatorze effets, `list_effects` et `render_frame`, relecture,
   format 2 figé). Détails et mesures dans `DECISIONS.md`.
-- **Prochaine action** : 8.1, document photo : `Sequence.still` (format v5, migration testée), commande
-  `AddPhotoDocument`, outil `new_photo`, Fichier → Nouvelle image… ; la visionneuse montre l'image entière.
+- **Prochaine action** : 8.2, panneau Calques à la place de la timeline pour un document photo : liste des pistes
+  vidéo du haut vers le bas (nom, œil, verrou, opacité, mode de fusion), réordonner (`MoveTrack`), renommer, ajouter
+  (image, couleur, texte, réglage), supprimer ; capture.
 - **Points ouverts** :
   - **Étiquettes `jalon-6` et `jalon-7` à créer par Elix** (`jalon-7` sur `1f4b11f`, « Fin du jalon 7 ») : la session cloud peut pousser des branches mais pas d'étiquette
     (403 sur `git push origin jalon-6`, le 2026-11-28). La poser sur `ae3e7d5` depuis le PC

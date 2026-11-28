@@ -1345,3 +1345,10 @@ Les plus récentes en bas.
 - **Masques bitmap** (baguette, sujet) : un média image en gris pointé par une forme de masque, comme le cache vidéo
   du détourage (7.7).
 - **`image` 0.25 sans ses fonctions par défaut** (PNG, JPEG, WebP, TIFF seulement) et **`psd` 0.3** en lecture.
+
+## 2026-11-28 : document photo (étape 8.1)
+- **Format 5** : `Sequence.still`, absent des séquences vidéo (un projet sans image se réécrit comme avant).
+- **Un calque d'image commence à 0 et dure une image** : `AddClip` impose ce placement dans une séquence `still`,
+  quoi qu'on lui donne ; un agent ne peut pas produire une image « mal placée ».
+- **« Nouvelle image » remplace le projet** comme « Nouveau projet » (même question s'il a changé) ; ajouter une
+  image à un projet vidéo existant passe par `add_photo_document` (pour les agents, et l'interface plus tard).

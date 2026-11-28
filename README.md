@@ -159,6 +159,10 @@ Ce que le modèle sait déjà faire :
   une API décrite dans `ai.json` (adresse, forme de la requête avec `{prompt}`, où lire le résultat : base64, adresse
   ou fichier brut), avec sa clé lue dans le trousseau ; le fichier est rangé dans `genere` à côté du projet et
   importé comme un média ordinaire. Aucune API n'est écrite en dur ni appelée sans demande.
+- **Documents photo** (Fichier → Nouvelle image…, `add_photo_document`) : une image fixe à la taille choisie (HD,
+  carré, vertical, A4 à 300 ppp…) dont les pistes vidéo sont les calques, avec un fond de couleur ; tout calque
+  commence à 0 et dure une image, et les effets, masques, textes, modes de fusion et calques de réglage servent comme
+  en vidéo.
 - **Intelligence artificielle** (Affichage → Intelligence artificielle…, `list_ai_providers`) : l'état de chaque
   fonction d'IA (transcription, détourage, génération), prête ou grisée avec ce qu'il faut faire (installer
   whisper.cpp, enregistrer une clé). Les chemins et les API vont dans `%APPDATA%\Kino\ai.json` ; les clés, dans

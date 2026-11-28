@@ -41,6 +41,8 @@ impl SessionSetup {
 pub enum Next {
     Quit,
     New,
+    /// Un document photo de cette taille.
+    NewPhoto(u32, u32),
     /// Le dialogue « Ouvrir ».
     OpenDialog,
     Open(PathBuf),
@@ -132,6 +134,16 @@ impl KinoApp {
                 tracing::info!("nouveau projet");
                 let (session, snapshot) = Session::new(Project::new(""), None, self.setup.options());
                 self.replace(session, snapshot);
+            }
+            Next::NewPhoto(w, h) => {
+                tracing::info!("nouvelle image {w} × {h}");
+                match Project::new_photo("", w, h) {
+                    Ok(project) => {
+                        let (session, snapshot) = Session::new(project, None, self.setup.options());
+                        self.replace(session, snapshot);
+                    }
+                    Err(e) => self.message = Some(e.0),
+                }
             }
             Next::OpenDialog => self.pick_project(),
             Next::Open(path) => self.open_path(path),

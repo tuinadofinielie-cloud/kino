@@ -8,6 +8,7 @@ const COMMANDS: &[&str] = &[
     "import_media",
     "relink_media",
     "add_sequence",
+    "add_photo_document",
     "remove_sequence",
     "set_sequence",
     "add_track",
@@ -729,6 +730,22 @@ pub fn list() -> Vec<Value> {
                 },
             }),
             &["time"],
+        ),
+        tool(
+            "add_photo_document",
+            "Crée un document photo : une séquence d'image fixe de `width` × `height` dont les pistes vidéo sont des \
+             calques (la dernière par-dessus), avec un calque « Fond » de couleur unie (`background`, blanc par \
+             défaut). Tout clip posé dedans commence à 0 et dure une image ; effets, masques, texte, modes de fusion \
+             (`blend`) et calques de réglage servent comme en vidéo. Avec `main`, elle devient la séquence principale \
+             (celle que montre l'application). Renvoie [séquence, piste du fond, clip du fond].",
+            json!({
+                "width": { "type": "integer", "description": "Largeur en pixels (1 à 16 384)" },
+                "height": { "type": "integer", "description": "Hauteur en pixels (1 à 16 384)" },
+                "name": { "type": "string", "description": "Nom (par défaut « Image N »)" },
+                "background": { "type": "object", "description": "Couleur du fond {r, g, b, a} de 0 à 1" },
+                "main": { "type": "boolean", "description": "En faire la séquence principale (défaut : non)" },
+            }),
+            &["width", "height"],
         ),
         tool(
             "move_track",

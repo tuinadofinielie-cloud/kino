@@ -101,8 +101,8 @@ fn load_reports_bad_file_as_io_error() {
 fn v2_project_from_milestone_2_is_frozen() {
     let text = old_project("v2-jalon2.kino");
     let p = Project::from_json(&text).unwrap();
-    // Seul le numéro de format change en réenregistrant (les formats 3 et 4 n'ont fait qu'ajouter).
-    let resaved = text.replace("\"format_version\": 2", "\"format_version\": 4");
+    // Seul le numéro de format change en réenregistrant (les formats 3 à 5 n'ont fait qu'ajouter).
+    let resaved = text.replace("\"format_version\": 2", &format!("\"format_version\": {FORMAT_VERSION}"));
     assert_ne!(resaved, text);
     assert_eq!(p.to_json(), resaved, "réenregistrer un fichier au format 2 ne doit rien changer d'autre");
 
@@ -144,9 +144,9 @@ fn v2_project_from_milestone_2_is_frozen() {
 fn v3_project_from_milestone_6_is_frozen() {
     let text = old_project("v3-jalon6.kino");
     let p = Project::from_json(&text).unwrap();
-    assert_eq!(p.format_version, 4);
+    assert_eq!(p.format_version, FORMAT_VERSION);
     assert!(p.media.iter().all(|m| m.transcript.is_none()));
-    let resaved = text.replace("\"format_version\": 3", "\"format_version\": 4");
+    let resaved = text.replace("\"format_version\": 3", &format!("\"format_version\": {FORMAT_VERSION}"));
     assert_ne!(resaved, text);
     assert_eq!(p.to_json(), resaved, "réenregistrer un fichier au format 3 ne doit rien changer d'autre");
 }

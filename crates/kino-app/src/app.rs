@@ -75,6 +75,7 @@ pub struct KinoApp {
     reframe: crate::reframe_ui::ReframeWindow,
     background: crate::background_ui::BackgroundWindow,
     generate: crate::generate_ui::GenerateWindow,
+    new_photo: crate::photo_ui::NewPhotoWindow,
     skills: crate::skills_ui::SkillsWindow,
     /// Le dossier global des skills (aucun dans les tests qui n'en veulent pas).
     skills_global: Option<PathBuf>,
@@ -166,6 +167,7 @@ impl KinoApp {
             reframe: Default::default(),
             background: Default::default(),
             generate: Default::default(),
+            new_photo: Default::default(),
             skills: Default::default(),
             skills_global: None,
             terminal: Default::default(),
@@ -355,6 +357,10 @@ impl KinoApp {
 
     pub fn silences_window_mut(&mut self) -> &mut crate::silences_ui::SilencesWindow {
         &mut self.silences
+    }
+
+    pub fn new_photo_window_mut(&mut self) -> &mut crate::photo_ui::NewPhotoWindow {
+        &mut self.new_photo
     }
 
     pub fn generate_window_mut(&mut self) -> &mut crate::generate_ui::GenerateWindow {
@@ -702,6 +708,9 @@ impl KinoApp {
             Some(crate::transcript_ui::Asked::Seek(at)) => self.viewer.playhead = at,
             None => {}
         }
+        if let Some((w, h)) = self.new_photo.show(&ctx, self.lang) {
+            self.request(Next::NewPhoto(w, h), &ctx);
+        }
         if let Some(path) = self.generate.show(&ctx, self.lang, &self.snapshot, self.ai_window.ai()) {
             self.library.import(vec![path], &self.snapshot);
         }
@@ -838,6 +847,7 @@ impl KinoApp {
                 self.set_bottom(next, ctx);
             }
             Action::New => self.request(Next::New, ctx),
+            Action::NewPhoto => self.new_photo.open = true,
             Action::Open => self.request(Next::OpenDialog, ctx),
             Action::Save => self.save(),
             Action::SaveAs => self.pick_save_path(),
@@ -984,7 +994,7 @@ impl KinoApp {
         let mut next = None;
         egui::MenuBar::new().ui(ui, |ui| {
             ui.menu_button(self.t("menu.file"), |ui| {
-                for action in [Action::New, Action::Open] {
+                for action in [Action::New, Action::NewPhoto, Action::Open] {
                     if self.menu_item(ui, action) {
                         chosen = Some(action);
                     }
