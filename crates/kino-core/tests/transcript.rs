@@ -163,3 +163,72 @@ fn une_longue_phrase_devient_plusieurs_repliques_de_deux_lignes() {
     assert!(cues.len() >= 2);
     assert!(cues.windows(2).all(|w| w[0].end <= w[1].start && w[0].start < w[0].end));
 }
+
+mod par_le_texte {
+    use super::*;
+    use kino_core::transcript::{find_words, word_ranges, WordRef};
+
+    /// « Bonjour à tous euh on commence » : chaque mot dure 0,4 s, avec 0,2 s de blanc entre deux.
+    fn said() -> Transcript {
+        let words = ["Bonjour", "à", "tous,", "euh,", "on", "commence."];
+        let w: Vec<Word> =
+            words.iter().enumerate().map(|(i, t)| word(0.6 * i as f64, 0.6 * i as f64 + 0.4, t)).collect();
+        Transcript {
+            language: "fr".into(),
+            provider: String::new(),
+            segments: vec![
+                Segment { start: secs(0.0), end: secs(1.6), text: "Bonjour à tous,".into(), words: w[..3].to_vec() },
+                Segment { start: secs(1.8), end: secs(3.4), text: "euh, on commence.".into(), words: w[3..].to_vec() },
+            ],
+        }
+    }
+
+    fn r(segment: usize, word: usize) -> WordRef {
+        WordRef { segment, word }
+    }
+
+    fn secs_of(ranges: &[TimeRange]) -> Vec<(f64, f64)> {
+        ranges
+            .iter()
+            .map(|r| ((r.start.as_secs() * 100.0).round() / 100.0, (r.end.as_secs() * 100.0).round() / 100.0))
+            .collect()
+    }
+
+    #[test]
+    fn trouver_des_mots_sans_casse_ni_ponctuation() {
+        let t = said();
+        assert_eq!(find_words(&t, "EUH"), Some(vec![r(1, 0)]));
+        assert_eq!(find_words(&t, "tous euh on"), Some(vec![r(0, 2), r(1, 0), r(1, 1)]), "à cheval sur deux segments");
+        assert_eq!(find_words(&t, "bonsoir"), None);
+        assert_eq!(find_words(&t, " , "), None);
+    }
+
+    #[test]
+    fn les_plages_d_un_mot_et_d_une_suite_de_mots() {
+        let (ed, _, clip) = fixture(10.0, 0.0);
+        let c = ed.project().clip(clip).unwrap().clone();
+        let t = said();
+        // « euh » (1,8–2,2 s du média) avec 0,1 s de marge : 11,7–12,3 s sur la séquence.
+        assert_eq!(secs_of(&word_ranges(&c, &t, &[r(1, 0)], secs(0.1)).unwrap()), [(11.7, 12.3)]);
+        // Une grande marge s'arrête aux mots gardés.
+        assert_eq!(secs_of(&word_ranges(&c, &t, &[r(1, 0)], secs(1.0)).unwrap()), [(11.6, 12.4)]);
+        // Deux mots qui se suivent : un seul bloc, le blanc entre eux compris.
+        assert_eq!(secs_of(&word_ranges(&c, &t, &[r(0, 2), r(1, 0)], secs(0.0)).unwrap()), [(11.2, 12.2)]);
+        // Deux mots séparés : deux plages.
+        assert_eq!(word_ranges(&c, &t, &[r(0, 0), r(1, 2)], secs(0.05)).unwrap().len(), 2);
+        assert!(word_ranges(&c, &t, &[r(5, 0)], secs(0.1)).unwrap_err().contains("introuvable"));
+    }
+
+    #[test]
+    fn supprimer_un_mot_avec_remove_ranges() {
+        let (mut ed, media, clip) = fixture(0.0, 0.0);
+        ed.apply(Command::SetTranscript { media_id: media, transcript: Some(said()) }).unwrap();
+        let c = ed.project().clip(clip).unwrap().clone();
+        let ranges = word_ranges(&c, &said(), &find_words(&said(), "euh").unwrap(), secs(0.1)).unwrap();
+        ed.apply(Command::RemoveRanges { sequence_id: None, ranges }).unwrap();
+        let clips = &ed.project().main().tracks[0].clips;
+        let layout: Vec<(f64, f64)> = clips.iter().map(|c| (c.start.as_secs(), c.source_in.as_secs())).collect();
+        // 30 i/s : 1,7 s et 2,3 s tombent sur des images ; la suite reprend à 2,3 s de la source.
+        assert_eq!(layout, [(0.0, 0.0), (1.7, 2.3)]);
+    }
+}

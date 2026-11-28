@@ -141,6 +141,11 @@ Ce que le modèle sait déjà faire :
   fenêtre Intelligence artificielle), rangé dans le projet avec le temps de chaque mot ; un agent le lit en temps
   du média ou de la séquence, le corrige, et en tire des sous-titres automatiques (deux lignes de 42 caractères au
   plus) en un seul Ctrl+Z.
+- **Montage par le texte** (Affichage → Transcription…, `delete_transcript_words`) : le texte du clip choisi, mot
+  par mot ; un clic va au mot, Maj+clic en choisit plusieurs, « Supprimer les mots choisis » les retire du montage
+  (image et son, toutes les pistes, une petite marge sans toucher aux mots voisins) en un seul Ctrl+Z.
+  « Transcrire » et « Sous-titres automatiques » sont dans la même fenêtre. Un agent retire un mot par son texte
+  (« euh ») ou par sa place.
 - **Intelligence artificielle** (Affichage → Intelligence artificielle…, `list_ai_providers`) : l'état de chaque
   fonction d'IA (transcription, détourage, génération), prête ou grisée avec ce qu'il faut faire (installer
   whisper.cpp, enregistrer une clé). Les chemins et les API vont dans `%APPDATA%\Kino\ai.json` ; les clés, dans

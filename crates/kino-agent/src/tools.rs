@@ -949,6 +949,29 @@ pub fn list() -> Vec<Value> {
             &["clip_id"],
         ),
         tool(
+            "delete_transcript_words",
+            "Montage par le texte : retire du montage les mots que fait entendre un clip, comme on efface du texte — \
+             tics (« euh »), phrase ratée, redite. Désigner les mots par `text` (première occurrence, sans casse ni \
+             ponctuation, éventuellement sur plusieurs segments) ou par `words` (places données par get_transcript \
+             avec `words`). Image et son reculent ensemble sur toutes les pistes (remove_ranges), en un seul Ctrl+Z. \
+             Demande une transcription avec le temps des mots (transcribe_media).",
+            json!({
+                "clip_id": id("Clip qui fait entendre ces mots"),
+                "text": { "type": "string", "description": "Les mots à retirer, ex. \"euh\" ou \"je veux dire\"" },
+                "words": {
+                    "type": "array",
+                    "description": "À la place de `text` : les mots par leur place {segment, word} (à partir de 0)",
+                    "items": {
+                        "type": "object",
+                        "properties": { "segment": { "type": "integer" }, "word": { "type": "integer" } },
+                        "required": ["segment", "word"],
+                    },
+                },
+                "padding": secs("Marge retirée autour des mots, sans toucher aux mots voisins (0,05 par défaut)"),
+            }),
+            &["clip_id"],
+        ),
+        tool(
             "detect_scene_cuts",
             "Repère les changements de plan dans les clips vidéo de la séquence (les couleurs de l'image changent d'un \
              coup ; seuil adaptatif, qui ne se laisse pas tromper par un plan qui bouge), sans rien changer : instant \

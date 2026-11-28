@@ -297,6 +297,7 @@ impl<B: Backend> Server<B> {
             "transcribe_media" => self.transcribe_media(&args),
             "get_transcript" => self.get_transcript(&args),
             "subtitles_from_transcript" => self.subtitles_from_transcript(&args),
+            "delete_transcript_words" => self.delete_transcript_words(&args),
             "detect_scene_cuts" | "split_at_scene_cuts" => self.scene_cuts(name == "split_at_scene_cuts", &args),
             "list_effect_presets" => {
                 let (list, problems) = effect_presets::load(self.effect_presets_dir.as_deref());
@@ -694,6 +695,49 @@ impl<B: Backend> Server<B> {
         let created =
             self.backend.apply(vec![Command::AddSubtitles { sequence_id, track_id, cues, style }], &self.author)?;
         Ok(json!({ "cues": n, "created_ids": created }))
+    }
+
+    /// Montage par le texte : retire du montage les mots désignés (par leur texte ou leur place) que fait entendre
+    /// un clip, image et son ensemble, en un seul Ctrl+Z.
+    fn delete_transcript_words(&mut self, args: &Value) -> Result<Value, String> {
+        use kino_core::transcript::{find_words, word_ranges, WordRef};
+        let clip_id = args.get("clip_id").and_then(Value::as_u64).ok_or("`clip_id` requis")?;
+        let project = self.backend.project();
+        let clip = project.clip(clip_id).ok_or(format!("clip {clip_id} introuvable"))?;
+        let kino_core::Source::Media(media_id) = clip.source else {
+            return Err(format!("le clip {clip_id} ne vient pas d'un média"));
+        };
+        let t = project
+            .media(media_id)
+            .and_then(|m| m.transcript.as_ref())
+            .ok_or(format!("le média {media_id} n'a pas de transcription : appelle d'abord transcribe_media"))?;
+        if t.segments.iter().all(|s| s.words.is_empty()) {
+            return Err(
+                "cette transcription n'a pas le temps de ses mots : retire des plages avec remove_ranges".into()
+            );
+        }
+        let picks: Vec<WordRef> = match (args.get("text").and_then(Value::as_str), args.get("words")) {
+            (Some(text), _) => find_words(t, text).ok_or(format!("« {text} » n'est pas dans la transcription"))?,
+            (None, Some(words)) => serde_json::from_value(words.clone()).map_err(|e| format!("`words` : {e}"))?,
+            (None, None) => return Err("`text` ou `words` requis".into()),
+        };
+        let padding = match args.get("padding").and_then(Value::as_f64) {
+            Some(p) if (0.0..=1.0).contains(&p) => Time::from_secs(p),
+            Some(_) => return Err("`padding` : de 0 à 1 seconde".into()),
+            None => Time::from_secs(0.05),
+        };
+        let ranges = word_ranges(clip, t, &picks, padding)?;
+        let sequence_id = project
+            .sequences
+            .iter()
+            .find(|s| s.tracks.iter().any(|tr| tr.clips.iter().any(|c| c.id == clip_id)))
+            .map(|s| s.id);
+        let removed: Vec<String> = picks
+            .iter()
+            .filter_map(|p| t.segments.get(p.segment).and_then(|s| s.words.get(p.word)).map(|w| w.text.clone()))
+            .collect();
+        self.backend.apply(vec![Command::RemoveRanges { sequence_id, ranges: ranges.clone() }], &self.author)?;
+        Ok(json!({ "removed": removed.join(" "), "ranges": ranges }))
     }
 
     /// Repère les changements de plan des vidéos de la séquence ; avec `apply`, coupe les clips (ou pose des

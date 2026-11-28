@@ -1264,3 +1264,13 @@ Les plus récentes en bas.
   longue est découpée aux mots, avec leurs temps s'ils sont connus, sinon au prorata des caractères.
 - **Pas d'interface à cette étape** : elle arrive avec le panneau de transcription de 7.5, qui en a besoin de
   toute façon.
+
+## 2026-11-28 : montage par le texte (étape 7.5)
+- **Une suite de mots choisis se retire d'un bloc**, pauses comprises : effacer « je veux dire » ne doit pas laisser
+  les blancs entre ces mots. Deux mots choisis séparés par un mot gardé donnent deux plages.
+- **Marge de 0,05 s par défaut**, bornée par la fin du mot gardé d'avant et le début du suivant : on attrape la
+  fin d'une syllabe sans manger le voisin. Réglable par l'outil (`padding`).
+- **Une fenêtre plutôt qu'un onglet du panneau du bas** : un troisième onglet aurait changé presque toutes les
+  captures ; la fenêtre suit le clip choisi seul dans la timeline.
+- **Désigner par le texte** (`text`) : première occurrence, sans casse ni ponctuation, à travers les segments :
+  c'est ce qu'un agent sait faire le plus sûrement.

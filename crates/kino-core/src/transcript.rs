@@ -175,3 +175,94 @@ fn wrap(text: &str) -> String {
     };
     format!("{}\n{}", &text[..cut], &text[cut + 1..])
 }
+
+/// Un mot désigné par son segment et sa place dans le segment.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub struct WordRef {
+    pub segment: usize,
+    pub word: usize,
+}
+
+/// Un mot ramené à l'essentiel pour comparer : minuscules, sans ponctuation autour.
+fn plain(word: &str) -> String {
+    word.trim_matches(|c: char| !c.is_alphanumeric()).to_lowercase()
+}
+
+/// Les mots qui forment `text` (comparés sans casse ni ponctuation), première occurrence ; `None` si absent.
+/// Seulement pour une transcription qui a le temps de ses mots.
+pub fn find_words(transcript: &Transcript, text: &str) -> Option<Vec<WordRef>> {
+    let wanted: Vec<String> = text.split_whitespace().map(plain).filter(|w| !w.is_empty()).collect();
+    if wanted.is_empty() {
+        return None;
+    }
+    let all: Vec<(WordRef, String)> = transcript
+        .segments
+        .iter()
+        .enumerate()
+        .flat_map(|(s, seg)| {
+            seg.words.iter().enumerate().map(move |(w, word)| (WordRef { segment: s, word: w }, plain(&word.text)))
+        })
+        .filter(|(_, p)| !p.is_empty())
+        .collect();
+    all.windows(wanted.len())
+        .find(|win| win.iter().zip(&wanted).all(|((_, a), b)| a == b))
+        .map(|win| win.iter().map(|(r, _)| *r).collect())
+}
+
+/// Les plages de la séquence où le clip fait entendre ces mots, élargies de `padding` de chaque côté (sans
+/// déborder sur les mots voisins gardés) ; des mots qui se suivent donnent une seule plage.
+pub fn word_ranges(
+    clip: &Clip,
+    transcript: &Transcript,
+    picks: &[WordRef],
+    padding: Time,
+) -> Result<Vec<crate::TimeRange>, String> {
+    if !exact_mapping(clip) {
+        return Err(format!(
+            "le clip {} est à l'envers ou a une rampe de vitesse : le texte ne s'y place pas simplement",
+            clip.id
+        ));
+    }
+    let flat: Vec<(WordRef, &Word)> = transcript
+        .segments
+        .iter()
+        .enumerate()
+        .flat_map(|(s, seg)| seg.words.iter().enumerate().map(move |(w, word)| (WordRef { segment: s, word: w }, word)))
+        .collect();
+    for p in picks {
+        if !flat.iter().any(|(r, _)| r == p) {
+            return Err(format!("mot {}.{} introuvable", p.segment, p.word));
+        }
+    }
+    let picked = |i: usize| picks.contains(&flat[i].0);
+    let (lo, hi) = (clip.source_in, clip.source_in + clip.span());
+    let mut ranges: Vec<(Time, Time)> = Vec::new();
+    let mut i = 0;
+    while i < flat.len() {
+        if !picked(i) {
+            i += 1;
+            continue;
+        }
+        // Une suite de mots choisis qui se suivent : retirée d'un bloc, pauses comprises.
+        let first = i;
+        while i + 1 < flat.len() && picked(i + 1) {
+            i += 1;
+        }
+        let (a, b) = (flat[first].1, flat[i].1);
+        // La marge s'arrête aux mots gardés de part et d'autre.
+        let before = first.checked_sub(1).map(|k| flat[k].1.end.min(a.start)).unwrap_or(Time::ZERO);
+        let after = flat.get(i + 1).map(|(_, n)| n.start.max(b.end));
+        let start = (a.start - padding).max(before).max(lo);
+        let end = after.map_or(b.end + padding, |n| (b.end + padding).min(n)).min(hi);
+        i += 1;
+        if end <= start {
+            continue;
+        }
+        let (Some(x), Some(y)) = (source_to_sequence(clip, start), source_to_sequence(clip, end)) else { continue };
+        ranges.push((x, y));
+    }
+    if ranges.is_empty() {
+        return Err(format!("aucun de ces mots n'est montré par le clip {}", clip.id));
+    }
+    Ok(ranges.into_iter().map(|(start, end)| crate::TimeRange { start, end }).collect())
+}

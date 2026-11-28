@@ -71,6 +71,7 @@ pub struct KinoApp {
     ai_window: crate::ai_ui::AiWindow,
     silences: crate::silences_ui::SilencesWindow,
     scenes: crate::scenes_ui::ScenesWindow,
+    transcript: crate::transcript_ui::TranscriptWindow,
     skills: crate::skills_ui::SkillsWindow,
     /// Le dossier global des skills (aucun dans les tests qui n'en veulent pas).
     skills_global: Option<PathBuf>,
@@ -158,6 +159,7 @@ impl KinoApp {
             ai_window: crate::ai_ui::AiWindow::new(kino_ai::Ai::default(), None, Vec::new()),
             silences: Default::default(),
             scenes: Default::default(),
+            transcript: Default::default(),
             skills: Default::default(),
             skills_global: None,
             terminal: Default::default(),
@@ -347,6 +349,14 @@ impl KinoApp {
 
     pub fn silences_window_mut(&mut self) -> &mut crate::silences_ui::SilencesWindow {
         &mut self.silences
+    }
+
+    pub fn transcript_window_mut(&mut self) -> &mut crate::transcript_ui::TranscriptWindow {
+        &mut self.transcript
+    }
+
+    pub fn transcript_window(&self) -> &crate::transcript_ui::TranscriptWindow {
+        &self.transcript
     }
 
     pub fn scenes_window_mut(&mut self) -> &mut crate::scenes_ui::ScenesWindow {
@@ -655,6 +665,13 @@ impl KinoApp {
             Some(crate::effects_ui::Asked::Message(m)) => self.message = Some(m),
             None => {}
         }
+        match self.transcript.show(&ctx, self.lang, &self.snapshot, &selection, self.ai_window.ai()) {
+            Some(crate::transcript_ui::Asked::Commands(batch)) => {
+                self.session.apply(batch);
+            }
+            Some(crate::transcript_ui::Asked::Seek(at)) => self.viewer.playhead = at,
+            None => {}
+        }
         if let Some(batch) = self.scenes.show(&ctx, self.lang, &self.snapshot) {
             self.session.apply(batch);
         }
@@ -768,6 +785,7 @@ impl KinoApp {
             Action::Curves => self.curves.open = true,
             Action::Scopes => self.scopes.open = true,
             Action::TrackPoint => self.track.open = true,
+            Action::Transcript => self.transcript.open = true,
             Action::EffectsLibrary => self.effects_window.open = true,
             Action::Skills => self.open_skills(),
             Action::ConnectAgent => self.open_connect(),
@@ -906,6 +924,7 @@ impl KinoApp {
                     Action::Curves,
                     Action::Scopes,
                     Action::TrackPoint,
+                    Action::Transcript,
                     Action::EffectsLibrary,
                     Action::Skills,
                     Action::Terminal,

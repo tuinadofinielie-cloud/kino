@@ -12,7 +12,10 @@ _Mis à jour après chaque commit._
   7.4 (transcription : `Media.transcript`, format v4 (`v3-jalon6.kino` figé), `SetTranscript` ; trait
   `Transcriber`, `whisper-cli -ojf` lu et ses morceaux de mots réunis, faux transcripteur ; outils
   `transcribe_media`, `get_transcript`, `set_transcript`, `subtitles_from_transcript` ; pas d'interface : elle
-  vient avec le panneau de 7.5 ; vrai whisper non essayé ici, voir `A_VERIFIER.md`). Étape en cours : 7.5.
+  vient avec le panneau de 7.5 ; vrai whisper non essayé ici, voir `A_VERIFIER.md`). 7.5 (montage par le texte : `find_words`, `word_ranges`
+  (marge bornée par les mots gardés, suites de mots d'un bloc), outil `delete_transcript_words`, fenêtre Affichage →
+  Transcription… (transcrire dans un fil, mots cliquables, Maj+clic, supprimer, sous-titres automatiques ; capture
+  `transcription.png`, capture des raccourcis refaite). Étape en cours : 7.6.
 - **Jalon 6** (animation et VFX), étiquette `jalon-6`, plan dans `docs/plans/jalon-6.md`.
   Fait : 6.1 (texte : `kino_render::text` avec `cosmic-text`, rastérisé à l'échelle du rendu et posé comme une
   image, cache ; propriétés `font`, `weight`, `style`, `align`, `line_height`, `letter_spacing`, `reveal`,
@@ -101,10 +104,9 @@ _Mis à jour après chaque commit._
   transitions, repères, montage en décalage, copier-coller, chemins relatifs) ; 2b.1 à 2b.7 (espace de couleur,
   `kino-render`, composition, registre d'effets, quatorze effets, `list_effects` et `render_frame`, relecture,
   format 2 figé). Détails et mesures dans `DECISIONS.md`.
-- **Prochaine action** : 7.5, montage par le texte : fenêtre Affichage → Transcription… (clip choisi : bouton
-  Transcrire dans un fil, texte en mots cliquables qui placent la tête de lecture, sélection de mots, « Supprimer »
-  = `RemoveRanges` des mots choisis avec une petite marge, « Sous-titres automatiques ») ; outil
-  `delete_transcript_words` (clip, mots ou texte) ; tests.
+- **Prochaine action** : 7.6, recadrage vertical : `reframe_sequence` (nouvelle séquence 9:16, 1:1 ou 4:5 qui
+  reprend la principale en précomposition, ou copie des clips) ; sujet par saillance (mouvement et contraste) lissée
+  dans le temps, remise à zéro aux coupes de 7.3 ; position animée en images clés ; outil MCP et action.
 - **Points ouverts** :
   - **Étiquette `jalon-6` à créer par Elix** : la session cloud peut pousser des branches mais pas d'étiquette
     (403 sur `git push origin jalon-6`, le 2026-11-28). La poser sur `ae3e7d5` depuis le PC

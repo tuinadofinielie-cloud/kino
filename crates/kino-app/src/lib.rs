@@ -34,6 +34,7 @@ pub mod timeline;
 pub mod timeline_edit;
 pub mod timeline_ui;
 pub mod track_ui;
+pub mod transcript_ui;
 pub mod viewer;
 pub mod viewer_ui;
 pub mod waveform;

@@ -127,3 +127,34 @@ fn sans_transcripteur_l_explication_est_rendue() {
     let e = call(&mut srv, "transcribe_media", json!({ "media_id": media })).unwrap_err();
     assert!(e.contains("Transcription") && e.contains("whisper"), "{e}");
 }
+
+#[test]
+fn monter_par_le_texte() {
+    let fake = Arc::new(Fake::transcriber("faux", said()));
+    let (mut srv, media, clip) = setup("montage-texte", Ai::default().with_provider(fake));
+    call(&mut srv, "transcribe_media", json!({ "media_id": media })).unwrap();
+
+    // « à » (1,5–1,6 s du média, 11,0–11,1 s de la séquence) sans marge : une image de 1/30 s près.
+    let done =
+        call(&mut srv, "delete_transcript_words", json!({ "clip_id": clip, "text": "À", "padding": 0 })).unwrap();
+    assert_eq!(done["removed"], "à");
+    let p = call(&mut srv, "get_project", json!({})).unwrap();
+    let clips = p["project"]["sequences"][0]["tracks"][0]["clips"].as_array().unwrap().clone();
+    assert_eq!(clips.len(), 2);
+    assert_eq!(clips[1]["start"], 11.0);
+    call(&mut srv, "undo", json!({})).unwrap();
+
+    // Par leur place : « Bonjour » et « tous. » (deux plages).
+    let done = call(
+        &mut srv,
+        "delete_transcript_words",
+        json!({ "clip_id": clip, "words": [{ "segment": 0, "word": 0 }, { "segment": 0, "word": 2 }] }),
+    )
+    .unwrap();
+    assert_eq!(done["ranges"].as_array().unwrap().len(), 2);
+
+    let e = call(&mut srv, "delete_transcript_words", json!({ "clip_id": clip, "text": "au revoir" })).unwrap_err();
+    assert!(e.contains("n'est pas dans la transcription"), "{e}");
+    let e = call(&mut srv, "delete_transcript_words", json!({ "clip_id": clip })).unwrap_err();
+    assert!(e.contains("`text` ou `words`"), "{e}");
+}
