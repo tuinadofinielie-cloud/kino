@@ -207,3 +207,19 @@ fn noms_des_fonctions() {
         assert_eq!(serde_json::to_value(c).unwrap(), serde_json::json!(c.name()));
     }
 }
+
+#[test]
+fn une_cle_cachee_dans_les_en_tetes_d_une_api_est_retiree() {
+    let d = dir("en-tetes");
+    let path = d.join("ai.json");
+    let text = r#"{ "http": [{ "name": "voix", "capabilities": ["generate_voice"], "url": "https://a.example/v1",
+        "headers": { "X-Api-Key": "cle-en-clair", "Authorization": "Bearer autre", "Accept": "audio/mpeg" } }] }"#;
+    std::fs::write(&path, text).unwrap();
+    let (config, problems) = AiConfig::load(&path);
+    assert_eq!(problems.len(), 1, "{problems:?}");
+    assert!(problems[0].contains("X-Api-Key") && problems[0].contains("Authorization"), "{}", problems[0]);
+    config.save(&path).unwrap();
+    let saved = std::fs::read_to_string(&path).unwrap();
+    assert!(!saved.contains("cle-en-clair") && !saved.contains("autre"), "{saved}");
+    assert!(saved.contains("audio/mpeg"), "les autres en-têtes restent");
+}

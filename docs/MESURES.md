@@ -122,3 +122,21 @@ chiffres valent tels quels, à la vitesse près des processeurs.
 - Le son traité coûte 1,4 % du temps réel par clip : une piste avec toute la chaîne ne gêne pas la lecture.
 - Le suivi d'une image 1080p prend 4 ms : un clip de 10 s se suit en 1 à 2 s, décodage compris.
 - À refaire sur la machine d'Elix (`cargo run --release -p kino-app --example mesures`) : voir `A_VERIFIER.md`.
+
+## 2026-11-28 : fin du jalon 7 (session cloud : 4 processeurs, rendu logiciel llvmpipe, `--release`)
+
+Les lignes d'avant n'ont pas bougé (rendu logiciel : seule la Quadro dit si le budget de 16 ms tient). Nouvelles
+lignes, sur le processeur, donc valables telles quelles à la vitesse des processeurs près :
+
+| Mesure | Ici | Budget |
+|---|---|---|
+| Silences : une minute de son stéréo analysée (fenêtres de 10 ms) | 5 ms | < 1000 ms |
+| Plans : 20 s de vidéo 1080p (600 images décodées à 64×36 par ffmpeg) | 3,5 s | < 20 s |
+| Recadrage : sujet suivi sur 20 s de vidéo 1080p (une mesure toutes les 0,2 s) | 3,3 s | < 20 s |
+
+- Les silences ne coûtent presque rien : le mixage de la séquence (mesuré plus haut, 16 ms par seconde avec toute
+  la chaîne d'effets) domine ; une heure de séquence se parcourt en une minute environ.
+- Plans et recadrage : le décodage par ffmpeg domine (environ 6 ms par image en MPEG-4 1080p) ; environ six fois
+  plus vite que la lecture.
+- Non mesurés ici : la transcription et le détourage (programmes externes, pas de modèle dans la session), la
+  génération (API externe). À juger sur la machine d'Elix (`A_VERIFIER.md`).

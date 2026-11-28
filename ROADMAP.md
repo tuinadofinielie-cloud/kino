@@ -115,6 +115,8 @@ confirmer à l'œil et à l'oreille dans `docs/A_VERIFIER.md`). Jalon 5 (agents 
 `jalon-5` (une vraie demande à un agent dans le terminal intégré reste à essayer dans `docs/A_VERIFIER.md`).
 Jalon 6 (animation et VFX) : fait, étiquette `jalon-6` (le rendu, le son et le suivi restent à juger à l'œil et à
 l'oreille, et les budgets à mesurer sur la machine d'Elix, dans `docs/A_VERIFIER.md`).
+Jalon 7 (IA intégrée) : fait, étiquette `jalon-7` à poser par Elix (whisper.cpp, un programme de détourage et une
+vraie API restent à essayer sur sa machine, dans `docs/A_VERIFIER.md`).
 
 ### Jalon 2 : fondations du modèle et rendu GPU (fait)
 
@@ -224,7 +226,7 @@ Ctrl+Z l'annule ; test de bout en bout avec un faux client MCP ; un effet créé
 Critères : chaque fonction a ses tests de modèle et une image de référence ; une animation de titre
 complète réalisable uniquement par outils MCP.
 
-### Jalon 7 : IA intégrée
+### Jalon 7 : IA intégrée (fait)
 
 - Abstraction de fournisseurs : modèles locaux (piste : ONNX Runtime via `ort`), programmes en ligne
   de commande, API HTTP externes. Clés stockées dans le trousseau de Windows, jamais dans le projet

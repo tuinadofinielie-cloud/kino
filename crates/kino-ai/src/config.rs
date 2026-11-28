@@ -101,14 +101,17 @@ impl HttpProvider {
     }
 }
 
-/// Un nom de champ qui ressemble à une clé : `api_key`, `token`, `secret`, `password`… (`key_header` et
-/// `key_prefix` sont des réglages, pas des clés).
+/// Un nom de champ qui ressemble à une clé : `api_key`, `X-Api-Key`, `Authorization`, `token`, `secret`,
+/// `password`… (`key_header` et `key_prefix` sont des réglages, pas des clés). Les en-têtes d'une API (`headers`)
+/// sont vérifiés comme le reste : une clé ne s'y écrit pas non plus.
 fn looks_like_secret(field: &str) -> bool {
     let f = field.to_ascii_lowercase();
     if f == "key_header" || f == "key_prefix" {
         return false;
     }
-    f == "key" || ["api_key", "apikey", "token", "secret", "password", "bearer"].iter().any(|w| f.contains(w))
+    f == "key"
+        || f == "authorization"
+        || ["api_key", "api-key", "apikey", "token", "secret", "password", "bearer"].iter().any(|w| f.contains(w))
 }
 
 /// Retire de `value` les champs qui ressemblent à une clé, et note leur chemin.

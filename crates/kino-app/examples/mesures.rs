@@ -522,6 +522,88 @@ fn main() {
         ok: ms(track) < 33.0,
     });
 
+    // --- Jalon 7 : silences, plans, recadrage ------------------------------------------
+    // Les silences : l'analyse seule (le mixage est mesuré plus haut), sur une minute de stéréo à 48 kHz.
+    let minute: Vec<f32> = (0..60 * 48_000)
+        .flat_map(|n| {
+            let speaking = (n / 48_000) % 3 != 2;
+            let x = if speaking { 0.4 * (n as f32 * 0.0576).sin() } else { 0.0005 };
+            [x, x]
+        })
+        .collect();
+    let silences = median(5, || {
+        let _ = kino_analysis::silence::silences(&minute, 48_000, 2, Default::default());
+    });
+    lines.push(Line {
+        what: "Silences : une minute de son analysée",
+        value: format!("{:.0} ms", ms(silences)),
+        budget: "< 1000 ms".into(),
+        ok: ms(silences) < 1000.0,
+    });
+    // Les plans et le sujet : 20 s de vidéo 1080p décodées par ffmpeg à 64×36.
+    let dir = std::env::temp_dir().join("kino-mesures");
+    let _ = std::fs::create_dir_all(&dir);
+    let clip = dir.join("plans-1080p.mp4");
+    if !clip.exists() {
+        let ok = std::process::Command::new(kino_media::ffmpeg())
+            .args(["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=1920x1080:r=30:d=20"])
+            .args(["-c:v", "mpeg4", "-q:v", "5"])
+            .arg(&clip)
+            .status()
+            .is_ok_and(|s| s.success());
+        if !ok {
+            eprintln!("ffmpeg n'a pas pu fabriquer la vidéo de mesure : plans et recadrage non mesurés");
+        }
+    }
+    if clip.exists() {
+        let mut ed = Editor::new(Project::new("mesure jalon 7"));
+        let main = ed.project().main().id;
+        let v = ed.apply(Command::AddTrack { sequence_id: None, kind: TrackKind::Video, name: None }).unwrap()[0];
+        let info = kino_media::probe(&clip).unwrap();
+        let media = ed
+            .apply(Command::ImportMedia {
+                path: clip.display().to_string(),
+                kind: MediaKind::Video,
+                duration: info.duration,
+                width: info.width,
+                height: info.height,
+                fps: info.fps,
+                has_audio: Some(false),
+            })
+            .unwrap()[0];
+        ed.apply(Command::AddClip {
+            track_id: v,
+            media_id: Some(media),
+            source_sequence_id: None,
+            generator: None,
+            start: Time::ZERO,
+            source_in: None,
+            duration: Some(secs(20.0)),
+            audio_track_id: None,
+        })
+        .unwrap();
+        let project = ed.project().clone();
+        let stop = std::sync::atomic::AtomicBool::new(false);
+        let started = std::time::Instant::now();
+        kino_analysis::scene::sequence_cuts(&project, main, Default::default(), &stop, &mut |_| {}).unwrap();
+        let cuts = started.elapsed();
+        lines.push(Line {
+            what: "Plans : 20 s de vidéo 1080p (600 images)",
+            value: format!("{:.1} s", cuts.as_secs_f64()),
+            budget: "< 20 s (plus vite que la lecture)".into(),
+            ok: cuts.as_secs_f64() < 20.0,
+        });
+        let started = std::time::Instant::now();
+        kino_analysis::reframe::subject_track(&project, main, Default::default(), &stop, &mut |_| {}).unwrap();
+        let subject = started.elapsed();
+        lines.push(Line {
+            what: "Recadrage : sujet suivi sur 20 s de vidéo 1080p",
+            value: format!("{:.1} s", subject.as_secs_f64()),
+            budget: "< 20 s".into(),
+            ok: subject.as_secs_f64() < 20.0,
+        });
+    }
+
     // --- Tableau -----------------------------------------------------------------
     println!("| Mesure | Résultat | Budget | |");
     println!("|---|---|---|---|");

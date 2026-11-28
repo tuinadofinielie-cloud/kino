@@ -2,7 +2,8 @@
 
 _Mis à jour après chaque commit._
 
-- **Jalon en cours** : 7 (IA intégrée), plan dans `docs/plans/jalon-7.md` (10 étapes). Fait : 7.1 (crate `kino-ai` : fournisseurs local, ligne de commande et HTTP avec leur état expliqué, faux
+- **Jalon en cours** : 8 (mode photo), plan à écrire dans `docs/plans/jalon-8.md`.
+- **Jalon 7** (IA intégrée), fait, étiquette `jalon-7` à poser par Elix, plan dans `docs/plans/jalon-7.md`. Fait : 7.1 (crate `kino-ai` : fournisseurs local, ligne de commande et HTTP avec leur état expliqué, faux
   fournisseurs, `ai.json` sans clé (clé écrite à la main signalée et retirée), clés dans le trousseau de Windows ;
   outil `list_ai_providers` ; fenêtre Intelligence artificielle, capture `ia.png`). 7.2 (silences :
   `kino_analysis::silence` par fenêtres de 10 ms sur le mixage, commande `RemoveRanges`, outils `detect_silences`,
@@ -25,8 +26,9 @@ _Mis à jour après chaque commit._
   trait `Generator`, API décrite dans `ai.json` (`request` avec `{prompt}`, `response` base64/url/brut, `headers`,
   `extension`), clé lue au moment de l'appel ; outil `generate_media` ; tests contre un serveur local). 7.9 (interface : fenêtre Fichier → Générer un
   média… (fil, import comme un dépôt), noms lisibles dans l'historique pour toutes les commandes (test), pas de
-  menu « IA » : les fonctions restent dans Édition et Affichage pour ne pas changer toutes les captures). Étape en
-  cours : 7.10.
+  menu « IA » : les fonctions restent dans Édition et Affichage pour ne pas changer toutes les captures). 7.10 (mesures : silences, plans, recadrage dans
+  `MESURES.md` ; relecture : une clé dans les en-têtes d'une API (`X-Api-Key`, `Authorization`) est aussi retirée de
+  `ai.json` ; ROADMAP, A_VERIFIER).
 - **Jalon 6** (animation et VFX), étiquette `jalon-6`, plan dans `docs/plans/jalon-6.md`.
   Fait : 6.1 (texte : `kino_render::text` avec `cosmic-text`, rastérisé à l'échelle du rendu et posé comme une
   image, cache ; propriétés `font`, `weight`, `style`, `align`, `line_height`, `letter_spacing`, `reveal`,
@@ -115,11 +117,11 @@ _Mis à jour après chaque commit._
   transitions, repères, montage en décalage, copier-coller, chemins relatifs) ; 2b.1 à 2b.7 (espace de couleur,
   `kino-render`, composition, registre d'effets, quatorze effets, `list_effects` et `render_frame`, relecture,
   format 2 figé). Détails et mesures dans `DECISIONS.md`.
-- **Prochaine action** : 7.10, fin du jalon : mesures (silences et plans sur une minute de vidéo, recadrage) dans
-  l'exemple `mesures` et `MESURES.md`, relecture du diff du jalon comme un relecteur extérieur, README, ROADMAP (jalon
-  7 fait), `A_VERIFIER.md` complet ; l'étiquette `jalon-7` est à poser par Elix.
+- **Prochaine action** : écrire le plan du jalon 8 (`docs/plans/jalon-8.md`) : document à calques sur le moteur de
+  rendu, sélections (rectangle, lasso, baguette, sujet par IA avec le détoureur de 7.7), pinceau, gomme, tampon,
+  calques de réglage, modes de fusion, import et export PNG/JPEG/WebP/TIFF ; vérifier les crates (`image`, PSD).
 - **Points ouverts** :
-  - **Étiquette `jalon-6` à créer par Elix** : la session cloud peut pousser des branches mais pas d'étiquette
+  - **Étiquettes `jalon-6` et `jalon-7` à créer par Elix** (`jalon-7` sur le commit « Fin du jalon 7 ») : la session cloud peut pousser des branches mais pas d'étiquette
     (403 sur `git push origin jalon-6`, le 2026-11-28). La poser sur `ae3e7d5` depuis le PC
     (`git tag -a jalon-6 -m "Jalon 6 : animation et VFX" ae3e7d5 && git push origin jalon-6`) ou depuis GitHub
     (Releases → nouvelle étiquette sur ce commit). Les étiquettes des jalons suivants : pareil.

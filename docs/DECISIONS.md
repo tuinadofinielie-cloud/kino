@@ -1325,3 +1325,13 @@ Les plus récentes en bas.
 - **Chaque fenêtre explique pourquoi une fonction n'est pas disponible** (la même phrase que l'outil MCP), plutôt
   que des entrées de menu grisées : egui n'a pas de bulle sur un élément de menu désactivé.
 - **Toutes les commandes ont un nom lisible dans l'historique** : un test le vérifie pour chaque commande des agents.
+
+## 2026-11-28 : fin du jalon 7 (étape 7.10)
+- **Critères du jalon** : tests avec un faux fournisseur pour chaque fonction à modèle (transcription, détourage,
+  génération) et des tests réels pour celles sans modèle (silences, plans, recadrage) ; aucune clé dans les fichiers
+  (tests de `ai.json`, y compris une clé glissée dans les en-têtes d'une API) ; hors ligne dès qu'un programme local
+  existe (whisper.cpp, détourage en ligne de commande). Licences des modèles : `A_DECIDER.md`.
+- **Écart au plan** : pas de fournisseur ONNX intégré (programmes séparés, voir le plan) ; aperçu des silences en
+  liste plutôt que sur la timeline ; pas de menu « IA ». Ces trois points sont notés plus haut avec leur raison.
+- **Corrigé à la relecture** : un en-tête `X-Api-Key` ou `Authorization` écrit dans `ai.json` n'était pas reconnu
+  comme une clé ; il l'est maintenant, et il est retiré au prochain enregistrement.

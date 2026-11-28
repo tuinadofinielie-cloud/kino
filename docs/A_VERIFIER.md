@@ -297,3 +297,17 @@ La session cloud n'a pas pu télécharger de modèle (huggingface.co bloqué) : 
 3. Une courte vidéo d'une personne (5 s), une image ou une couleur sur la piste du dessous. Choisir le clip,
    Édition → Supprimer l'arrière-plan…, « Détourer ». Combien de temps pour 5 s ? Le contour scintille-t-il ?
 4. Le dire si le détourage est trop lent : un programme qui traite un dossier entier en une fois serait la suite.
+
+## La génération par API (jalon 7, étapes 7.8 et 7.9)
+Seulement si tu veux payer une API : rien n'est appelé sans ton clic.
+1. Décrire l'API dans `%APPDATA%\Kino\ai.json`, par exemple pour une API d'images au format OpenAI :
+   `{"name": "images", "capabilities": ["generate_image"], "url": "https://api.openai.com/v1/images/generations",
+   "request": {"model": "gpt-image-1", "prompt": "{prompt}", "size": "1024x1024"},
+   "response": {"base64": "data.0.b64_json"}, "extension": "png"}` dans la liste `http`.
+2. Affichage → Intelligence artificielle… : saisir la clé (elle va dans le Gestionnaire d'identification).
+3. Fichier → Générer un média…, « Image », une demande, « Générer » : l'image arrive-t-elle dans la bibliothèque, et
+   dans `genere/` à côté du projet ? Le message d'erreur est-il clair avec une mauvaise clé ?
+
+## Les budgets du jalon 7 sur ta machine (jalon 7, étape 7.10)
+1. `cargo run --release -p kino-app --example mesures` : les lignes « Silences », « Plans » et « Recadrage »
+   (5 ms, 3,5 s et 3,3 s dans la session cloud) ; me donner le tableau.
