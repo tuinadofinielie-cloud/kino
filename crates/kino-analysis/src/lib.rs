@@ -9,6 +9,7 @@
 
 pub mod follow;
 pub mod geometry;
+pub mod silence;
 pub mod track;
 
 pub use follow::{apply, track_clip, Target, Track, TrackRequest, TrackSample};

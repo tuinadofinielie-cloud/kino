@@ -177,6 +177,14 @@ pub enum Command {
         #[serde(default)]
         all_tracks: bool,
     },
+    /// Retire des plages de temps de la séquence, sur toutes ses pistes non verrouillées, et referme les trous :
+    /// ce qui suit recule. Les clips à cheval sont coupés aux bords des plages. Sert à supprimer les silences et
+    /// à monter par le texte. Les plages sont alignées sur les images ; celles qui se touchent sont réunies.
+    RemoveRanges {
+        #[serde(default)]
+        sequence_id: Option<Id>,
+        ranges: Vec<TimeRange>,
+    },
     MoveClip {
         clip_id: Id,
         #[serde(default)]
@@ -385,6 +393,7 @@ impl Command {
             Command::PasteClip { .. } => "paste_clip",
             Command::RemoveClip { .. } => "remove_clip",
             Command::RippleDelete { .. } => "ripple_delete",
+            Command::RemoveRanges { .. } => "remove_ranges",
             Command::MoveClip { .. } => "move_clip",
             Command::TrimClip { .. } => "trim_clip",
             Command::SplitClip { .. } => "split_clip",
@@ -413,6 +422,13 @@ impl Command {
             Command::RemoveMarker { .. } => "remove_marker",
         }
     }
+}
+
+/// Une plage de temps de la séquence, `[start, end)`.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct TimeRange {
+    pub start: Time,
+    pub end: Time,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -1368,6 +1384,70 @@ impl Project {
                 }
                 let tracks = self.ripple_tracks(pos.0, tracks, *all_tracks);
                 self.shift_after(pos.0, &tracks, end, Time::ZERO - duration, *all_tracks)?;
+                Ok(vec![])
+            }
+
+            Command::RemoveRanges { sequence_id, ranges } => {
+                let si = self.seq_index(*sequence_id)?;
+                let fps = self.sequences[si].settings.fps;
+                let mut spans: Vec<(Time, Time)> = Vec::new();
+                for r in ranges {
+                    if r.start < Time::ZERO || r.end <= r.start {
+                        return err(format!(
+                            "plage invalide : {:.3}s à {:.3}s (il faut 0 ≤ début < fin)",
+                            r.start.as_secs(),
+                            r.end.as_secs()
+                        ));
+                    }
+                    let (a, b) = (fps.snap(r.start), fps.snap(r.end));
+                    if a < b {
+                        spans.push((a, b));
+                    }
+                }
+                spans.sort();
+                let mut merged: Vec<(Time, Time)> = Vec::new();
+                for (a, b) in spans {
+                    match merged.last_mut() {
+                        Some(last) if a <= last.1 => last.1 = last.1.max(b),
+                        _ => merged.push((a, b)),
+                    }
+                }
+                let Some(&(first, _)) = merged.first() else {
+                    return err("aucune plage d'au moins une image à retirer");
+                };
+                let seq = &self.sequences[si];
+                if let Some(t) = seq.tracks.iter().find(|t| t.locked && t.clips.iter().any(|c| c.end() > first)) {
+                    return err(format!(
+                        "la piste {} est verrouillée et a des clips après {:.3}s : elle se désynchroniserait. \
+                         Déverrouille-la d'abord.",
+                        t.id,
+                        first.as_secs()
+                    ));
+                }
+                let tracks = self.ripple_tracks(si, Vec::new(), true);
+                // De la dernière plage à la première : les plages restantes ne bougent pas.
+                for &(a, b) in merged.iter().rev() {
+                    let mut rights = Vec::new();
+                    for at in [a, b] {
+                        let crossing: Vec<Id> = tracks
+                            .iter()
+                            .flat_map(|&p| self.track(p).clips.iter())
+                            .filter(|c| c.start < at && at < c.end())
+                            .map(|c| c.id)
+                            .collect();
+                        for id in crossing {
+                            rights.push(self.split_one(id, at)?);
+                        }
+                    }
+                    self.relink_halves(&rights);
+                    for &p in &tracks {
+                        self.track_mut(p).clips.retain(|c| !(c.start >= a && c.end() <= b));
+                    }
+                    for m in self.sequences[si].markers.iter_mut().filter(|m| m.time > a && m.time < b) {
+                        m.time = a;
+                    }
+                    self.shift_after(si, &tracks, b, a - b, true)?;
+                }
                 Ok(vec![])
             }
 

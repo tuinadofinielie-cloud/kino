@@ -1223,3 +1223,15 @@ Les plus récentes en bas.
 - **Fenêtre « Intelligence artificielle » dans le menu Affichage**, en attendant la page de réglages du jalon 9.
   Les messages renvoient à cette fenêtre (« fenêtre Intelligence artificielle, menu Affichage ») : la police de
   l'interface n'a pas la flèche « → ».
+
+## 2026-11-28 : silences (étape 7.2)
+- **Repérés sur le mixage de la séquence** (`mix_sequence`, par morceaux de 10 s) plutôt que sur chaque média :
+  c'est ce qu'on entend, volumes, pistes muettes et effets compris ; une musique de fond sous une voix empêche
+  donc de couper, ce qui est voulu (baisser le seuil sinon).
+- **`RemoveRanges` agit sur toutes les pistes non verrouillées**, jamais une seule : retirer du temps sur une piste
+  seulement désynchroniserait l'image et le son. Une piste verrouillée qui a du contenu après la première plage
+  fait refuser la commande. Les plages sont traitées de la dernière à la première (les suivantes ne bougent pas
+  pendant le calcul) ; les repères dans une plage vont à son bord.
+- **Pas de marge au tout début ni à la toute fin** de la séquence : rien à y protéger.
+- **Aperçu des plages en liste dans la fenêtre**, pas encore dessiné sur la timeline (prévu au plan) : la liste
+  suffit pour vérifier, et la timeline n'a pas de calque pour des plages temporaires. Repris en 7.9 si besoin.

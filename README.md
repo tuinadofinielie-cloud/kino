@@ -127,6 +127,11 @@ Ce que le modèle sait déjà faire :
 - **Bibliothèque des effets et transitions** (Affichage → Effets et transitions…) : effets vidéo, transitions,
   effets audio et préréglages, avec leur description et une recherche sans accents ; « Poser » met l'élément sur
   les clips choisis (une transition va vers le clip suivant).
+- **Suppression des silences** (Édition → Supprimer les silences…, `detect_silences`, `remove_silences`) : les
+  silences de ce qu'on entend sur la séquence (le mixage, volumes et effets compris) sont repérés sous un seuil en
+  dB, s'ils durent assez longtemps, avec une marge gardée de chaque côté ; on les voit, puis on les retire de toutes
+  les pistes en un seul Ctrl+Z, image et son ensemble. Hors ligne, sans modèle. `remove_ranges` retire n'importe
+  quelles plages de temps de la même façon.
 - **Intelligence artificielle** (Affichage → Intelligence artificielle…, `list_ai_providers`) : l'état de chaque
   fonction d'IA (transcription, détourage, génération), prête ou grisée avec ce qu'il faut faire (installer
   whisper.cpp, enregistrer une clé). Les chemins et les API vont dans `%APPDATA%\Kino\ai.json` ; les clés, dans

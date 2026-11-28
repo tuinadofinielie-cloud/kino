@@ -14,7 +14,7 @@ pub mod subtitles;
 mod time;
 mod value;
 
-pub use command::{Command, EditError};
+pub use command::{Command, EditError, TimeRange};
 pub use editor::{Editor, History, Step, UNDO_LIMIT, USER};
 pub use format::{LoadError, FORMAT_VERSION};
 pub use model::*;

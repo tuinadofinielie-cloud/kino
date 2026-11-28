@@ -17,6 +17,7 @@ const COMMANDS: &[&str] = &[
     "insert_clip",
     "remove_clip",
     "ripple_delete",
+    "remove_ranges",
     "duplicate_clip",
     "paste_clip",
     "move_clip",
@@ -339,6 +340,26 @@ pub fn list() -> Vec<Value> {
                 "all_tracks": { "type": "boolean", "description": "Refermer sur toutes les pistes ; false par défaut" },
             }),
             &["clip_id"],
+        ),
+        tool(
+            "remove_ranges",
+            "Retire des plages de temps de la séquence sur toutes ses pistes non verrouillées et referme les trous : \
+             ce qui suit recule, image et son ensemble (les clips à cheval sont coupés aux bords). Les plages sont \
+             alignées sur les images ; celles qui se chevauchent sont réunies ; les repères suivent. Refusé si une \
+             piste verrouillée a du contenu après la première plage (elle se désynchroniserait). Un seul Ctrl+Z.",
+            json!({
+                "sequence_id": id("Séquence (par défaut la principale)"),
+                "ranges": {
+                    "type": "array",
+                    "description": "Plages à retirer, en secondes de la séquence",
+                    "items": {
+                        "type": "object",
+                        "properties": { "start": { "type": "number" }, "end": { "type": "number" } },
+                        "required": ["start", "end"],
+                    },
+                },
+            }),
+            &["ranges"],
         ),
         tool(
             "duplicate_clip",
@@ -845,6 +866,31 @@ pub fn list() -> Vec<Value> {
              externe, souvent payante), fonctions, état. Les clés ne sont jamais montrées ni modifiables par les \
              outils : seul l'utilisateur les saisit.",
             none.clone(),
+            &[],
+        ),
+        tool(
+            "detect_silences",
+            "Repère les silences de la séquence dans ce qu'on entend (le mixage de toutes les pistes, volumes et \
+             effets compris), sans rien changer : plages en secondes (marges déjà retirées), nombre, durée totale. \
+             À montrer à l'utilisateur ou à vérifier avant remove_silences. Hors ligne, sans modèle.",
+            json!({
+                "sequence_id": id("Séquence (par défaut la principale)"),
+                "threshold_db": { "type": "number", "description": "Sous ce niveau, c'est du silence (dB, -40 par défaut ; -30 pour une pièce bruyante, -50 pour un studio)" },
+                "min_duration": secs("Durée minimale d'un silence retiré (0,5 par défaut ; une respiration plus courte est gardée)"),
+                "padding": secs("Silence gardé de chaque côté (0,1 par défaut), pour ne pas couper le souffle des mots"),
+            }),
+            &[],
+        ),
+        tool(
+            "remove_silences",
+            "Repère les silences comme detect_silences, puis les retire de toutes les pistes et referme les trous \
+             (remove_ranges), en un seul Ctrl+Z. Renvoie les plages retirées et la durée avant et après.",
+            json!({
+                "sequence_id": id("Séquence (par défaut la principale)"),
+                "threshold_db": { "type": "number", "description": "Sous ce niveau, c'est du silence (dB, -40 par défaut ; -30 pour une pièce bruyante, -50 pour un studio)" },
+                "min_duration": secs("Durée minimale d'un silence retiré (0,5 par défaut ; une respiration plus courte est gardée)"),
+                "padding": secs("Silence gardé de chaque côté (0,1 par défaut), pour ne pas couper le souffle des mots"),
+            }),
             &[],
         ),
         tool(

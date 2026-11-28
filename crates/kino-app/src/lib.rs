@@ -24,6 +24,7 @@ pub mod proxies;
 pub mod scopes_ui;
 pub mod settings;
 pub mod shortcuts_ui;
+pub mod silences_ui;
 pub mod skills_ui;
 pub mod terminal;
 pub mod terminal_ui;

@@ -21,6 +21,7 @@ pub mod effects;
 mod file;
 pub mod local;
 pub mod presets;
+pub mod silences;
 pub mod skills;
 pub mod tools;
 pub mod view;
@@ -291,6 +292,7 @@ impl<B: Backend> Server<B> {
             "track_point" => self.track_point(&args),
             "import_srt" => self.import_srt(&args),
             "list_ai_providers" => Ok(self.ai().describe()),
+            "detect_silences" | "remove_silences" => self.silences(name == "remove_silences", &args),
             "list_effect_presets" => {
                 let (list, problems) = effect_presets::load(self.effect_presets_dir.as_deref());
                 Ok(effect_presets::describe(&list, &problems))
@@ -547,6 +549,30 @@ impl<B: Backend> Server<B> {
     fn run(&mut self, commands: Vec<Command>) -> Result<Value, String> {
         let created = self.backend.apply(commands, &self.author)?;
         Ok(json!({ "ok": true, "created_ids": created }))
+    }
+
+    /// Repère les silences de la séquence ; avec `remove`, les retire (un seul Ctrl+Z).
+    fn silences(&mut self, remove: bool, args: &Value) -> Result<Value, String> {
+        let options = silences::options(args)?;
+        let project = self.backend.project();
+        let seq = pick_sequence(&project, args)?;
+        let (found, warnings) = silences::detect(&project, seq.id, options)?;
+        let total: f64 = found.iter().map(|r| (r.end - r.start).as_secs()).sum();
+        let mut reply = json!({
+            "sequence_id": seq.id,
+            "silences": found,
+            "count": found.len(),
+            "total": total,
+            "duration_before": seq.duration(),
+        });
+        if !warnings.is_empty() {
+            reply["warnings"] = json!(warnings);
+        }
+        if remove && !found.is_empty() {
+            self.backend.apply(vec![silences::removal(seq.id, &found)], &self.author)?;
+            reply["duration_after"] = json!(self.backend.project().sequence(seq.id).map(|s| s.duration()));
+        }
+        Ok(reply)
     }
 
     /// Compose la séquence à un instant et l'écrit en PNG.
