@@ -1,7 +1,7 @@
 //! Transcription (étape 7.4) : la sortie de whisper-cli, le faux transcripteur.
 
 use kino_ai::fake::Fake;
-use kino_ai::{parse_whisper_json, Ai, Capability, Transcriber};
+use kino_ai::{parse_whisper_json, Ai, Capability};
 use kino_core::{Segment, Time, Transcript};
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
@@ -96,6 +96,7 @@ fn le_faux_transcripteur_est_choisi_et_repond() {
 #[test]
 fn whisper_cli_est_lance_comme_il_faut() {
     use kino_ai::providers::WhisperCli;
+    use kino_ai::Transcriber;
     use kino_ai::WhisperConfig;
     use std::os::unix::fs::PermissionsExt;
     let dir = std::env::temp_dir().join(format!("kino-ai-whisper-{}", std::process::id()));

@@ -1,7 +1,7 @@
 //! Détourage en ligne de commande (étape 7.7) : arguments remplacés, échec expliqué, faux détoureur.
 
 use kino_ai::fake::Fake;
-use kino_ai::{Ai, Capability, Segmenter};
+use kino_ai::{Ai, Capability};
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 
@@ -30,6 +30,7 @@ fn le_faux_detoureur_rend_son_masque() {
 fn la_ligne_de_commande_recoit_ses_chemins_et_ses_echecs_sont_expliques() {
     use kino_ai::providers::CommandSegmenter;
     use kino_ai::CommandSpec;
+    use kino_ai::Segmenter;
     use std::os::unix::fs::PermissionsExt;
     let d = dir("detourage");
     let script = |name: &str, body: &str| {
