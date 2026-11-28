@@ -95,6 +95,10 @@ _Mis à jour après chaque commit._
   commande, API), clés dans le trousseau de Windows, transcription, silences, plans, recadrage, détourage,
   génération ; vérifier les crates (`ort`, `keyring`, Whisper) et les licences des modèles (`A_DECIDER.md`).
 - **Points ouverts** :
+  - **Étiquette `jalon-6` à créer par Elix** : la session cloud peut pousser des branches mais pas d'étiquette
+    (403 sur `git push origin jalon-6`, le 2026-11-28). La poser sur `ae3e7d5` depuis le PC
+    (`git tag -a jalon-6 -m "Jalon 6 : animation et VFX" ae3e7d5 && git push origin jalon-6`) ou depuis GitHub
+    (Releases → nouvelle étiquette sur ce commit). Les étiquettes des jalons suivants : pareil.
   - Session cloud : une compilation complète remplit environ 20 Go dans `target` ; après une mise à jour de Rust
     (la CI prend la dernière stable, la session aussi depuis le 2026-11-27 : 1.100), faire `cargo clean` avant de
     recompiler, sinon le disque de la session se remplit.
