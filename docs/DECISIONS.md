@@ -1235,3 +1235,15 @@ Les plus récentes en bas.
 - **Pas de marge au tout début ni à la toute fin** de la séquence : rien à y protéger.
 - **Aperçu des plages en liste dans la fenêtre**, pas encore dessiné sur la timeline (prévu au plan) : la liste
   suffit pour vérifier, et la timeline n'a pas de calque pour des plages temporaires. Repris en 7.9 si besoin.
+
+## 2026-11-28 : changements de plan (étape 7.3)
+- **Histogrammes Y, Cb, Cr (16 cases chacun) sur des images réduites à 64×36**, distance L1 moyenne (0 à 1) entre
+  deux images voisines. Coupe si la distance dépasse le seuil (0,3) **et** trois fois la moyenne des 12 dernières
+  différences (+ 0,05), et si le plan précédent dure au moins 0,5 s. Alternatives écartées : différence pixel à
+  pixel (trop sensible au mouvement) ; modèle appris (TransNet) : inutile pour les coupes franches, à revoir pour
+  les fondus si besoin.
+- **On parcourt les images de la séquence** et on lit l'image source correspondante (`Clip::source_time`) : la
+  vitesse, les rampes et le sens inverse sont pris en compte sans code de plus ; une coupe tombe ainsi sur une image
+  de la séquence, prête pour `SplitClip`.
+- **Coupes posées de la dernière à la première** : la moitié gauche garde l'identifiant du clip, donc chaque
+  `SplitClip` vise encore le bon clip, dans un seul lot.

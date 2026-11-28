@@ -7,7 +7,9 @@ _Mis à jour après chaque commit._
   outil `list_ai_providers` ; fenêtre Intelligence artificielle, capture `ia.png`). 7.2 (silences :
   `kino_analysis::silence` par fenêtres de 10 ms sur le mixage, commande `RemoveRanges`, outils `detect_silences`,
   `remove_silences`, `remove_ranges`, fenêtre Édition → Supprimer les silences…, capture `silences.png`).
-  Étape en cours : 7.3.
+  7.3 (changements de plan : `kino_analysis::scene`, histogrammes Y/Cb/Cr sur des images 64×36, seuil adaptatif,
+  plan minimal ; outils `detect_scene_cuts`, `split_at_scene_cuts` ; fenêtre Édition → Repérer les plans…).
+  Étape en cours : 7.4.
 - **Jalon 6** (animation et VFX), étiquette `jalon-6`, plan dans `docs/plans/jalon-6.md`.
   Fait : 6.1 (texte : `kino_render::text` avec `cosmic-text`, rastérisé à l'échelle du rendu et posé comme une
   image, cache ; propriétés `font`, `weight`, `style`, `align`, `line_height`, `letter_spacing`, `reveal`,
@@ -96,9 +98,10 @@ _Mis à jour après chaque commit._
   transitions, repères, montage en décalage, copier-coller, chemins relatifs) ; 2b.1 à 2b.7 (espace de couleur,
   `kino-render`, composition, registre d'effets, quatorze effets, `list_effects` et `render_frame`, relecture,
   format 2 figé). Détails et mesures dans `DECISIONS.md`.
-- **Prochaine action** : 7.3, changements de plan : différence d'histogrammes sur des images réduites (dans
-  `kino-analysis`), seuil adaptatif ; outils `detect_scene_cuts` et `split_at_scene_cuts` (ou repères avec
-  `as_markers`) ; test sur une vidéo générée par FFmpeg avec des plans connus ; action dans l'interface.
+- **Prochaine action** : 7.4, transcription : `Media.transcript` (segments, mots horodatés en ticks, langue),
+  format v4 et migration testée, commande `SetTranscript` ; trait `Transcriber` dans `kino-ai` (faux fournisseur,
+  `whisper-cli` avec sortie JSON, son extrait à 16 kHz par FFmpeg) ; outils `transcribe_media`, `get_transcript` ;
+  sous-titres automatiques depuis la transcription.
 - **Points ouverts** :
   - **Étiquette `jalon-6` à créer par Elix** : la session cloud peut pousser des branches mais pas d'étiquette
     (403 sur `git push origin jalon-6`, le 2026-11-28). La poser sur `ae3e7d5` depuis le PC

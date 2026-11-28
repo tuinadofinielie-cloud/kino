@@ -132,6 +132,10 @@ Ce que le modèle sait déjà faire :
   dB, s'ils durent assez longtemps, avec une marge gardée de chaque côté ; on les voit, puis on les retire de toutes
   les pistes en un seul Ctrl+Z, image et son ensemble. Hors ligne, sans modèle. `remove_ranges` retire n'importe
   quelles plages de temps de la même façon.
+- **Changements de plan** (Édition → Repérer les plans…, `detect_scene_cuts`, `split_at_scene_cuts`) : les coupes
+  à l'intérieur des vidéos de la séquence (les couleurs de l'image changent d'un coup, seuil adaptatif qui ignore un
+  plan qui bouge) ; on coupe les clips à chacune (le son lié avec) ou on y pose un repère, en un seul Ctrl+Z. La
+  vitesse et les rampes des clips sont prises en compte. Hors ligne, sans modèle.
 - **Intelligence artificielle** (Affichage → Intelligence artificielle…, `list_ai_providers`) : l'état de chaque
   fonction d'IA (transcription, détourage, génération), prête ou grisée avec ce qu'il faut faire (installer
   whisper.cpp, enregistrer une clé). Les chemins et les API vont dans `%APPDATA%\Kino\ai.json` ; les clés, dans

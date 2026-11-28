@@ -293,6 +293,7 @@ impl<B: Backend> Server<B> {
             "import_srt" => self.import_srt(&args),
             "list_ai_providers" => Ok(self.ai().describe()),
             "detect_silences" | "remove_silences" => self.silences(name == "remove_silences", &args),
+            "detect_scene_cuts" | "split_at_scene_cuts" => self.scene_cuts(name == "split_at_scene_cuts", &args),
             "list_effect_presets" => {
                 let (list, problems) = effect_presets::load(self.effect_presets_dir.as_deref());
                 Ok(effect_presets::describe(&list, &problems))
@@ -571,6 +572,35 @@ impl<B: Backend> Server<B> {
         if remove && !found.is_empty() {
             self.backend.apply(vec![silences::removal(seq.id, &found)], &self.author)?;
             reply["duration_after"] = json!(self.backend.project().sequence(seq.id).map(|s| s.duration()));
+        }
+        Ok(reply)
+    }
+
+    /// Repère les changements de plan des vidéos de la séquence ; avec `apply`, coupe les clips (ou pose des
+    /// repères avec `as_markers`), en un seul Ctrl+Z.
+    fn scene_cuts(&mut self, apply: bool, args: &Value) -> Result<Value, String> {
+        use kino_analysis::scene::{cut_commands, sequence_cuts, SceneOptions};
+        let mut options = SceneOptions::default();
+        if let Some(v) = args.get("threshold").filter(|v| !v.is_null()) {
+            let v = v.as_f64().filter(|v| (0.05..=1.0).contains(v)).ok_or("`threshold` : de 0.05 à 1")?;
+            options.threshold = v as f32;
+        }
+        if let Some(v) = args.get("min_shot").filter(|v| !v.is_null()) {
+            let v = v.as_f64().filter(|v| (0.04..=60.0).contains(v)).ok_or("`min_shot` : de 0.04 à 60 secondes")?;
+            options.min_shot = Time::from_secs(v);
+        }
+        let as_markers = args.get("as_markers").and_then(Value::as_bool).unwrap_or(false);
+        let project = self.backend.project();
+        let seq = pick_sequence(&project, args)?;
+        let cuts = sequence_cuts(&project, seq.id, options, &std::sync::atomic::AtomicBool::new(false), &mut |_| {})?;
+        let list: Vec<Value> = cuts
+            .iter()
+            .map(|c| json!({ "time": c.time, "clip_id": c.clip_id, "score": (c.score * 1000.0).round() / 1000.0 }))
+            .collect();
+        let mut reply = json!({ "sequence_id": seq.id, "cuts": list, "count": cuts.len() });
+        if apply && !cuts.is_empty() {
+            let created = self.backend.apply(cut_commands(seq.id, &cuts, as_markers), &self.author)?;
+            reply["created_ids"] = json!(created);
         }
         Ok(reply)
     }

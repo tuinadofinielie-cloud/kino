@@ -70,6 +70,7 @@ pub struct KinoApp {
     effects_window: crate::effects_ui::EffectsWindow,
     ai_window: crate::ai_ui::AiWindow,
     silences: crate::silences_ui::SilencesWindow,
+    scenes: crate::scenes_ui::ScenesWindow,
     skills: crate::skills_ui::SkillsWindow,
     /// Le dossier global des skills (aucun dans les tests qui n'en veulent pas).
     skills_global: Option<PathBuf>,
@@ -156,6 +157,7 @@ impl KinoApp {
             effects_window,
             ai_window: crate::ai_ui::AiWindow::new(kino_ai::Ai::default(), None, Vec::new()),
             silences: Default::default(),
+            scenes: Default::default(),
             skills: Default::default(),
             skills_global: None,
             terminal: Default::default(),
@@ -345,6 +347,14 @@ impl KinoApp {
 
     pub fn silences_window_mut(&mut self) -> &mut crate::silences_ui::SilencesWindow {
         &mut self.silences
+    }
+
+    pub fn scenes_window_mut(&mut self) -> &mut crate::scenes_ui::ScenesWindow {
+        &mut self.scenes
+    }
+
+    pub fn scenes_window(&self) -> &crate::scenes_ui::ScenesWindow {
+        &self.scenes
     }
 
     pub fn silences_window(&self) -> &crate::silences_ui::SilencesWindow {
@@ -645,6 +655,9 @@ impl KinoApp {
             Some(crate::effects_ui::Asked::Message(m)) => self.message = Some(m),
             None => {}
         }
+        if let Some(batch) = self.scenes.show(&ctx, self.lang, &self.snapshot) {
+            self.session.apply(batch);
+        }
         if let Some(batch) = self.silences.show(&ctx, self.lang, &self.snapshot) {
             self.session.apply(batch);
         }
@@ -760,6 +773,7 @@ impl KinoApp {
             Action::ConnectAgent => self.open_connect(),
             Action::Ai => self.ai_window.open = true,
             Action::RemoveSilences => self.silences.open = true,
+            Action::SceneCuts => self.scenes.open = true,
             Action::Terminal => {
                 let next = if self.bottom == Bottom::Terminal { Bottom::Timeline } else { Bottom::Terminal };
                 self.set_bottom(next, ctx);
@@ -879,6 +893,7 @@ impl KinoApp {
                     Action::Delete,
                     Action::RippleDelete,
                     Action::RemoveSilences,
+                    Action::SceneCuts,
                     Action::SelectAll,
                 ],
             ),

@@ -894,6 +894,31 @@ pub fn list() -> Vec<Value> {
             &[],
         ),
         tool(
+            "detect_scene_cuts",
+            "Repère les changements de plan dans les clips vidéo de la séquence (les couleurs de l'image changent d'un \
+             coup ; seuil adaptatif, qui ne se laisse pas tromper par un plan qui bouge), sans rien changer : instant \
+             de la séquence où commence chaque nouveau plan, clip concerné, force de la coupe (0 à 1). Les bords des \
+             clips ne sont pas des coupes. Hors ligne, sans modèle ; environ une seconde de calcul par minute de vidéo.",
+            json!({
+                "sequence_id": id("Séquence (par défaut la principale)"),
+                "threshold": { "type": "number", "description": "Différence de couleurs minimale pour une coupe, de 0.05 à 1 (0.3 par défaut ; plus bas trouve les fondus plus doux, et plus de fausses coupes)" },
+                "min_shot": secs("Plan le plus court accepté (0,5 par défaut)"),
+            }),
+            &[],
+        ),
+        tool(
+            "split_at_scene_cuts",
+            "Repère les changements de plan comme detect_scene_cuts, puis coupe les clips à chacun (split_clip : le \
+             son lié est coupé avec l'image), ou pose un repère « Plan » à chacun avec `as_markers`. Un seul Ctrl+Z.",
+            json!({
+                "sequence_id": id("Séquence (par défaut la principale)"),
+                "threshold": { "type": "number", "description": "Différence de couleurs minimale pour une coupe, de 0.05 à 1 (0.3 par défaut ; plus bas trouve les fondus plus doux, et plus de fausses coupes)" },
+                "min_shot": secs("Plan le plus court accepté (0,5 par défaut)"),
+                "as_markers": { "type": "boolean", "description": "Poser des repères au lieu de couper (défaut : non)" },
+            }),
+            &[],
+        ),
+        tool(
             "list_effect_presets",
             "Liste les préréglages d'effets enregistrés (save_effect_preset) : nom, libellé, type de piste (video ou \
              audio) et effets qu'ils posent.",
