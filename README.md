@@ -155,7 +155,7 @@ Ce que le modèle sait déjà faire :
   arguments avec `{input}` et `{output}`) ; les masques, lissés dans le temps, deviennent une vidéo de cache rangée à
   côté du média, posée au-dessus du clip, et le clip passe en cache luma : seul le sujet reste, les pistes du dessous
   apparaissent derrière. Un seul Ctrl+Z. `move_track` change la place d'une piste.
-- **Génération par API** (`generate_media`) : une image, une voix, une musique ou une vidéo demandée en texte à
+- **Génération par API** (Fichier → Générer un média…, `generate_media`) : une image, une voix, une musique ou une vidéo demandée en texte à
   une API décrite dans `ai.json` (adresse, forme de la requête avec `{prompt}`, où lire le résultat : base64, adresse
   ou fichier brut), avec sa clé lue dans le trousseau ; le fichier est rangé dans `genere` à côté du projet et
   importé comme un média ordinaire. Aucune API n'est écrite en dur ni appelée sans demande.

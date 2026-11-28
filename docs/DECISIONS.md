@@ -1316,3 +1316,12 @@ Les plus récentes en bas.
 - **Fichiers générés dans `genere/` à côté du projet** (dossier temporaire si le projet n'est pas enregistré) puis
   `ImportMedia` ordinaire, analysé par ffprobe : un média comme un autre, et le Ctrl+Z retire l'import (le fichier
   reste sur le disque).
+
+## 2026-11-28 : interface de l'IA (étape 7.9)
+- **Pas de menu « IA » dans la barre de menus** : il aurait changé la première ligne de toutes les captures de
+  l'interface (une vingtaine), sans gain pour Elix. Les fonctions sont dans Édition (silences, plans, recadrage,
+  détourage), Affichage (Transcription, Intelligence artificielle) et Fichier (Générer un média). À regrouper si Elix
+  le préfère (`A_DECIDER.md`).
+- **Chaque fenêtre explique pourquoi une fonction n'est pas disponible** (la même phrase que l'outil MCP), plutôt
+  que des entrées de menu grisées : egui n'a pas de bulle sur un élément de menu désactivé.
+- **Toutes les commandes ont un nom lisible dans l'historique** : un test le vérifie pour chaque commande des agents.

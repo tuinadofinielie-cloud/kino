@@ -12,3 +12,4 @@ Chaque question a une recommandation, suivie en attendant la réponse.
 | Modèles de détourage (jalon 7.7) | Aucun modèle distribué ; Kino lance le programme de segmentation choisi par Elix. Préférer un modèle sous licence MIT ou Apache-2.0 ; beaucoup (RMBG 2.0, par exemple) interdisent l'usage commercial. | Avant le jalon 9 (distribution). |
 | Installer `whisper-cli` pour Elix (jalon 7.4) | Non : chemin à indiquer dans Réglages → IA ; modèles Whisper (MIT) téléchargés par Elix. | Jalon 9. |
 | Licences ISC et CDLA-Permissive-2.0 (`ring`, `webpki-roots`, tirés par le client HTTP de 7.8) | Acceptées : aussi permissives que MIT. | Avant toute publication. |
+| Un menu « IA » dans la barre de menus | Non : les fonctions d'IA restent dans Édition, Affichage et Fichier. | Quand Elix le voudra (toutes les captures seront refaites). |

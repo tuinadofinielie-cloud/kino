@@ -80,3 +80,17 @@ fn step_labels_are_translated() {
     assert_eq!(author_label(Lang::Fr, USER), "Vous");
     assert_eq!(author_label(Lang::En, "codex"), "codex");
 }
+
+/// Chaque commande que connaissent les agents a un nom lisible dans l'historique.
+#[test]
+fn every_command_has_a_readable_name() {
+    for tool in kino_agent::tools::list() {
+        let name = tool["name"].as_str().unwrap();
+        if kino_agent::tools::is_command(name) {
+            for lang in [kino_app::i18n::Lang::Fr, kino_app::i18n::Lang::En] {
+                let label = kino_app::history_ui::command_label(lang, name);
+                assert_ne!(label, name, "pas de nom pour la commande {name}");
+            }
+        }
+    }
+}

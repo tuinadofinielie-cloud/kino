@@ -74,6 +74,7 @@ pub struct KinoApp {
     transcript: crate::transcript_ui::TranscriptWindow,
     reframe: crate::reframe_ui::ReframeWindow,
     background: crate::background_ui::BackgroundWindow,
+    generate: crate::generate_ui::GenerateWindow,
     skills: crate::skills_ui::SkillsWindow,
     /// Le dossier global des skills (aucun dans les tests qui n'en veulent pas).
     skills_global: Option<PathBuf>,
@@ -164,6 +165,7 @@ impl KinoApp {
             transcript: Default::default(),
             reframe: Default::default(),
             background: Default::default(),
+            generate: Default::default(),
             skills: Default::default(),
             skills_global: None,
             terminal: Default::default(),
@@ -353,6 +355,14 @@ impl KinoApp {
 
     pub fn silences_window_mut(&mut self) -> &mut crate::silences_ui::SilencesWindow {
         &mut self.silences
+    }
+
+    pub fn generate_window_mut(&mut self) -> &mut crate::generate_ui::GenerateWindow {
+        &mut self.generate
+    }
+
+    pub fn generate_window(&self) -> &crate::generate_ui::GenerateWindow {
+        &self.generate
     }
 
     pub fn background_window_mut(&mut self) -> &mut crate::background_ui::BackgroundWindow {
@@ -692,6 +702,9 @@ impl KinoApp {
             Some(crate::transcript_ui::Asked::Seek(at)) => self.viewer.playhead = at,
             None => {}
         }
+        if let Some(path) = self.generate.show(&ctx, self.lang, &self.snapshot, self.ai_window.ai()) {
+            self.library.import(vec![path], &self.snapshot);
+        }
         if let Some(batch) = self.background.show(&ctx, self.lang, &self.snapshot, &selection, self.ai_window.ai()) {
             self.session.apply(batch);
         }
@@ -857,6 +870,7 @@ impl KinoApp {
                 }
             },
             Action::ImportFolder => self.library.open_import_folder(&self.snapshot, self.lang),
+            Action::Generate => self.generate.open = true,
             Action::Split => batch = self.timeline.split_commands(sequence, playhead),
             Action::FreezeFrame => batch = self.timeline.freeze_command(sequence, playhead).into_iter().collect(),
             Action::Delete => batch = self.timeline.delete_commands(sequence, false),
@@ -983,7 +997,7 @@ impl KinoApp {
                     }
                 }
                 ui.separator();
-                for action in [Action::Import, Action::ImportFolder, Action::ImportSubtitles] {
+                for action in [Action::Import, Action::ImportFolder, Action::ImportSubtitles, Action::Generate] {
                     if self.menu_item(ui, action) {
                         chosen = Some(action);
                     }

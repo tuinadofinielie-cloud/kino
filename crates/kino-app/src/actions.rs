@@ -62,6 +62,7 @@ actions! {
     Import = "import", ["Ctrl+I"], false;
     ImportFolder = "import_folder", [], false;
     ImportSubtitles = "import_subtitles", [], false;
+    Generate = "generate", [], false;
     ExportSubtitles = "export_subtitles", [], false;
     Export = "export", ["Ctrl+M"], true;
     Split = "split", ["Ctrl+B"], false;
@@ -108,6 +109,7 @@ impl Action {
             Action::History => "action.history",
             Action::Curves => "action.curves",
             Action::ImportSubtitles => "action.import_subtitles",
+            Action::Generate => "action.generate",
             Action::ExportSubtitles => "action.export_subtitles",
             Action::Scopes => "action.scopes",
             Action::TrackPoint => "action.track_point",
