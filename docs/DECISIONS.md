@@ -1335,3 +1335,13 @@ Les plus récentes en bas.
   liste plutôt que sur la timeline ; pas de menu « IA ». Ces trois points sont notés plus haut avec leur raison.
 - **Corrigé à la relecture** : un en-tête `X-Api-Key` ou `Authorization` écrit dans `ai.json` n'était pas reconnu
   comme une clé ; il l'est maintenant, et il est retiré au prochain enregistrement.
+
+## 2026-11-28 : plan du jalon 8 (mode photo)
+- **Un document photo est une séquence `still`** : les calques sont des pistes, et tout ce qui existe (effets,
+  masques, texte, fusion, réglages, précompositions, détourage, outils MCP) sert sans être refait. Alternative
+  écartée : un modèle à part pour la photo (deux moteurs à tenir).
+- **La peinture est une liste de traits**, rendue par un shader, et non des pixels modifiés : un Ctrl+Z par trait,
+  un projet léger, et un agent peut peindre avec une commande.
+- **Masques bitmap** (baguette, sujet) : un média image en gris pointé par une forme de masque, comme le cache vidéo
+  du détourage (7.7).
+- **`image` 0.25 sans ses fonctions par défaut** (PNG, JPEG, WebP, TIFF seulement) et **`psd` 0.3** en lecture.

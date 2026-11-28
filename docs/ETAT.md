@@ -2,7 +2,7 @@
 
 _Mis à jour après chaque commit._
 
-- **Jalon en cours** : 8 (mode photo), plan à écrire dans `docs/plans/jalon-8.md`.
+- **Jalon en cours** : 8 (mode photo), plan dans `docs/plans/jalon-8.md` (10 étapes). Étape en cours : 8.1.
 - **Jalon 7** (IA intégrée), fait, étiquette `jalon-7` à poser par Elix, plan dans `docs/plans/jalon-7.md`. Fait : 7.1 (crate `kino-ai` : fournisseurs local, ligne de commande et HTTP avec leur état expliqué, faux
   fournisseurs, `ai.json` sans clé (clé écrite à la main signalée et retirée), clés dans le trousseau de Windows ;
   outil `list_ai_providers` ; fenêtre Intelligence artificielle, capture `ia.png`). 7.2 (silences :
@@ -117,11 +117,10 @@ _Mis à jour après chaque commit._
   transitions, repères, montage en décalage, copier-coller, chemins relatifs) ; 2b.1 à 2b.7 (espace de couleur,
   `kino-render`, composition, registre d'effets, quatorze effets, `list_effects` et `render_frame`, relecture,
   format 2 figé). Détails et mesures dans `DECISIONS.md`.
-- **Prochaine action** : écrire le plan du jalon 8 (`docs/plans/jalon-8.md`) : document à calques sur le moteur de
-  rendu, sélections (rectangle, lasso, baguette, sujet par IA avec le détoureur de 7.7), pinceau, gomme, tampon,
-  calques de réglage, modes de fusion, import et export PNG/JPEG/WebP/TIFF ; vérifier les crates (`image`, PSD).
+- **Prochaine action** : 8.1, document photo : `Sequence.still` (format v5, migration testée), commande
+  `AddPhotoDocument`, outil `new_photo`, Fichier → Nouvelle image… ; la visionneuse montre l'image entière.
 - **Points ouverts** :
-  - **Étiquettes `jalon-6` et `jalon-7` à créer par Elix** (`jalon-7` sur le commit « Fin du jalon 7 ») : la session cloud peut pousser des branches mais pas d'étiquette
+  - **Étiquettes `jalon-6` et `jalon-7` à créer par Elix** (`jalon-7` sur `1f4b11f`, « Fin du jalon 7 ») : la session cloud peut pousser des branches mais pas d'étiquette
     (403 sur `git push origin jalon-6`, le 2026-11-28). La poser sur `ae3e7d5` depuis le PC
     (`git tag -a jalon-6 -m "Jalon 6 : animation et VFX" ae3e7d5 && git push origin jalon-6`) ou depuis GitHub
     (Releases → nouvelle étiquette sur ce commit). Les étiquettes des jalons suivants : pareil.
