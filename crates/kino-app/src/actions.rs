@@ -71,6 +71,7 @@ actions! {
     RemoveSilences = "remove_silences", [], false;
     SceneCuts = "scene_cuts", [], false;
     Reframe = "reframe", [], false;
+    RemoveBackground = "remove_background", [], false;
     SelectAll = "select_all", ["Ctrl+A"], false;
     Deselect = "deselect", ["Escape"], false;
     ToggleMagnet = "magnet", ["S"], false;
@@ -133,6 +134,7 @@ impl Action {
             Action::RemoveSilences => "action.remove_silences",
             Action::SceneCuts => "action.scene_cuts",
             Action::Reframe => "action.reframe",
+            Action::RemoveBackground => "action.remove_background",
             Action::SelectAll => "action.select_all",
             Action::Deselect => "action.deselect",
             Action::ToggleMagnet => "action.magnet",

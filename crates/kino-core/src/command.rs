@@ -81,6 +81,12 @@ pub enum Command {
         #[serde(default)]
         name: Option<String>,
     },
+    /// Change la place d'une piste dans sa séquence : `index` 0 = tout en bas (les pistes vidéo du dessus
+    /// recouvrent celles du dessous). Le contenu ne change pas.
+    MoveTrack {
+        track_id: Id,
+        index: usize,
+    },
     RemoveTrack {
         track_id: Id,
     },
@@ -399,6 +405,7 @@ impl Command {
             Command::RemoveClip { .. } => "remove_clip",
             Command::RippleDelete { .. } => "ripple_delete",
             Command::RemoveRanges { .. } => "remove_ranges",
+            Command::MoveTrack { .. } => "move_track",
             Command::SetTranscript { .. } => "set_transcript",
             Command::MoveClip { .. } => "move_clip",
             Command::TrimClip { .. } => "trim_clip",
@@ -1240,6 +1247,17 @@ impl Project {
                     transitions: Vec::new(),
                 });
                 Ok(vec![id])
+            }
+
+            Command::MoveTrack { track_id, index } => {
+                let (si, ti) = self.unlocked_track(*track_id)?;
+                let n = self.sequences[si].tracks.len();
+                if *index >= n {
+                    return err(format!("place {index} impossible : la séquence a {n} pistes (de 0 à {})", n - 1));
+                }
+                let track = self.sequences[si].tracks.remove(ti);
+                self.sequences[si].tracks.insert(*index, track);
+                Ok(vec![])
             }
 
             Command::RemoveTrack { track_id } => {

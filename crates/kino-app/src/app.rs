@@ -73,6 +73,7 @@ pub struct KinoApp {
     scenes: crate::scenes_ui::ScenesWindow,
     transcript: crate::transcript_ui::TranscriptWindow,
     reframe: crate::reframe_ui::ReframeWindow,
+    background: crate::background_ui::BackgroundWindow,
     skills: crate::skills_ui::SkillsWindow,
     /// Le dossier global des skills (aucun dans les tests qui n'en veulent pas).
     skills_global: Option<PathBuf>,
@@ -162,6 +163,7 @@ impl KinoApp {
             scenes: Default::default(),
             transcript: Default::default(),
             reframe: Default::default(),
+            background: Default::default(),
             skills: Default::default(),
             skills_global: None,
             terminal: Default::default(),
@@ -351,6 +353,14 @@ impl KinoApp {
 
     pub fn silences_window_mut(&mut self) -> &mut crate::silences_ui::SilencesWindow {
         &mut self.silences
+    }
+
+    pub fn background_window_mut(&mut self) -> &mut crate::background_ui::BackgroundWindow {
+        &mut self.background
+    }
+
+    pub fn background_window(&self) -> &crate::background_ui::BackgroundWindow {
+        &self.background
     }
 
     pub fn reframe_window_mut(&mut self) -> &mut crate::reframe_ui::ReframeWindow {
@@ -682,6 +692,9 @@ impl KinoApp {
             Some(crate::transcript_ui::Asked::Seek(at)) => self.viewer.playhead = at,
             None => {}
         }
+        if let Some(batch) = self.background.show(&ctx, self.lang, &self.snapshot, &selection, self.ai_window.ai()) {
+            self.session.apply(batch);
+        }
         if let Some(batch) = self.reframe.show(&ctx, self.lang, &self.snapshot) {
             self.session.apply(batch);
         }
@@ -806,6 +819,7 @@ impl KinoApp {
             Action::RemoveSilences => self.silences.open = true,
             Action::SceneCuts => self.scenes.open = true,
             Action::Reframe => self.reframe.open = true,
+            Action::RemoveBackground => self.background.open = true,
             Action::Terminal => {
                 let next = if self.bottom == Bottom::Terminal { Bottom::Timeline } else { Bottom::Terminal };
                 self.set_bottom(next, ctx);
@@ -927,6 +941,7 @@ impl KinoApp {
                     Action::RemoveSilences,
                     Action::SceneCuts,
                     Action::Reframe,
+                    Action::RemoveBackground,
                     Action::SelectAll,
                 ],
             ),

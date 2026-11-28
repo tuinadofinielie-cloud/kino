@@ -6,6 +6,7 @@ pub mod agent_server;
 pub mod ai_ui;
 pub mod app;
 pub mod audio;
+pub mod background_ui;
 pub mod connect;
 pub mod connect_ui;
 pub mod curves;

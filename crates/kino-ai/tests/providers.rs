@@ -179,13 +179,22 @@ fn programme_de_detourage() {
     let program = d.join("rembg");
     std::fs::write(&program, "").unwrap();
     let mut config = AiConfig {
-        segmenter: Some(CommandSpec { program: program.clone(), args: vec!["{input}".into()], label: None }),
+        segmenter: Some(CommandSpec {
+            program: program.clone(),
+            args: vec!["{input}".into()],
+            label: None,
+            mask_from_alpha: false,
+        }),
         ..AiConfig::default()
     };
     let ai = Ai::new(config.clone(), Arc::new(MemoryStore::default()));
     assert!(ai.pick(Capability::Segment).err().unwrap().contains("{output}"));
-    config.segmenter =
-        Some(CommandSpec { program, args: vec!["i".into(), "{input}".into(), "{output}".into()], label: None });
+    config.segmenter = Some(CommandSpec {
+        program,
+        args: vec!["i".into(), "{input}".into(), "{output}".into()],
+        label: None,
+        mask_from_alpha: false,
+    });
     let ai = Ai::new(config, Arc::new(MemoryStore::default()));
     let p = ai.pick(Capability::Segment).unwrap();
     assert_eq!((p.name(), p.label()), ("segmenter", "rembg (ligne de commande)"));

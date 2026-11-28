@@ -12,6 +12,7 @@ const COMMANDS: &[&str] = &[
     "set_sequence",
     "add_track",
     "remove_track",
+    "move_track",
     "set_track_flags",
     "add_clip",
     "insert_clip",
@@ -730,6 +731,17 @@ pub fn list() -> Vec<Value> {
             &["time"],
         ),
         tool(
+            "move_track",
+            "Change la place d'une piste dans sa séquence : `index` 0 = tout en bas ; une piste vidéo recouvre celles \
+             d'en dessous, et un clip réglé en cache (`matte`) prend son cache sur la piste juste au-dessus. Le \
+             contenu ne bouge pas dans le temps. Refusé pour une piste verrouillée.",
+            json!({
+                "track_id": id("Piste à déplacer"),
+                "index": { "type": "integer", "minimum": 0, "description": "Nouvelle place, 0 = tout en bas" },
+            }),
+            &["track_id", "index"],
+        ),
+        tool(
             "remove_marker",
             "Retire un repère de séquence ou de clip.",
             json!({ "marker_id": id("Repère") }),
@@ -984,6 +996,16 @@ pub fn list() -> Vec<Value> {
                 "smoothing": secs("Lissage du mouvement du cadre (1 par défaut ; plus grand = plus calme)"),
             }),
             &[],
+        ),
+        tool(
+            "remove_background",
+            "Supprime l'arrière-plan d'un clip vidéo : chaque image qu'il montre passe par le détoureur des réglages \
+             (programme local, voir list_ai_providers), les masques lissés dans le temps deviennent une vidéo de \
+             cache (FFV1, à côté du média) posée sur une piste « Détourage » juste au-dessus du clip, et le clip \
+             passe en cache luma (`matte`) : seul le sujet reste visible, les pistes du dessous apparaissent \
+             derrière. Long : une exécution du programme par image. Un seul Ctrl+Z.",
+            json!({ "clip_id": id("Clip vidéo à détourer") }),
+            &["clip_id"],
         ),
         tool(
             "detect_scene_cuts",

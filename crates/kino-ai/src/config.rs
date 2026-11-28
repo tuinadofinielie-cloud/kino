@@ -59,6 +59,9 @@ pub struct CommandSpec {
     /// Nom affiché (par défaut : celui du programme).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub label: Option<String>,
+    /// Le programme écrit l'image détourée (le masque est sa transparence) plutôt qu'un masque en gris.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub mask_from_alpha: bool,
 }
 
 /// Une API HTTP externe. La clé va dans l'en-tête `key_header`, précédée de `key_prefix` ; elle est lue dans le

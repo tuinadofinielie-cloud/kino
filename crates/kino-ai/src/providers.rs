@@ -49,6 +49,10 @@ pub trait Provider: Send + Sync {
     fn transcriber(&self) -> Option<&dyn crate::Transcriber> {
         None
     }
+    /// Ce fournisseur sait détourer.
+    fn segmenter(&self) -> Option<&dyn crate::Segmenter> {
+        None
+    }
 }
 
 /// Cherche un programme : un chemin (doit exister), ou un nom cherché dans le PATH (avec `.exe` sous Windows).
@@ -165,6 +169,10 @@ impl Provider for CommandSegmenter {
 
     fn capabilities(&self) -> &[Capability] {
         &[Capability::Segment]
+    }
+
+    fn segmenter(&self) -> Option<&dyn crate::Segmenter> {
+        Some(self)
     }
 
     fn availability(&self) -> Availability {

@@ -16,6 +16,7 @@ use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+pub mod background;
 pub mod effect_presets;
 pub mod effects;
 mod file;
@@ -299,6 +300,16 @@ impl<B: Backend> Server<B> {
             "subtitles_from_transcript" => self.subtitles_from_transcript(&args),
             "delete_transcript_words" => self.delete_transcript_words(&args),
             "reframe_sequence" => self.reframe_sequence(&args),
+            "remove_background" => {
+                let clip_id = args.get("clip_id").and_then(Value::as_u64).ok_or("`clip_id` requis")?;
+                let project = self.backend.project();
+                let ai = self.ai();
+                let cancel = std::sync::atomic::AtomicBool::new(false);
+                let commands = background::remove_background(&ai, &project, clip_id, &cancel, &mut |_| {})?;
+                let n = commands.len();
+                let created = self.backend.apply(commands, &self.author)?;
+                Ok(json!({ "commands": n, "created_ids": created }))
+            }
             "detect_scene_cuts" | "split_at_scene_cuts" => self.scene_cuts(name == "split_at_scene_cuts", &args),
             "list_effect_presets" => {
                 let (list, problems) = effect_presets::load(self.effect_presets_dir.as_deref());

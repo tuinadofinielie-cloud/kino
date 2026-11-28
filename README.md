@@ -150,6 +150,11 @@ Ce que le modèle sait déjà faire :
   ou 1:1 de même hauteur montre la séquence principale (image et son) et suit son sujet de gauche à droite (là où
   l'image bouge et contraste), lissé dans chaque plan et qui saute aux coupes. Le résultat est une animation de
   position ordinaire, à retoucher à la main si besoin. Hors ligne, sans modèle.
+- **Suppression de l'arrière-plan** (Édition → Supprimer l'arrière-plan…, `remove_background`) : chaque image du
+  clip vidéo choisi passe par le programme de détourage indiqué dans `ai.json` (section `segmenter` : programme et
+  arguments avec `{input}` et `{output}`) ; les masques, lissés dans le temps, deviennent une vidéo de cache rangée à
+  côté du média, posée au-dessus du clip, et le clip passe en cache luma : seul le sujet reste, les pistes du dessous
+  apparaissent derrière. Un seul Ctrl+Z. `move_track` change la place d'une piste.
 - **Intelligence artificielle** (Affichage → Intelligence artificielle…, `list_ai_providers`) : l'état de chaque
   fonction d'IA (transcription, détourage, génération), prête ou grisée avec ce qu'il faut faire (installer
   whisper.cpp, enregistrer une clé). Les chemins et les API vont dans `%APPDATA%\Kino\ai.json` ; les clés, dans

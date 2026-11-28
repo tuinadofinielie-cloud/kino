@@ -1288,3 +1288,17 @@ Les plus récentes en bas.
   tombe sur la mesure qui suit la coupe (au plus 0,2 s de retard) : à revoir si Elix le remarque.
 - **Fichier temporaire de la transcription numéroté** (correction trouvée par la barrière) : deux transcriptions
   du même média en même temps ne partagent plus leur WAV.
+
+## 2026-11-28 : détourage (étape 7.7)
+- **Le résultat est un cache luma ordinaire** (jalon 6.4) : une vidéo de masques en gris sur la piste juste au-dessus
+  du clip, et `matte = luma` sur le clip. Tout reste retouchable (rogner le cache, l'inverser, le retirer), et le
+  rendu n'a pas changé. Alternative écartée : un nouvel effet « masque vidéo » (plus de code de rendu).
+- **Nouvelle commande `MoveTrack`** plutôt qu'un champ `index` dans `AddTrack` : `AddTrack` est écrit en 109 endroits,
+  et réordonner une piste sert aussi ailleurs (l'interface pourra s'en servir).
+- **FFmpeg assemble les masques** (`format=gray`, `alphaextract` si le programme rend l'image détourée, puis
+  `tmix=frames=3` contre le scintillement) : Kino ne décode aucun PNG de format inconnu (gris, RGB, 16 bits…).
+- **Une image par image de la séquence**, lue avec `Clip::source_time` : vitesse et rampes comprises, et le cache a
+  exactement la durée du clip. Le cache est rangé à côté du média (`<nom>.detourage-<clip>.mkv`), comme un proxy :
+  le projet reste portable avec ses médias.
+- **Une exécution du programme par image** : simple et universel (rembg, BiRefNet en script…), mais lent ; un mode
+  « dossier entier » (une seule exécution) pourra s'ajouter au fournisseur si un programme le permet.

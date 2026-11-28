@@ -287,3 +287,13 @@ La session cloud n'a pas pu télécharger de modèle (huggingface.co bloqué) : 
    ou trop nerveux ? Saute-t-il bien aux coupes ?
 3. Sur une vidéo où le décor est plus contrasté que le sujet, le cadre se trompe-t-il ? (Ce serait le signe qu'il
    faut un modèle de détection de personnes.)
+
+## La suppression de l'arrière-plan (jalon 7, étape 7.7)
+1. Installer un programme de détourage, par exemple rembg (`pip install "rembg[cli]"`, licence MIT ; son modèle
+   par défaut, u2net, est sous Apache-2.0).
+2. Dans `%APPDATA%\Kino\ai.json`, ajouter :
+   `"segmenter": { "program": "rembg", "args": ["i", "-om", "{input}", "{output}"] }` (`-om` : masque seul).
+   Affichage → Intelligence artificielle… : « Détourage » doit être prêt.
+3. Une courte vidéo d'une personne (5 s), une image ou une couleur sur la piste du dessous. Choisir le clip,
+   Édition → Supprimer l'arrière-plan…, « Détourer ». Combien de temps pour 5 s ? Le contour scintille-t-il ?
+4. Le dire si le détourage est trop lent : un programme qui traite un dossier entier en une fois serait la suite.

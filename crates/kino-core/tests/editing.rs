@@ -498,3 +498,23 @@ fn undo_history_is_capped() {
     }
     assert_eq!(redone, UNDO_LIMIT);
 }
+
+#[test]
+fn move_track_changes_the_stacking_order() {
+    let mut ed = Editor::new(Project::new("pistes"));
+    let ids: Vec<Id> = (0..3)
+        .map(|_| ed.apply(Command::AddTrack { sequence_id: None, kind: TrackKind::Video, name: None }).unwrap()[0])
+        .collect();
+    let order = |ed: &Editor| ed.project().main().tracks.iter().map(|t| t.id).collect::<Vec<_>>();
+    ed.apply(Command::MoveTrack { track_id: ids[2], index: 1 }).unwrap();
+    assert_eq!(order(&ed), [ids[0], ids[2], ids[1]]);
+    ed.apply(Command::MoveTrack { track_id: ids[0], index: 2 }).unwrap();
+    assert_eq!(order(&ed), [ids[2], ids[1], ids[0]]);
+    let e = ed.apply(Command::MoveTrack { track_id: ids[0], index: 3 }).unwrap_err().0;
+    assert!(e.contains("place 3 impossible"), "{e}");
+    ed.apply(Command::SetTrackFlags { track_id: ids[1], muted: None, locked: Some(true) }).unwrap();
+    assert!(ed.apply(Command::MoveTrack { track_id: ids[1], index: 0 }).is_err(), "piste verrouillée");
+    assert!(ed.undo());
+    assert!(ed.undo());
+    assert_eq!(order(&ed), [ids[0], ids[2], ids[1]]);
+}
