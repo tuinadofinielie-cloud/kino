@@ -1194,3 +1194,18 @@ Les plus récentes en bas.
   le flou de mouvement, l'étalonnage, les oscilloscopes, le son, le suivi et les sous-titres sont vérifiés par
   mesure (valeurs de pixels, niveaux, positions), plus précis qu'une image. « Un titre animé complet par outils MCP
   seuls » : `kino-agent/tests/title.rs`.
+
+## 2026-11-28 : plan du jalon 7 (IA intégrée)
+- **Modèles locaux dans des programmes séparés** (`whisper-cli` de whisper.cpp pour la transcription, un programme
+  de segmentation pour le détourage), lancés comme FFmpeg et lus par leur sortie (JSON, PNG). Raisons : aucun code
+  natif de plus à compiler chez Elix ni sur la CI, pas de téléchargement pendant la compilation, un programme qui
+  plante ne fait pas tomber Kino. Alternatives écartées pour l'instant : `ort` 2.0.0-rc.15 (version « rc »,
+  bibliothèque native téléchargée à la compilation) et `whisper-rs` 0.16 (CMake et libclang). Retour arrière : un
+  fournisseur ONNX intégré derrière une option de compilation, sans toucher aux fonctions (le trait est le même).
+- **Fonctions sans modèle en Rust** dans `kino-analysis` (silences, changements de plan, saillance pour le
+  recadrage) : hors ligne, partout, testables sans faux fournisseur.
+- **Clés** : `keyring` 4.2 (trousseau du système) derrière un trait `SecretStore` ; jamais dans `ai.json` ni dans un
+  projet, vérifié par un test.
+- **HTTP** : `ureq` 3.5 avec `rustls` (bloquant, dans un fil), plutôt que `reqwest` (tokio, beaucoup plus lourd).
+- **Transcription enregistrée dans le projet** (`Media.transcript`, commande `SetTranscript`, format v4) plutôt
+  qu'à côté : annulable, emportée avec le projet, lisible par les agents.
