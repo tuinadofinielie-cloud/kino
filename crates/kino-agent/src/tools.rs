@@ -972,6 +972,20 @@ pub fn list() -> Vec<Value> {
             &["clip_id"],
         ),
         tool(
+            "reframe_sequence",
+            "Recadre une séquence (16:9) vers un format plus étroit pour les réseaux : crée une nouvelle séquence \
+             « <nom> 9:16 » de même hauteur, qui montre la séquence d'origine (précomposition, son compris) et dont \
+             la position suit le sujet de gauche à droite : là où l'image bouge et contraste, sur la vidéo du dessus, \
+             lissé dans chaque plan et qui saute aux coupes. Le résultat est une animation de `position` ordinaire, \
+             retouchable (set_clip_animation). Hors ligne, sans modèle. Un seul Ctrl+Z. Renvoie la nouvelle séquence.",
+            json!({
+                "sequence_id": id("Séquence à recadrer (par défaut la principale)"),
+                "aspect": { "type": "string", "description": "Format voulu, « largeur:hauteur » : 9:16 (défaut), 4:5, 1:1" },
+                "smoothing": secs("Lissage du mouvement du cadre (1 par défaut ; plus grand = plus calme)"),
+            }),
+            &[],
+        ),
+        tool(
             "detect_scene_cuts",
             "Repère les changements de plan dans les clips vidéo de la séquence (les couleurs de l'image changent d'un \
              coup ; seuil adaptatif, qui ne se laisse pas tromper par un plan qui bouge), sans rien changer : instant \

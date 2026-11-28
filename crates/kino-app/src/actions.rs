@@ -70,6 +70,7 @@ actions! {
     RippleDelete = "ripple_delete", ["Shift+Delete", "Shift+Backspace"], false;
     RemoveSilences = "remove_silences", [], false;
     SceneCuts = "scene_cuts", [], false;
+    Reframe = "reframe", [], false;
     SelectAll = "select_all", ["Ctrl+A"], false;
     Deselect = "deselect", ["Escape"], false;
     ToggleMagnet = "magnet", ["S"], false;
@@ -131,6 +132,7 @@ impl Action {
             Action::RippleDelete => "action.ripple_delete",
             Action::RemoveSilences => "action.remove_silences",
             Action::SceneCuts => "action.scene_cuts",
+            Action::Reframe => "action.reframe",
             Action::SelectAll => "action.select_all",
             Action::Deselect => "action.deselect",
             Action::ToggleMagnet => "action.magnet",

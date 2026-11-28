@@ -9,6 +9,7 @@
 
 pub mod follow;
 pub mod geometry;
+pub mod reframe;
 pub mod scene;
 pub mod silence;
 pub mod track;

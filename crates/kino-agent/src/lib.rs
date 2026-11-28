@@ -298,6 +298,7 @@ impl<B: Backend> Server<B> {
             "get_transcript" => self.get_transcript(&args),
             "subtitles_from_transcript" => self.subtitles_from_transcript(&args),
             "delete_transcript_words" => self.delete_transcript_words(&args),
+            "reframe_sequence" => self.reframe_sequence(&args),
             "detect_scene_cuts" | "split_at_scene_cuts" => self.scene_cuts(name == "split_at_scene_cuts", &args),
             "list_effect_presets" => {
                 let (list, problems) = effect_presets::load(self.effect_presets_dir.as_deref());
@@ -740,6 +741,34 @@ impl<B: Backend> Server<B> {
         Ok(json!({ "removed": removed.join(" "), "ranges": ranges }))
     }
 
+    /// Une séquence au format vertical (ou carré) qui suit le sujet de la séquence d'origine.
+    fn reframe_sequence(&mut self, args: &Value) -> Result<Value, String> {
+        use kino_analysis::reframe::{reframe_commands, subject_track, ReframeOptions};
+        let mut options = ReframeOptions::default();
+        if let Some(a) = args.get("aspect").and_then(Value::as_str) {
+            options.aspect = parse_aspect(a)?;
+        }
+        if let Some(v) = args.get("smoothing").filter(|v| !v.is_null()) {
+            let v = v.as_f64().filter(|v| (0.2..=10.0).contains(v)).ok_or("`smoothing` : de 0,2 à 10 secondes")?;
+            options.smoothing = Time::from_secs(v);
+        }
+        let project = self.backend.project();
+        let seq = pick_sequence(&project, args)?;
+        let samples =
+            subject_track(&project, seq.id, options, &std::sync::atomic::AtomicBool::new(false), &mut |_| {})?;
+        let (commands, new_seq) = reframe_commands(&project, seq.id, &samples, options)?;
+        self.backend.apply(commands, &self.author)?;
+        let project = self.backend.project();
+        let made = project.sequence(new_seq).ok_or("séquence recadrée introuvable")?;
+        Ok(json!({
+            "sequence_id": new_seq,
+            "name": made.name,
+            "width": made.settings.width,
+            "height": made.settings.height,
+            "shots": samples.last().map_or(0, |s| s.shot + 1),
+        }))
+    }
+
     /// Repère les changements de plan des vidéos de la séquence ; avec `apply`, coupe les clips (ou pose des
     /// repères avec `as_markers`), en un seul Ctrl+Z.
     fn scene_cuts(&mut self, apply: bool, args: &Value) -> Result<Value, String> {
@@ -962,6 +991,17 @@ fn pick_sequence<'a>(project: &'a Project, args: &Value) -> Result<&'a kino_core
             project.sequence(id).ok_or(format!("séquence {id} introuvable"))
         }
     }
+}
+
+/// « 9:16 » → (9, 16).
+fn parse_aspect(text: &str) -> Result<(u32, u32), String> {
+    let bad = || format!("`aspect` : « largeur:hauteur », par exemple 9:16, 4:5 ou 1:1 (reçu « {text} »)");
+    let (w, h) = text.split_once(':').ok_or_else(bad)?;
+    let (w, h): (u32, u32) = (w.trim().parse().map_err(|_| bad())?, h.trim().parse().map_err(|_| bad())?);
+    if w == 0 || h == 0 || w > 100 || h > 100 {
+        return Err(bad());
+    }
+    Ok((w, h))
 }
 
 /// Durée de chaque séquence : l'agent n'a pas à la recalculer depuis les clips.

@@ -15,7 +15,10 @@ _Mis à jour après chaque commit._
   vient avec le panneau de 7.5 ; vrai whisper non essayé ici, voir `A_VERIFIER.md`). 7.5 (montage par le texte : `find_words`, `word_ranges`
   (marge bornée par les mots gardés, suites de mots d'un bloc), outil `delete_transcript_words`, fenêtre Affichage →
   Transcription… (transcrire dans un fil, mots cliquables, Maj+clic, supprimer, sous-titres automatiques ; capture
-  `transcription.png`, capture des raccourcis refaite). Étape en cours : 7.6.
+  `transcription.png`, capture des raccourcis refaite). 7.6 (recadrage vertical :
+  `kino_analysis::reframe`, saillance mouvement + contraste toutes les 0,2 s sur la vidéo du dessus, lissage d'une
+  seconde par plan, précomposition de la séquence et animation de `position` ; outil `reframe_sequence` ; fenêtre
+  Édition → Recadrer en vertical…). Étape en cours : 7.7.
 - **Jalon 6** (animation et VFX), étiquette `jalon-6`, plan dans `docs/plans/jalon-6.md`.
   Fait : 6.1 (texte : `kino_render::text` avec `cosmic-text`, rastérisé à l'échelle du rendu et posé comme une
   image, cache ; propriétés `font`, `weight`, `style`, `align`, `line_height`, `letter_spacing`, `reveal`,
@@ -104,9 +107,10 @@ _Mis à jour après chaque commit._
   transitions, repères, montage en décalage, copier-coller, chemins relatifs) ; 2b.1 à 2b.7 (espace de couleur,
   `kino-render`, composition, registre d'effets, quatorze effets, `list_effects` et `render_frame`, relecture,
   format 2 figé). Détails et mesures dans `DECISIONS.md`.
-- **Prochaine action** : 7.6, recadrage vertical : `reframe_sequence` (nouvelle séquence 9:16, 1:1 ou 4:5 qui
-  reprend la principale en précomposition, ou copie des clips) ; sujet par saillance (mouvement et contraste) lissée
-  dans le temps, remise à zéro aux coupes de 7.3 ; position animée en images clés ; outil MCP et action.
+- **Prochaine action** : 7.7, détourage : trait `Segmenter` (programme de ligne de commande lancé image par image,
+  `{input}` PNG → `{output}` masque PNG), faux détoureur ; masques lissés dans le temps, écrits en vidéo de cache
+  (FFV1 en niveaux de gris) importée comme média et posée au-dessus du clip en cache luma (`matte`) ; outil
+  `remove_background` ; licences des modèles dans `A_DECIDER.md` (déjà noté).
 - **Points ouverts** :
   - **Étiquette `jalon-6` à créer par Elix** : la session cloud peut pousser des branches mais pas d'étiquette
     (403 sur `git push origin jalon-6`, le 2026-11-28). La poser sur `ae3e7d5` depuis le PC

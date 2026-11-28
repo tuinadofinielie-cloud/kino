@@ -4,7 +4,11 @@
 use kino_ai::Ai;
 use kino_core::{Command, Id, Project};
 use std::path::PathBuf;
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+
+/// Numéro de chaque son extrait : deux transcriptions en même temps (l'application et un agent) ne partagent jamais
+/// leur fichier temporaire.
+static NEXT: AtomicU64 = AtomicU64::new(0);
 
 /// Un fichier temporaire effacé quand on le lâche.
 struct Temp(PathBuf);
@@ -29,7 +33,9 @@ pub fn transcribe(
     }
     let provider = ai.transcriber()?;
     let transcriber = provider.transcriber().ok_or("ce fournisseur ne transcrit pas")?;
-    let wav = Temp(std::env::temp_dir().join(format!("kino-transcription-{}-{media_id}.wav", std::process::id())));
+    let n = NEXT.fetch_add(1, Ordering::Relaxed);
+    let name = format!("kino-transcription-{}-{media_id}-{n}.wav", std::process::id());
+    let wav = Temp(std::env::temp_dir().join(name));
     let out = kino_media::ffmpeg_command()
         .args(["-v", "error", "-y", "-i"])
         .arg(&media.path)

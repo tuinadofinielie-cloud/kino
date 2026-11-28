@@ -1274,3 +1274,17 @@ Les plus récentes en bas.
   captures ; la fenêtre suit le clip choisi seul dans la timeline.
 - **Désigner par le texte** (`text`) : première occurrence, sans casse ni ponctuation, à travers les segments :
   c'est ce qu'un agent sait faire le plus sûrement.
+
+## 2026-11-28 : recadrage vertical (étape 7.6)
+- **Précomposition** : la nouvelle séquence contient un seul clip, la séquence d'origine (et son son), dont la
+  position est animée. Tout changement fait ensuite dans la séquence d'origine se retrouve dans la version verticale,
+  et on peut retoucher le cadre à la main. Alternative écartée : copier et animer chaque clip (le montage serait
+  dédoublé).
+- **Saillance sans modèle** : contraste local + trois fois le mouvement d'une mesure à la suivante, au carré, avec une
+  légère préférence pour le centre ; seul x compte (le format plus étroit garde toute la hauteur). Un détecteur de
+  visages ou de personnes (modèle) pourra remplacer cette mesure sans changer le reste.
+- **Lissage par plan, saut aux coupes** : moyenne glissante d'une seconde, remise à zéro au changement de clip ou de
+  plan (le détecteur de 7.3) ; la clé d'avant la coupe est « hold », le cadre saute au lieu de glisser. Le saut
+  tombe sur la mesure qui suit la coupe (au plus 0,2 s de retard) : à revoir si Elix le remarque.
+- **Fichier temporaire de la transcription numéroté** (correction trouvée par la barrière) : deux transcriptions
+  du même média en même temps ne partagent plus leur WAV.

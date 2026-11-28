@@ -272,3 +272,18 @@ La session cloud n'a pas pu télécharger de modèle (huggingface.co bloqué) : 
    `transcribe_media`, `subtitles_from_transcript`). Le texte est-il juste, les sous-titres au bon moment, et
    combien de temps a pris la transcription pour une minute de vidéo ?
 4. Si whisper-cli échoue, me copier le message d'erreur de Kino (il reprend les dernières lignes de whisper-cli).
+
+## Le montage par le texte (jalon 7, étape 7.5)
+1. Avec whisper.cpp installé (étape 7.4), choisir un clip d'interview, Affichage → Transcription…, « Transcrire ».
+2. Cliquer des mots : la tête de lecture va-t-elle au bon endroit ? Maj+clic pour choisir une phrase ratée ou des
+   « euh », « Supprimer les mots choisis » : la coupe s'entend-elle (mot coupé, souffle) ? La marge de 0,05 s
+   convient-elle ?
+3. « Sous-titres automatiques » : les répliques sont-elles lisibles et au bon moment ?
+
+## Le recadrage vertical (jalon 7, étape 7.6)
+1. Une vidéo 16:9 avec une personne qui bouge (une interview filmée large, un sportif). Édition → Recadrer en
+   vertical…, 9:16, « Créer la séquence recadrée ».
+2. Ouvrir la nouvelle séquence (« … 9:16 ») et la lire : le sujet reste-t-il dans le cadre ? Le cadre est-il calme
+   ou trop nerveux ? Saute-t-il bien aux coupes ?
+3. Sur une vidéo où le décor est plus contrasté que le sujet, le cadre se trompe-t-il ? (Ce serait le signe qu'il
+   faut un modèle de détection de personnes.)

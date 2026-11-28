@@ -146,6 +146,10 @@ Ce que le modèle sait déjà faire :
   (image et son, toutes les pistes, une petite marge sans toucher aux mots voisins) en un seul Ctrl+Z.
   « Transcrire » et « Sous-titres automatiques » sont dans la même fenêtre. Un agent retire un mot par son texte
   (« euh ») ou par sa place.
+- **Recadrage vertical** (Édition → Recadrer en vertical…, `reframe_sequence`) : une nouvelle séquence 9:16, 4:5
+  ou 1:1 de même hauteur montre la séquence principale (image et son) et suit son sujet de gauche à droite (là où
+  l'image bouge et contraste), lissé dans chaque plan et qui saute aux coupes. Le résultat est une animation de
+  position ordinaire, à retoucher à la main si besoin. Hors ligne, sans modèle.
 - **Intelligence artificielle** (Affichage → Intelligence artificielle…, `list_ai_providers`) : l'état de chaque
   fonction d'IA (transcription, détourage, génération), prête ou grisée avec ce qu'il faut faire (installer
   whisper.cpp, enregistrer une clé). Les chemins et les API vont dans `%APPDATA%\Kino\ai.json` ; les clés, dans
