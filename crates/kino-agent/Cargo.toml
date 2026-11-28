@@ -9,6 +9,7 @@ kino-media = { path = "../kino-media" }
 kino-analysis = { path = "../kino-analysis" }
 kino-render = { path = "../kino-render" }
 kino-export = { path = "../kino-export" }
+kino-ai = { path = "../kino-ai" }
 serde.workspace = true
 serde_json.workspace = true
 

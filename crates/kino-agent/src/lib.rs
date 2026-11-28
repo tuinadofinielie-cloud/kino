@@ -26,6 +26,27 @@ pub mod tools;
 pub mod view;
 
 pub use file::FileBackend;
+pub use kino_ai;
+
+/// Les fournisseurs d'IA de la machine : `%APPDATA%\Kino\ai.json` et le trousseau du système. Renvoie aussi les
+/// problèmes à signaler (réglages illisibles, clé écrite dans le fichier).
+pub fn system_ai() -> (kino_ai::Ai, Vec<String>) {
+    let mut problems = Vec::new();
+    let secrets: Arc<dyn kino_ai::SecretStore> = match kino_ai::SystemStore::new() {
+        Ok(store) => Arc::new(store),
+        Err(e) => {
+            problems.push(e);
+            Arc::new(kino_ai::MemoryStore::default())
+        }
+    };
+    let (ai, more) = kino_ai::Ai::load(&kino_ai::default_config_path(), secrets);
+    problems.extend(more);
+    (ai, problems)
+}
+
+/// D'où le serveur tire les fournisseurs d'IA : relus à chaque appel, pour suivre les réglages changés pendant
+/// la connexion.
+pub type AiSource = Box<dyn Fn() -> kino_ai::Ai + Send>;
 
 const INSTRUCTIONS: &str = "Kino est un logiciel de montage vidéo. Appelle `get_project` pour voir l'état \
 (séquences, pistes, clips, identifiants) avant de modifier. Un projet contient une ou plusieurs \
@@ -98,6 +119,8 @@ pub struct Server<B: Backend> {
     presets_dir: Option<PathBuf>,
     /// Les préréglages d'effets (`%APPDATA%\Kino\effect_presets`).
     effect_presets_dir: Option<PathBuf>,
+    /// Les fournisseurs d'IA (par défaut : aucun réglage, clés en mémoire).
+    ai: AiSource,
 }
 
 impl<B: Backend> Server<B> {
@@ -108,7 +131,25 @@ impl<B: Backend> Server<B> {
             frames: MediaFrames::new(512 << 20),
             presets_dir: None,
             effect_presets_dir: None,
+            ai: Box::new(kino_ai::Ai::default),
         }
+    }
+
+    /// Ces fournisseurs d'IA (les faux, dans les tests).
+    pub fn with_ai(mut self, ai: kino_ai::Ai) -> Server<B> {
+        self.ai = Box::new(move || ai.clone());
+        self
+    }
+
+    /// Les fournisseurs d'IA relus à chaque appel (`system_ai` dans l'application et `kino-mcp`).
+    pub fn with_ai_source(mut self, source: AiSource) -> Server<B> {
+        self.ai = source;
+        self
+    }
+
+    /// Les fournisseurs d'IA tels qu'ils sont maintenant.
+    pub fn ai(&self) -> kino_ai::Ai {
+        (self.ai)()
     }
 
     /// Lit aussi les préréglages d'animation de `dir` (`%APPDATA%\Kino\presets`).
@@ -249,6 +290,7 @@ impl<B: Backend> Server<B> {
             "paste_animation" => self.paste_animation(&args),
             "track_point" => self.track_point(&args),
             "import_srt" => self.import_srt(&args),
+            "list_ai_providers" => Ok(self.ai().describe()),
             "list_effect_presets" => {
                 let (list, problems) = effect_presets::load(self.effect_presets_dir.as_deref());
                 Ok(effect_presets::describe(&list, &problems))

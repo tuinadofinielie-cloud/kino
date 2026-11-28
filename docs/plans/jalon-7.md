@@ -32,7 +32,7 @@ Les fonctions sans modèle (silences, changements de plan, recadrage par saillan
 - **Fournisseurs** : un trait par capacité (`Transcriber`, `Segmenter`, `Generator`), trois sortes
   (`Local` = programme sur la machine, `Command` = ligne de commande choisie par l'utilisateur, `Http` = API
   externe). Chaque fournisseur dit s'il est prêt : `Availability::Ready` ou `Missing(explication)` (« whisper-cli
-  introuvable : installez-le ou indiquez son chemin dans Réglages → IA »). Sans fournisseur prêt, la fonction est
+  introuvable : installez-le ou indiquez son chemin dans la fenêtre Intelligence artificielle (menu Affichage) »). Sans fournisseur prêt, la fonction est
   grisée dans l'interface avec cette explication, et l'outil MCP renvoie la même explication.
 - **Faux fournisseurs** (`kino_ai::fake`) : réponses écrites d'avance, pour tous les tests ; aucun test ne demande
   un modèle ni le réseau.
@@ -54,7 +54,7 @@ Les fonctions sans modèle (silences, changements de plan, recadrage par saillan
 
 | Étape | Contenu |
 |---|---|
-| 7.1 | Crate `kino-ai` : traits, disponibilité, faux fournisseurs, réglages `ai.json`, `SecretStore` (`keyring` sous Windows, mémoire en test) ; outil `list_ai_providers` ; page Réglages → IA (chemins, état de chaque fournisseur, clés saisies sans jamais être réaffichées). |
+| 7.1 | Crate `kino-ai` : traits, disponibilité, faux fournisseurs, réglages `ai.json`, `SecretStore` (`keyring` sous Windows, mémoire en test) ; outil `list_ai_providers` ; fenêtre Intelligence artificielle (chemins, état de chaque fournisseur, clés saisies sans jamais être réaffichées). |
 | 7.2 | Silences : niveau RMS par fenêtre sur le son décodé (`kino-media::audio`), seuil en dB, durée minimale, marge ; commande `RemoveRanges` ; outils `detect_silences` (plages, sans rien changer) et `remove_silences` ; action dans l'interface avec aperçu des plages sur la timeline. |
 | 7.3 | Changements de plan : différence d'histogrammes sur des images réduites, seuil adaptatif ; outils `detect_scene_cuts` (temps) et `split_at_scene_cuts` (coupes, ou repères avec `as_markers`). Test sur une vidéo générée par FFmpeg avec des plans connus. |
 | 7.4 | Transcription : son extrait à 16 kHz par FFmpeg, `whisper-cli` lancé avec sortie JSON (mots horodatés) ; `Media.transcript`, format v4, `SetTranscript` ; outils `transcribe_media`, `get_transcript` ; sous-titres automatiques (`AddSubtitles` depuis les segments, avec découpe en lignes). |

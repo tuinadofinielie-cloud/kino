@@ -837,6 +837,17 @@ pub fn list() -> Vec<Value> {
             &["from_clip_id", "to_clip_ids"],
         ),
         tool(
+            "list_ai_providers",
+            "État des fonctions d'IA : pour chacune (transcribe, segment, generate_image, generate_voice, \
+             generate_music, generate_video), si elle est prête et avec quel fournisseur, sinon l'explication à \
+             transmettre à l'utilisateur (programme à installer, clé à enregistrer par l'utilisateur dans la fenêtre Intelligence artificielle). Puis les \
+             fournisseurs : nom, sorte (local = programme sur la machine, command = ligne de commande, http = API \
+             externe, souvent payante), fonctions, état. Les clés ne sont jamais montrées ni modifiables par les \
+             outils : seul l'utilisateur les saisit.",
+            none.clone(),
+            &[],
+        ),
+        tool(
             "list_effect_presets",
             "Liste les préréglages d'effets enregistrés (save_effect_preset) : nom, libellé, type de piste (video ou \
              audio) et effets qu'ils posent.",

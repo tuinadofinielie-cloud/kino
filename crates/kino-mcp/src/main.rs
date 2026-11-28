@@ -83,9 +83,13 @@ fn main() {
     for problem in &problems {
         eprintln!("{problem}");
     }
+    for problem in kino_agent::system_ai().1 {
+        eprintln!("{problem}");
+    }
     Server::new(backend)
         .with_presets_dir(kino_agent::presets::user_dir())
         .with_effect_presets_dir(kino_agent::effect_presets::user_dir())
+        .with_ai_source(Box::new(|| kino_agent::system_ai().0))
         .serve(io::stdin().lock(), io::stdout());
 }
 

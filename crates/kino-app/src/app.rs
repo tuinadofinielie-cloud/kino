@@ -68,6 +68,7 @@ pub struct KinoApp {
     scopes: crate::scopes_ui::ScopesWindow,
     track: crate::track_ui::TrackWindow,
     effects_window: crate::effects_ui::EffectsWindow,
+    ai_window: crate::ai_ui::AiWindow,
     skills: crate::skills_ui::SkillsWindow,
     /// Le dossier global des skills (aucun dans les tests qui n'en veulent pas).
     skills_global: Option<PathBuf>,
@@ -152,6 +153,7 @@ impl KinoApp {
             scopes: Default::default(),
             track: Default::default(),
             effects_window,
+            ai_window: crate::ai_ui::AiWindow::new(kino_ai::Ai::default(), None, Vec::new()),
             skills: Default::default(),
             skills_global: None,
             terminal: Default::default(),
@@ -328,6 +330,19 @@ impl KinoApp {
     /// Le message de la barre d'état (tests).
     pub fn status_message(&self) -> Option<&str> {
         self.message.as_deref()
+    }
+
+    /// Les fournisseurs d'IA (réglages lus de `path`, qui recevra les changements) et les problèmes à signaler.
+    pub fn with_ai(mut self, ai: kino_ai::Ai, path: Option<PathBuf>, problems: Vec<String>) -> KinoApp {
+        for p in &problems {
+            tracing::warn!("{p}");
+        }
+        self.ai_window = crate::ai_ui::AiWindow::new(ai, path, problems);
+        self
+    }
+
+    pub fn ai_window_mut(&mut self) -> &mut crate::ai_ui::AiWindow {
+        &mut self.ai_window
     }
 
     pub fn effects_window_mut(&mut self) -> &mut crate::effects_ui::EffectsWindow {
@@ -605,6 +620,7 @@ impl KinoApp {
             self.connect.show(&ctx, self.lang, &places);
         }
         self.skills.show(&ctx, self.lang, self.snapshot.path.as_deref(), self.skills_global.as_deref());
+        self.ai_window.show(&ctx, self.lang);
         if let Some(done) = self.history.show(&ctx, self.lang, &self.snapshot) {
             self.session.send(kino_session::Request::GoTo(done));
         }
@@ -729,6 +745,7 @@ impl KinoApp {
             Action::EffectsLibrary => self.effects_window.open = true,
             Action::Skills => self.open_skills(),
             Action::ConnectAgent => self.open_connect(),
+            Action::Ai => self.ai_window.open = true,
             Action::Terminal => {
                 let next = if self.bottom == Bottom::Terminal { Bottom::Timeline } else { Bottom::Terminal };
                 self.set_bottom(next, ctx);
@@ -863,6 +880,7 @@ impl KinoApp {
                     Action::Skills,
                     Action::Terminal,
                     Action::ConnectAgent,
+                    Action::Ai,
                     Action::ZoomFit,
                     Action::ToggleProxies,
                     Action::ToggleLang,

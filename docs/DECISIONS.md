@@ -1209,3 +1209,17 @@ Les plus récentes en bas.
 - **HTTP** : `ureq` 3.5 avec `rustls` (bloquant, dans un fil), plutôt que `reqwest` (tokio, beaucoup plus lourd).
 - **Transcription enregistrée dans le projet** (`Media.transcript`, commande `SetTranscript`, format v4) plutôt
   qu'à côté : annulable, emportée avec le projet, lisible par les agents.
+
+## 2026-11-28 : fournisseurs d'IA (étape 7.1)
+- **`keyring-core` 1.1 et `windows-native-keyring-store` 1.1** plutôt que la crate `keyring` 4.2 : `keyring` 4 n'est
+  plus qu'un regroupement de magasins (dont D-Bus sous Linux) ; on ne prend que le magasin Windows, seulement sous
+  Windows. Ailleurs, pas de trousseau : les API à clé restent grisées avec l'explication. Retour arrière : ajouter
+  le magasin d'un autre système derrière le même trait `SecretStore`.
+- **Une clé écrite à la main dans `ai.json`** (champ `api_key`, `token`, `secret`…) est signalée, ignorée, et
+  disparaît au prochain enregistrement des réglages : la seule façon d'enregistrer une clé est la fenêtre, qui la
+  met au trousseau. Aucun outil MCP ne lit ni n'écrit de clé (test).
+- **Réglages relus à chaque appel** par le serveur MCP (`AiSource`) : une clé saisie dans la fenêtre pendant qu'un
+  agent est connecté sert tout de suite.
+- **Fenêtre « Intelligence artificielle » dans le menu Affichage**, en attendant la page de réglages du jalon 9.
+  Les messages renvoient à cette fenêtre (« fenêtre Intelligence artificielle, menu Affichage ») : la police de
+  l'interface n'a pas la flèche « → ».

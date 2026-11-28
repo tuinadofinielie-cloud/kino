@@ -2,7 +2,9 @@
 
 _Mis à jour après chaque commit._
 
-- **Jalon en cours** : 7 (IA intégrée), plan dans `docs/plans/jalon-7.md` (10 étapes). Étape en cours : 7.1.
+- **Jalon en cours** : 7 (IA intégrée), plan dans `docs/plans/jalon-7.md` (10 étapes). Fait : 7.1 (crate `kino-ai` : fournisseurs local, ligne de commande et HTTP avec leur état expliqué, faux
+  fournisseurs, `ai.json` sans clé (clé écrite à la main signalée et retirée), clés dans le trousseau de Windows ;
+  outil `list_ai_providers` ; fenêtre Intelligence artificielle, capture `ia.png`). Étape en cours : 7.2.
 - **Jalon 6** (animation et VFX), étiquette `jalon-6`, plan dans `docs/plans/jalon-6.md`.
   Fait : 6.1 (texte : `kino_render::text` avec `cosmic-text`, rastérisé à l'échelle du rendu et posé comme une
   image, cache ; propriétés `font`, `weight`, `style`, `align`, `line_height`, `letter_spacing`, `reveal`,
@@ -91,9 +93,9 @@ _Mis à jour après chaque commit._
   transitions, repères, montage en décalage, copier-coller, chemins relatifs) ; 2b.1 à 2b.7 (espace de couleur,
   `kino-render`, composition, registre d'effets, quatorze effets, `list_effects` et `render_frame`, relecture,
   format 2 figé). Détails et mesures dans `DECISIONS.md`.
-- **Prochaine action** : 7.1, crate `kino-ai` : traits des fournisseurs (`Transcriber`, `Segmenter`,
-  `Generator`), disponibilité avec explication, faux fournisseurs, réglages `%APPDATA%\Kino\ai.json` sans clé,
-  `SecretStore` (`keyring` 4.2 sous Windows, mémoire en test), outil MCP `list_ai_providers`, page Réglages → IA.
+- **Prochaine action** : 7.2, silences : niveau RMS par fenêtre sur le son décodé (`kino-media::audio`), seuil en
+  dB, durée minimale, marge ; commande `RemoveRanges` (cœur, tests) ; outils `detect_silences` et `remove_silences` ;
+  action dans l'interface.
 - **Points ouverts** :
   - **Étiquette `jalon-6` à créer par Elix** : la session cloud peut pousser des branches mais pas d'étiquette
     (403 sur `git push origin jalon-6`, le 2026-11-28). La poser sur `ae3e7d5` depuis le PC

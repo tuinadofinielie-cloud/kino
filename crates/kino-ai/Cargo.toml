@@ -1,0 +1,16 @@
+[package]
+name = "kino-ai"
+version.workspace = true
+edition.workspace = true
+
+# L'IA intégrée : fournisseurs (programmes sur la machine, lignes de commande, API HTTP), leur état, les réglages
+# (`%APPDATA%\Kino\ai.json`, sans clé) et les clés (trousseau du système). Les fonctions produisent des commandes
+# ordinaires du cœur (`kino-core`, ajouté avec la première fonction).
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+
+# Les clés dans le Gestionnaire d'identification de Windows.
+[target.'cfg(windows)'.dependencies]
+keyring-core = "1.1"
+windows-native-keyring-store = "1.1"

@@ -57,10 +57,12 @@ fn main() -> eframe::Result {
             // dans la barre d'état plutôt qu'un arrêt).
             let (session, snapshot) = Session::new(Project::new(""), None, setup.options());
             let render_state = cc.wgpu_render_state.clone();
+            let (ai, ai_problems) = kino_agent::system_ai();
             let app = KinoApp::new(session, snapshot, gpu, render_state, Lang::from_env())
                 .with_thumb_cache(log::local_dir().join("cache").join("vignettes"))
                 .with_proxy_cache(log::local_dir().join("cache").join("proxys"))
                 .with_settings(settings::default_path())
+                .with_ai(ai, Some(kino_agent::kino_ai::default_config_path()), ai_problems)
                 .with_session_setup(setup)
                 .with_audio()
                 .with_skills_dir(kino_agent::skills::global_dir())

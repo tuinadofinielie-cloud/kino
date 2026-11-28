@@ -50,6 +50,7 @@ actions! {
     Skills = "skills", [], false;
     Terminal = "terminal", ["Ctrl+T"], true;
     ConnectAgent = "connect_agent", [], false;
+    Ai = "ai", [], false;
     New = "new", ["Ctrl+N"], false;
     Open = "open", ["Ctrl+O"], false;
     Save = "save", ["Ctrl+S"], true;
@@ -109,6 +110,7 @@ impl Action {
             Action::Skills => "action.skills",
             Action::Terminal => "action.terminal",
             Action::ConnectAgent => "action.connect_agent",
+            Action::Ai => "action.ai",
             Action::New => "action.new",
             Action::Open => "action.open",
             Action::Save => "action.save",

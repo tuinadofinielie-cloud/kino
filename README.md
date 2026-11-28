@@ -127,6 +127,10 @@ Ce que le modèle sait déjà faire :
 - **Bibliothèque des effets et transitions** (Affichage → Effets et transitions…) : effets vidéo, transitions,
   effets audio et préréglages, avec leur description et une recherche sans accents ; « Poser » met l'élément sur
   les clips choisis (une transition va vers le clip suivant).
+- **Intelligence artificielle** (Affichage → Intelligence artificielle…, `list_ai_providers`) : l'état de chaque
+  fonction d'IA (transcription, détourage, génération), prête ou grisée avec ce qu'il faut faire (installer
+  whisper.cpp, enregistrer une clé). Les chemins et les API vont dans `%APPDATA%\Kino\ai.json` ; les clés, dans
+  le trousseau de Windows, jamais dans un fichier ni dans un projet, et aucun outil MCP n'y touche.
 - **Oscilloscopes** (Affichage → Oscilloscopes…, Ctrl+Maj+G) : forme d'onde (luma) et vecteurscope de l'image de la
   visionneuse, calculés sur la carte, avec les repères 0–100 % et les cibles des couleurs à 75 %.
 - **Éditeur de courbes** (Affichage → Courbes…, Ctrl+G) : l'animation d'une propriété du clip choisi en courbe ;

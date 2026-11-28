@@ -3,6 +3,7 @@
 
 pub mod actions;
 pub mod agent_server;
+pub mod ai_ui;
 pub mod app;
 pub mod audio;
 pub mod connect;
