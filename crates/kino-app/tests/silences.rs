@@ -10,6 +10,7 @@ use kino_app::{theme, KinoApp};
 use kino_core::*;
 use kino_session::{Options, Session};
 use std::path::Path;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 fn settle(harness: &mut Harness<'_, KinoApp>) {
@@ -113,6 +114,20 @@ fn les_silences_sont_reperes_montres_puis_retires() {
     assert_eq!(harness.state().silences_window().found(), 2, "{:?}", harness.state().silences_window().message());
     harness.get_by_label("1.10 s à 2.40 s");
     harness.get_by_label("3.60 s à 4.40 s");
+    {
+        let deadline = Instant::now() + Duration::from_secs(60);
+        // L'image de la visionneuse arrive d'un fil : la capture attend celle du projet tel qu'il est.
+        while !harness
+            .state()
+            .viewer()
+            .shown()
+            .is_some_and(|s| Arc::ptr_eq(&s.job.project, &harness.state().snapshot().project))
+        {
+            assert!(Instant::now() < deadline, "image de la visionneuse à jour");
+            std::thread::sleep(Duration::from_millis(10));
+            harness.step();
+        }
+    }
     harness.snapshot_options("silences", &common::snapshot_options());
 
     harness.get_by_label("Retirer").click();

@@ -15,6 +15,7 @@ use kino_session::{Options, Session};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 fn settle(harness: &mut Harness<'_, KinoApp>) {
     for _ in 0..4 {
@@ -64,6 +65,20 @@ fn chaque_fonction_est_prete_ou_grisee_avec_son_explication() {
         "Images (API) : pas de clé : enregistrez-la dans la fenêtre Intelligence artificielle (menu Affichage)",
     );
     harness.get_by_label("Pas de clé");
+    {
+        let deadline = Instant::now() + Duration::from_secs(60);
+        // L'image de la visionneuse arrive d'un fil : la capture attend celle du projet tel qu'il est.
+        while !harness
+            .state()
+            .viewer()
+            .shown()
+            .is_some_and(|s| Arc::ptr_eq(&s.job.project, &harness.state().snapshot().project))
+        {
+            assert!(Instant::now() < deadline, "image de la visionneuse à jour");
+            std::thread::sleep(Duration::from_millis(10));
+            harness.step();
+        }
+    }
     harness.snapshot_options("ia", &common::snapshot_options());
 }
 

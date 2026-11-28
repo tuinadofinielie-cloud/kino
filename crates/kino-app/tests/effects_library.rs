@@ -11,6 +11,7 @@ use kino_app::i18n::Lang;
 use kino_app::{theme, KinoApp};
 use kino_core::*;
 use kino_session::{Options, Session};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 fn settle(harness: &mut Harness<'_, KinoApp>) {
@@ -121,5 +122,19 @@ fn effects_transitions_and_presets_are_put_on_the_selection() {
     assert_eq!(kinds(&harness, b), ["vignette"]);
 
     search(&mut harness, "");
+    {
+        let deadline = Instant::now() + Duration::from_secs(60);
+        // L'image de la visionneuse arrive d'un fil : la capture attend celle du projet tel qu'il est.
+        while !harness
+            .state()
+            .viewer()
+            .shown()
+            .is_some_and(|s| Arc::ptr_eq(&s.job.project, &harness.state().snapshot().project))
+        {
+            assert!(Instant::now() < deadline, "image de la visionneuse à jour");
+            std::thread::sleep(Duration::from_millis(10));
+            harness.step();
+        }
+    }
     harness.snapshot_options("effets", &common::snapshot_options());
 }

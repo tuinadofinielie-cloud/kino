@@ -117,6 +117,20 @@ fn transcrire_aller_a_un_mot_et_le_retirer() {
     harness.get_by_label("tous.").click_modifiers(egui::Modifiers::SHIFT);
     settle(&mut harness);
     assert_eq!(harness.state().transcript_window().picked(), 2);
+    {
+        let deadline = Instant::now() + Duration::from_secs(60);
+        // L'image de la visionneuse arrive d'un fil : la capture attend celle du projet tel qu'il est.
+        while !harness
+            .state()
+            .viewer()
+            .shown()
+            .is_some_and(|s| Arc::ptr_eq(&s.job.project, &harness.state().snapshot().project))
+        {
+            assert!(Instant::now() < deadline, "image de la visionneuse à jour");
+            std::thread::sleep(Duration::from_millis(10));
+            harness.step();
+        }
+    }
     harness.snapshot_options("transcription", &common::snapshot_options());
 
     harness.get_by_label("Supprimer les mots choisis").click();
